@@ -1,0 +1,158 @@
+﻿# =========================================================
+# Affario Git Ignore
+# Keep source code, migrations, documentation and assets.
+# Exclude secrets, generated files, caches and local backups.
+# =========================================================
+
+# Environment secrets
+.env
+.env.local
+.env.development
+.env.production
+.env.test
+.env.*.local
+
+# Keep environment templates
+!.env.example
+!.env.*.example
+
+# Node.js dependencies and caches
+node_modules/
+**/node_modules/
+.npm/
+.pnpm-store/
+.yarn/cache/
+.yarn/unplugged/
+
+# Next.js generated output
+.next/
+**/.next/
+out/
+**/out/
+
+# JavaScript / TypeScript build output
+dist/
+**/dist/
+coverage/
+**/coverage/
+*.tsbuildinfo
+
+# Flutter / Dart generated files
+.dart_tool/
+**/.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+build/
+**/build/
+
+# Android / Gradle generated files
+.gradle/
+**/.gradle/
+android/.gradle/
+**/android/.gradle/
+local.properties
+**/local.properties
+key.properties
+**/key.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+
+# iOS / macOS generated files
+Pods/
+**/Pods/
+DerivedData/
+**/DerivedData/
+ios/Flutter/ephemeral/
+macos/Flutter/ephemeral/
+
+# Logs and temporary files
+logs/
+**/logs/
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+~$*
+tmp/
+**/tmp/
+temp/
+**/temp/
+
+# Database dumps and backups
+*.dump
+*.sql.gz
+*.backup
+*.bak
+*.sqlite-journal
+*.db-journal
+
+# Archive and backup files
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+Affario_Backups/
+**/Affario_Backups/
+backup/
+backups/
+
+# Locally uploaded runtime media
+# These are backed up separately from Git.
+backend/uploads/
+apps/*/public/uploads/
+public/uploads/
+uploads/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.iml
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Test and tooling caches
+.pytest_cache/
+.cache/
+**/.cache/
+.nyc_output/
+playwright-report/
+test-results/
+
+# Prisma local temporary files
+backend/prisma/*.db
+backend/prisma/*.db-journal
+
+# OneDrive conflict files
+*-conflicted copy*
+*Conflicted Copy*
+
+# Keep important source and documentation files explicitly
+!README.md
+!**/README.md
+!package.json
+!package-lock.json
+!yarn.lock
+!pnpm-lock.yaml
+!pubspec.yaml
+!pubspec.lock
+!backend/prisma/schema.prisma
+!backend/prisma/migrations/
+!backend/prisma/migrations/**
+!docs/
+!docs/**
+!design/
+!design/**
+!assets/
+!assets/**
+!apps/**/assets/
+!apps/**/assets/**

@@ -1,0 +1,144 @@
+import 'image_url_helper.dart';
+import 'public_api_models.dart';
+import '../models/category_display_config.dart';
+import '../mock_data/mock_models.dart';
+
+MockCategory categoryToMock(Category category, int index) {
+  const colors = [0xFF155EEF, 0xFF10B981, 0xFFE11D48, 0xFFF5B700];
+  return MockCategory(
+    id: category.id,
+    name: approvedCategoryLabelFromRaw(category.nameAr),
+    icon: category.icon ?? _iconFromSlug(category.slug),
+    colorValue: colors[index % colors.length],
+  );
+}
+
+MockDeal offerToMock(PublicOffer offer) {
+  return MockDeal(
+    id: offer.id,
+    title: safeDisplayText(offer.title, fallback: '\u0639\u0631\u0636 Affario'),
+    storeName: safeDisplayText(
+      offer.store?.nameAr,
+      fallback: '\u0645\u062a\u062c\u0631 Affario',
+    ),
+    category: approvedCategoryLabelFromRaw(offer.category?.nameAr),
+    area: safeLocationText(offer.branch?.address),
+    discountLabel: offer.displayDiscountLabel ??
+        (offer.discountValue == null ? '' : '${offer.discountValue!.round()}%'),
+    endsIn: _endsIn(offer.endDate),
+    availabilityNote: safeDisplayText(
+      offer.availabilityNote ?? offer.terms,
+      fallback:
+          '\u064a\u0631\u062c\u0649 \u0627\u0644\u062a\u0623\u0643\u062f \u0645\u0646 \u062a\u0648\u0641\u0631 \u0627\u0644\u0639\u0631\u0636 \u0642\u0628\u0644 \u0627\u0644\u0632\u064a\u0627\u0631\u0629.',
+    ),
+    imageUrl: ImageUrlHelper.resolve(offer.imageUrl),
+    storeId: offer.store?.id,
+    categoryId: offer.category?.id,
+    shareUrl: offer.shareUrl,
+    deepLink: offer.deepLink,
+    locationAddress: safeLocationText(offer.branch?.address),
+    latitude: offer.branch?.latitude,
+    longitude: offer.branch?.longitude,
+  );
+}
+
+MockStore storeSummaryToMock(PublicStoreSummary store) {
+  return MockStore(
+    id: store.id,
+    name: safeDisplayText(store.nameAr,
+        fallback: '\u0645\u062a\u062c\u0631 Affario'),
+    category: approvedCategoryLabelFromRaw(store.category?.nameAr),
+    area: safeLocationText(store.address),
+    branches: 0,
+    hasActiveDeals: store.activeOfferCount > 0,
+    logoImageUrl: ImageUrlHelper.resolve(store.logoImageUrl),
+    coverImageUrl: ImageUrlHelper.resolve(store.coverImageUrl),
+    activeOfferCount: store.activeOfferCount,
+    address: safeLocationText(store.address),
+    shareUrl: '/stores/${store.id}',
+  );
+}
+
+MockStore storeToMock(PublicStore store) {
+  return MockStore(
+    id: store.id,
+    name: safeDisplayText(store.nameAr,
+        fallback: '\u0645\u062a\u062c\u0631 Affario'),
+    category: approvedCategoryLabelFromRaw(store.category?.nameAr),
+    area: safeLocationText(store.address),
+    branches: store.branches.length,
+    hasActiveDeals: store.offers.isNotEmpty || store.activeOfferCount > 0,
+    logoImageUrl: ImageUrlHelper.resolve(store.logoImageUrl),
+    coverImageUrl: ImageUrlHelper.resolve(store.coverImageUrl),
+    activeOfferCount: store.activeOfferCount,
+    phone: store.phone,
+    whatsapp: store.whatsapp,
+    address: safeLocationText(store.address),
+    latitude: store.latitude,
+    longitude: store.longitude,
+    shareUrl: '/stores/${store.id}',
+  );
+}
+
+String safeLocationText(String? value) {
+  return safeDisplayText(
+    value,
+    fallback:
+        '\u0627\u0644\u0645\u0648\u0642\u0639 \u063a\u064a\u0631 \u0645\u062d\u062f\u062f',
+  );
+}
+
+String safeDisplayText(String? value, {required String fallback}) {
+  final text = value?.trim() ?? '';
+  if (text.isEmpty) return fallback;
+  if (_looksInvalidDisplayText(text)) return fallback;
+  return text;
+}
+
+bool _looksInvalidDisplayText(String text) {
+  final visible = text.replaceAll(RegExp(r'\s+'), '');
+  if (visible.isEmpty) return true;
+  if (visible.contains('????')) return true;
+  final questionMarks = '?'.allMatches(visible).length;
+  if (questionMarks >= 3 && questionMarks / visible.length >= 0.35) {
+    return true;
+  }
+  if (text.contains('undefined') || text.contains('null')) return true;
+  if (text.contains('{"') || text.contains('":')) return true;
+  if (RegExp(r'^[\?\-\s]+$').hasMatch(text)) return true;
+  return false;
+}
+
+String _iconFromSlug(String? slug) {
+  if (slug == null) return 'category';
+  if (slug.contains('coffee') || slug.contains('cafe')) return 'coffee';
+  if (slug.contains('market') || slug.contains('shop')) return 'cart';
+  if (slug.contains('restaurant') || slug.contains('food')) return 'restaurant';
+  if (slug.contains('pharmacy')) return 'pharmacy';
+  return 'category';
+}
+
+String _endsIn(String? endDate) {
+  if (endDate == null || endDate.isEmpty) {
+    return '\u0633\u0627\u0631\u064a \u062d\u0627\u0644\u064a\u0627\u064b';
+  }
+  final date = DateTime.tryParse(endDate);
+  if (date == null)
+    return '\u0633\u0627\u0631\u064a \u062d\u0627\u0644\u064a\u0627\u064b';
+
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final endDay = DateTime(date.year, date.month, date.day);
+  final days = endDay.difference(today).inDays;
+
+  if (days < 0)
+    return '\u0627\u0646\u062a\u0647\u0649 \u0627\u0644\u0639\u0631\u0636';
+  if (days == 0)
+    return '\u064a\u0646\u062a\u0647\u064a \u0627\u0644\u064a\u0648\u0645';
+  if (days == 1)
+    return '\u064a\u0646\u062a\u0647\u064a \u063a\u062f\u0627\u064b';
+  if (days <= 30) {
+    return '\u064a\u0646\u062a\u0647\u064a \u062e\u0644\u0627\u0644 $days \u0623\u064a\u0627\u0645';
+  }
+  return '\u064a\u0646\u062a\u0647\u064a \u0644\u0627\u062d\u0642\u0627\u064b';
+}

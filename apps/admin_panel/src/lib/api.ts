@@ -1,0 +1,361 @@
+"use client";
+
+export const apiBaseUrl =
+  process.env.NEXT_PUBLIC_AFFARIO_API_BASE_URL ||
+  process.env.AFFARIO_API_BASE_URL ||
+  "http://localhost:3000";
+
+const sessionKey = "affario_admin_session";
+
+type ApiEnvelope<T> = {
+  success?: boolean;
+  data?: T;
+  requestId?: string;
+  message?: string;
+  error?: { message?: string };
+};
+
+export class AdminApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status?: number,
+    public readonly requestId?: string,
+  ) {
+    super(message);
+    this.name = "AdminApiError";
+  }
+}
+
+export type AdminSession = {
+  accessToken: string;
+  refreshToken?: string;
+};
+
+export type AuthTokens = {
+  accessToken: string;
+  refreshToken?: string;
+};
+
+export type AdminUserProfile = {
+  id?: string;
+  type?: string;
+  email?: string | null;
+  phone?: string | null;
+  name?: string | null;
+  role?: string | null;
+  permissions?: string[];
+};
+
+export type PaginatedResult<T> = {
+  items: T[];
+  pagination?: {
+    page?: number;
+    limit?: number;
+    total?: number;
+    totalPages?: number;
+  };
+};
+
+export type OpsReference = {
+  categories: Array<{ id: string; nameAr?: string | null; slug?: string | null }>;
+  cities: Array<{ id: string; nameAr?: string | null }>;
+  areas: Array<{ id: string; cityId?: string | null; nameAr?: string | null }>;
+};
+
+export type OpsStore = {
+  id: string;
+  nameAr?: string | null;
+  categoryId?: string | null;
+  cityId?: string | null;
+  areaId?: string | null;
+  address?: string | null;
+  description?: string | null;
+  phone?: string | null;
+  whatsapp?: string | null;
+  status?: string | null;
+  category?: { nameAr?: string | null } | null;
+  city?: { nameAr?: string | null } | null;
+  area?: { nameAr?: string | null } | null;
+};
+
+export type OpsOffer = {
+  id: string;
+  storeId?: string | null;
+  title?: string | null;
+  description?: string | null;
+  discountValue?: number | string | null;
+  displayDiscountLabel?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  terms?: string | null;
+  status?: string | null;
+  store?: { nameAr?: string | null } | null;
+  category?: { nameAr?: string | null } | null;
+};
+
+export type OpsSubmission = {
+  id: string;
+  type: "store" | "offer";
+  title?: string | null;
+  contact?: string | null;
+  status?: string | null;
+  createdAt?: string | null;
+  internalNotes?: string | null;
+  publicNote?: string | null;
+  imageUrl?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+};
+
+export type MediaUploadResponse = {
+  id: string;
+  purpose?: string | null;
+  mimeType?: string | null;
+  sizeBytes?: number | null;
+  imageUrl?: string | null;
+};
+
+export type AdminOfferReview = {
+  id: string;
+  status?: string | null;
+  title?: string | null;
+  description?: string | null;
+  store?: { id?: string; nameAr?: string | null; status?: string | null } | null;
+  branch?: { id?: string; name?: string | null; cityId?: string | null; status?: string | null } | null;
+  category?: { id?: string; nameAr?: string | null; slug?: string | null; status?: string | null } | null;
+  subcategory?: { id?: string; nameAr?: string | null; slug?: string | null; status?: string | null } | null;
+  scope?: string | null;
+  discountType?: string | null;
+  discountValue?: number | null;
+  displayDiscountLabel?: string | null;
+  priceBefore?: number | null;
+  priceAfter?: number | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  terms?: string | null;
+  availabilityNote?: string | null;
+  rejectionReason?: string | null;
+  merchantVisibleReviewNote?: string | null;
+  imageId?: string | null;
+  imageUrl?: string | null;
+  submittedAt?: string | null;
+  reviewedAt?: string | null;
+  reviewedBy?: { id?: string; name?: string | null; email?: string | null } | null;
+  reviewNotes?: Array<{
+    id?: string;
+    note?: string | null;
+    reason?: string | null;
+    isVisibleToMerchant?: boolean | null;
+    createdAt?: string | null;
+  }>;
+};
+
+async function request<T>(
+  path: string,
+  options: RequestInit & { token?: string } = {},
+): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (options.body && !(options.body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (options.token) {
+    headers.set("Authorization", `Bearer ${options.token}`);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new AdminApiError(ar("networkError"));
+  }
+
+  const envelope = await readEnvelope<T>(response);
+  if (!response.ok || envelope.success === false) {
+    throw new AdminApiError(errorMessage(response.status), response.status, envelope.requestId);
+  }
+
+  return envelope.data as T;
+}
+
+async function readEnvelope<T>(response: Response): Promise<ApiEnvelope<T>> {
+  try {
+    return (await response.json()) as ApiEnvelope<T>;
+  } catch {
+    return {};
+  }
+}
+
+function errorMessage(status: number): string {
+  if (status === 401) {
+    return ar("unauthorized");
+  }
+  if (status === 403) {
+    return ar("forbidden");
+  }
+  if (status === 400 || status === 409) {
+    return ar("invalidStatus");
+  }
+  return ar("networkError");
+}
+
+export const adminApi = {
+  login(identifier: string, password: string) {
+    return request<AuthTokens>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ identifier, password }),
+    });
+  },
+
+  me(token: string) {
+    return request<AdminUserProfile>("/auth/me", { token });
+  },
+
+  reviewQueue(token: string) {
+    return request<PaginatedResult<AdminOfferReview>>(
+      "/admin/offers/review-queue?status=pending_review&limit=50",
+      { token },
+    );
+  },
+
+  offerDetail(token: string, id: string) {
+    return request<AdminOfferReview>(`/admin/offers/${encodeURIComponent(id)}`, { token });
+  },
+
+  approveOffer(token: string, id: string) {
+    return request<AdminOfferReview>(`/admin/offers/${encodeURIComponent(id)}/approve`, {
+      method: "PATCH",
+      token,
+    });
+  },
+
+  rejectOffer(token: string, id: string, reason: string) {
+    return request<AdminOfferReview>(`/admin/offers/${encodeURIComponent(id)}/reject`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  opsDashboard(token: string) {
+    return request<{ stores: number; activeOffers: number; pendingSubmissions: number }>(
+      "/pilot-ops/dashboard",
+      { token },
+    );
+  },
+
+  opsReferences(token: string) {
+    return request<OpsReference>("/pilot-ops/references", { token });
+  },
+
+  opsStores(token: string) {
+    return request<OpsStore[]>("/pilot-ops/stores", { token });
+  },
+
+  createOpsStore(token: string, payload: Record<string, unknown>) {
+    return request<OpsStore>("/pilot-ops/stores", {
+      method: "POST",
+      token,
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateOpsStore(token: string, id: string, payload: Record<string, unknown>) {
+    return request<OpsStore>(`/pilot-ops/stores/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify(payload),
+    });
+  },
+
+  opsOffers(token: string) {
+    return request<OpsOffer[]>("/pilot-ops/offers", { token });
+  },
+
+  createOpsOffer(token: string, payload: Record<string, unknown>) {
+    return request<OpsOffer>("/pilot-ops/offers", {
+      method: "POST",
+      token,
+      body: JSON.stringify(payload),
+    });
+  },
+
+  uploadOfferImage(token: string, file: File) {
+    const form = new FormData();
+    form.append("purpose", "offer_image");
+    form.append("file", file);
+    return request<MediaUploadResponse>("/media/uploads", {
+      method: "POST",
+      token,
+      body: form,
+    });
+  },
+
+  updateOpsOffer(token: string, id: string, payload: Record<string, unknown>) {
+    return request<OpsOffer>(`/pilot-ops/offers/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify(payload),
+    });
+  },
+
+  opsSubmissions(token: string) {
+    return request<OpsSubmission[]>("/pilot-ops/submissions", { token });
+  },
+
+  updateOpsSubmission(token: string, type: string, id: string, payload: Record<string, unknown>) {
+    return request<{ type: string; id: string; status: string }>(
+      `/pilot-ops/submissions/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        token,
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+};
+
+export function saveAdminSession(session: AdminSession): void {
+  window.localStorage.setItem(sessionKey, JSON.stringify(session));
+}
+
+export function readAdminSession(): AdminSession | null {
+  try {
+    const raw = window.localStorage.getItem(sessionKey);
+    return raw ? (JSON.parse(raw) as AdminSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearAdminSession(): void {
+  window.localStorage.removeItem(sessionKey);
+}
+
+export function resolveImageUrl(imageUrl?: string | null): string | null {
+  const value = imageUrl?.trim();
+  if (!value) {
+    return null;
+  }
+  if (value.startsWith("http://") || value.startsWith("https://")) {
+    return value;
+  }
+  if (value.startsWith("/")) {
+    return `${apiBaseUrl}${value}`;
+  }
+  return null;
+}
+
+export function ar(
+  key: "networkError" | "unauthorized" | "forbidden" | "invalidStatus",
+): string {
+  const values = {
+    networkError: "تعذر تحميل البيانات، حاول لاحقاً",
+    unauthorized: "انتهت الجلسة، يرجى تسجيل الدخول من جديد",
+    forbidden: "ليس لديك صلاحية لتنفيذ هذا الإجراء",
+    invalidStatus: "تعذر تنفيذ الإجراء على العرض بحالته الحالية",
+  };
+  return values[key];
+}

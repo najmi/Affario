@@ -1,0 +1,647 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Role {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String   @unique
+  displayName String   @map("display_name")
+  status      String   @default("active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key         String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  roleId       String   @map("role_id") @db.Uuid
+  permissionId String   @map("permission_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  phone                    String?   @unique
+  phoneVerifiedAt          DateTime? @map("phone_verified_at") @db.Timestamptz
+  name                     String?
+  cityId                   String?   @map("city_id") @db.Uuid
+  areaId                   String?   @map("area_id") @db.Uuid
+  locationPermissionStatus String?   @map("location_permission_status")
+  status                   String    @default("active")
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@map("users")
+}
+
+model UserOtpChallenge {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  phone              String
+  codeHash           String    @map("code_hash")
+  channel            String    @default("whatsapp")
+  reason             String?
+  providerStatus     String?   @map("provider_status")
+  providerMessageId  String?   @map("provider_message_id")
+  providerErrorCode  String?   @map("provider_error_code")
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz
+  attempts           Int       @default(0)
+  maxAttempts        Int       @default(5) @map("max_attempts")
+  consumedAt         DateTime? @map("consumed_at") @db.Timestamptz
+  ipAddress          String?   @map("ip_address") @db.Inet
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([phone, createdAt])
+  @@index([expiresAt])
+  @@map("user_otp_challenges")
+}
+
+model UserSession {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  principalType         String    @map("principal_type")
+  principalId           String    @map("principal_id") @db.Uuid
+  refreshTokenHash      String    @map("refresh_token_hash")
+  refreshTokenExpiresAt DateTime  @map("refresh_token_expires_at") @db.Timestamptz
+  revokedAt             DateTime? @map("revoked_at") @db.Timestamptz
+  rotatedFromSessionId  String?   @map("rotated_from_session_id") @db.Uuid
+  ipAddress             String?   @map("ip_address") @db.Inet
+  userAgent             String?   @map("user_agent")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@index([principalType, principalId])
+  @@index([refreshTokenHash])
+  @@map("user_sessions")
+}
+
+model AdminUser {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  name         String
+  roleId       String    @map("role_id") @db.Uuid
+  status       String
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@map("admin_users")
+}
+
+model MerchantUser {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String?   @unique
+  phone        String?   @unique
+  passwordHash String    @map("password_hash")
+  name         String
+  status       String
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@map("merchant_users")
+}
+
+model Category {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nameAr    String   @map("name_ar")
+  slug      String?  @unique
+  icon      String?
+  sortOrder Int      @default(0) @map("sort_order")
+  status    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  subcategories Subcategory[]
+
+  @@map("categories")
+}
+
+model Subcategory {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  nameAr     String   @map("name_ar")
+  slug       String
+  sortOrder  Int      @default(0) @map("sort_order")
+  status     String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  category Category @relation(fields: [categoryId], references: [id])
+  deals    Deal[]
+
+  @@unique([categoryId, slug])
+  @@index([categoryId, status])
+  @@map("subcategories")
+}
+
+model City {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nameAr    String   @map("name_ar")
+  sortOrder Int      @default(0) @map("sort_order")
+  status    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@map("cities")
+}
+
+model Area {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cityId    String   @map("city_id") @db.Uuid
+  nameAr    String   @map("name_ar")
+  sortOrder Int      @default(0) @map("sort_order")
+  status    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@index([cityId, status])
+  @@map("areas")
+}
+
+model MediaAsset {
+  id                       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  uploadedByUserId         String?  @map("uploaded_by_user_id") @db.Uuid
+  uploadedByMerchantUserId String?  @map("uploaded_by_merchant_user_id") @db.Uuid
+  uploadedByAdminUserId    String?  @map("uploaded_by_admin_user_id") @db.Uuid
+  ownerType                String?  @map("owner_type")
+  ownerId                  String?  @map("owner_id") @db.Uuid
+  usageType                String   @map("usage_type")
+  originalFilename         String?  @map("original_filename")
+  sanitizedFilename        String   @map("sanitized_filename")
+  mimeType                 String   @map("mime_type")
+  fileSizeBytes            Int      @map("file_size_bytes")
+  width                    Int?
+  height                   Int?
+  storageProvider          String   @map("storage_provider")
+  storageKey               String   @map("storage_key")
+  imageUrl                 String   @map("image_url")
+  status                   String
+  createdAt                DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@index([ownerType, ownerId])
+  @@index([usageType, status])
+  @@map("media_assets")
+}
+
+model AreaFallback {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  areaId         String   @map("area_id") @db.Uuid
+  fallbackAreaId String   @map("fallback_area_id") @db.Uuid
+  sortOrder      Int      @default(0) @map("sort_order")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@unique([areaId, fallbackAreaId])
+  @@map("area_fallbacks")
+}
+
+model Store {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nameAr               String   @map("name_ar")
+  normalizedName       String   @map("normalized_name")
+  logoImageId          String?  @map("logo_image_id") @db.Uuid
+  coverImageId         String?  @map("cover_image_id") @db.Uuid
+  categoryId           String   @map("category_id") @db.Uuid
+  description          String?
+  cityId               String   @map("city_id") @db.Uuid
+  areaId               String   @map("area_id") @db.Uuid
+  address              String?
+  latitude             Decimal? @db.Decimal(10, 7)
+  longitude            Decimal? @db.Decimal(10, 7)
+  phone                String?
+  whatsapp             String?
+  instagramUrl         String?  @map("instagram_url")
+  facebookUrl          String?  @map("facebook_url")
+  openingHours         String?  @map("opening_hours")
+  status               String
+  isFeatured           Boolean  @default(false) @map("is_featured")
+  createdByAdminUserId String?  @map("created_by_admin_user_id") @db.Uuid
+  updatedByAdminUserId String?  @map("updated_by_admin_user_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@index([status])
+  @@index([categoryId])
+  @@index([areaId])
+  @@map("stores")
+}
+
+model MerchantUserStore {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  merchantUserId String   @map("merchant_user_id") @db.Uuid
+  storeId        String   @map("store_id") @db.Uuid
+  role           String   @default("manager")
+  status         String   @default("active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@unique([merchantUserId, storeId])
+  @@index([merchantUserId])
+  @@index([storeId])
+  @@map("merchant_user_stores")
+}
+
+model Branch {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storeId      String   @map("store_id") @db.Uuid
+  name         String
+  cityId       String   @map("city_id") @db.Uuid
+  areaId       String?  @map("area_id") @db.Uuid
+  address      String?
+  latitude     Decimal? @db.Decimal(10, 7)
+  longitude    Decimal? @db.Decimal(10, 7)
+  phone        String?
+  whatsapp     String?
+  openingHours String?  @map("opening_hours")
+  status       String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@index([storeId])
+  @@map("branches")
+}
+
+model StoreRequest {
+  id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  suggestedStoreName     String   @map("suggested_store_name")
+  normalizedStoreName    String   @map("normalized_store_name")
+  categoryId             String?  @map("category_id") @db.Uuid
+  cityId                 String?  @map("city_id") @db.Uuid
+  areaId                 String?  @map("area_id") @db.Uuid
+  address                String?
+  phone                  String?
+  whatsapp               String?
+  instagramUrl           String?  @map("instagram_url")
+  facebookUrl            String?  @map("facebook_url")
+  googleMapsUrl          String?  @map("google_maps_url")
+  requestCount           Int      @default(1) @map("request_count")
+  status                 String
+  priority               String?
+  assignedToSalesUserId  String?  @map("assigned_to_sales_user_id") @db.Uuid
+  convertedStoreId       String?  @map("converted_store_id") @db.Uuid
+  convertedByAdminUserId String?  @map("converted_by_admin_user_id") @db.Uuid
+  merchantUserId         String?  @map("merchant_user_id") @db.Uuid
+  publicNote             String?  @map("public_note")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@index([normalizedStoreName, areaId])
+  @@index([status])
+  @@index([merchantUserId])
+  @@map("store_requests")
+}
+
+model StoreRequestSubmission {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storeRequestId String   @map("store_request_id") @db.Uuid
+  userId         String?  @map("user_id") @db.Uuid
+  source         String?
+  notes          String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("store_request_submissions")
+}
+
+model StoreRequestNote {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storeRequestId String   @map("store_request_id") @db.Uuid
+  adminUserId    String   @map("admin_user_id") @db.Uuid
+  note           String
+  noteType       String?  @map("note_type")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@map("store_request_notes")
+}
+
+model PilotOfferSubmission {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storeRequestId    String?  @map("store_request_id") @db.Uuid
+  linkedStoreId     String?  @map("linked_store_id") @db.Uuid
+  storeName         String?  @map("store_name")
+  contactName       String?  @map("contact_name")
+  contactPhone      String?  @map("contact_phone")
+  whatsapp          String?
+  offerTitle        String   @map("offer_title")
+  discountPercent   Decimal  @map("discount_percent") @db.Decimal(5, 2)
+  description       String?
+  startDate         DateTime? @map("start_date") @db.Date
+  endDate           DateTime @map("end_date") @db.Date
+  areaId            String?  @map("area_id") @db.Uuid
+  conditions        String?
+  imageUrl          String?  @map("image_url")
+  mediaAssetId      String?  @map("media_asset_id") @db.Uuid
+  status            String
+  internalNotes     String?  @map("internal_notes")
+  publicNote        String?  @map("public_note")
+  merchantUserId    String?  @map("merchant_user_id") @db.Uuid
+  convertedDealId   String?  @map("converted_deal_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@index([status])
+  @@index([linkedStoreId])
+  @@index([storeRequestId])
+  @@index([merchantUserId])
+  @@map("pilot_offer_submissions")
+}
+
+model DealTemplate {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key       String   @unique
+  nameAr    String   @map("name_ar")
+  exampleAr String?  @map("example_ar")
+  status    String   @default("active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@map("deal_templates")
+}
+
+model Deal {
+  id                      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storeId                 String   @map("store_id") @db.Uuid
+  branchId                String?  @map("branch_id") @db.Uuid
+  scope                   String
+  createdByMerchantUserId String?  @map("created_by_merchant_user_id") @db.Uuid
+  reviewedByAdminUserId   String?  @map("reviewed_by_admin_user_id") @db.Uuid
+  title                   String
+  description             String?
+  categoryId              String   @map("category_id") @db.Uuid
+  subcategoryId           String?  @map("subcategory_id") @db.Uuid
+  areaId                  String?  @map("area_id") @db.Uuid
+  templateKey             String?  @map("template_key")
+  discountType            String?  @map("discount_type")
+  discountValue           Decimal? @map("discount_value") @db.Decimal(8, 2)
+  displayDiscountLabel    String?  @map("display_discount_label")
+  priceBefore             Decimal? @map("price_before") @db.Decimal(12, 2)
+  priceAfter              Decimal? @map("price_after") @db.Decimal(12, 2)
+  startDate               DateTime @map("start_date") @db.Date
+  endDate                 DateTime @map("end_date") @db.Date
+  terms                   String?
+  availabilityNote        String?  @map("availability_note")
+  status                  String
+  rejectionReason         String?  @map("rejection_reason")
+  merchantVisibleReviewNote String? @map("merchant_visible_review_note")
+  internalReviewNote      String?  @map("internal_review_note")
+  isFeatured              Boolean  @default(false) @map("is_featured")
+  isSeasonal              Boolean  @default(false) @map("is_seasonal")
+  viewsCount              Int      @default(0) @map("views_count")
+  whatsappClicks          Int      @default(0) @map("whatsapp_clicks")
+  callClicks              Int      @default(0) @map("call_clicks")
+  directionClicks         Int      @default(0) @map("direction_clicks")
+  shareCount              Int      @default(0) @map("share_count")
+  saveCount               Int      @default(0) @map("save_count")
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  subcategory             Subcategory? @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([storeId])
+  @@index([categoryId])
+  @@index([subcategoryId])
+  @@index([areaId])
+  @@index([startDate, endDate])
+  @@map("deals")
+}
+
+model DealImage {
+  id                       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dealId                   String   @map("deal_id") @db.Uuid
+  mediaAssetId             String?  @map("media_asset_id") @db.Uuid
+  uploadedByMerchantUserId String?  @map("uploaded_by_merchant_user_id") @db.Uuid
+  uploadedByAdminUserId    String?  @map("uploaded_by_admin_user_id") @db.Uuid
+  originalFilename         String?  @map("original_filename")
+  sanitizedFilename        String   @map("sanitized_filename")
+  mimeType                 String   @map("mime_type")
+  fileSizeBytes            Int      @map("file_size_bytes")
+  width                    Int?
+  height                   Int?
+  storageProvider          String   @map("storage_provider")
+  storageKey               String   @map("storage_key")
+  imageUrl                 String   @map("image_url")
+  status                   String   @default("uploaded")
+  createdAt                DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@map("deal_images")
+}
+
+model DealReviewNote {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dealId              String   @map("deal_id") @db.Uuid
+  adminUserId         String   @map("admin_user_id") @db.Uuid
+  note                String
+  reason              String?
+  isVisibleToMerchant Boolean  @default(false) @map("is_visible_to_merchant")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("deal_review_notes")
+}
+
+model FavoriteDeal {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  dealId    String   @map("deal_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([userId, dealId])
+  @@map("favorite_deals")
+}
+
+model FollowedStore {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  storeId   String   @map("store_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([userId, storeId])
+  @@map("followed_stores")
+}
+
+model FavoriteCategory {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([userId, categoryId])
+  @@map("favorite_categories")
+}
+
+model DealReport {
+  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dealId                String   @map("deal_id") @db.Uuid
+  userId                String?  @map("user_id") @db.Uuid
+  reportType            String   @map("report_type")
+  notes                 String?
+  status                String
+  resolvedByAdminUserId String?  @map("resolved_by_admin_user_id") @db.Uuid
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@index([status])
+  @@map("deal_reports")
+}
+
+model DealReportNote {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dealReportId String   @map("deal_report_id") @db.Uuid
+  adminUserId  String   @map("admin_user_id") @db.Uuid
+  note         String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("deal_report_notes")
+}
+
+model Campaign {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  internalName         String   @map("internal_name")
+  visibleTitle         String   @map("visible_title")
+  campaignType         String   @map("campaign_type")
+  hiddenTriggerReason  String?  @map("hidden_trigger_reason")
+  startDate            DateTime @map("start_date") @db.Date
+  endDate              DateTime @map("end_date") @db.Date
+  status               String
+  isHiddenTrigger      Boolean  @default(false) @map("is_hidden_trigger")
+  createdByAdminUserId String?  @map("created_by_admin_user_id") @db.Uuid
+  updatedByAdminUserId String?  @map("updated_by_admin_user_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@index([status, startDate, endDate])
+  @@map("campaigns")
+}
+
+model CampaignTargetCategory {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  campaignId String   @map("campaign_id") @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([campaignId, categoryId])
+  @@index([categoryId])
+  @@map("campaign_target_categories")
+}
+
+model CampaignTargetArea {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  campaignId String   @map("campaign_id") @db.Uuid
+  areaId     String   @map("area_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([campaignId, areaId])
+  @@index([areaId])
+  @@map("campaign_target_areas")
+}
+
+model CampaignDeal {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  campaignId String   @map("campaign_id") @db.Uuid
+  dealId     String   @map("deal_id") @db.Uuid
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([campaignId, dealId])
+  @@map("campaign_deals")
+}
+
+model Placement {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title                String
+  placementType        String   @map("placement_type")
+  targetType           String   @map("target_type")
+  targetId             String?  @map("target_id") @db.Uuid
+  imageId              String?  @map("image_id") @db.Uuid
+  imageUrl             String?  @map("image_url")
+  startDate            DateTime @map("start_date") @db.Date
+  endDate              DateTime @map("end_date") @db.Date
+  status               String
+  createdByAdminUserId String?  @map("created_by_admin_user_id") @db.Uuid
+  updatedByAdminUserId String?  @map("updated_by_admin_user_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@index([placementType, status, startDate, endDate])
+  @@map("placements")
+}
+
+model Notification {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  type        String
+  title       String
+  body        String?
+  entityType  String?   @map("entity_type")
+  entityId    String?   @map("entity_id") @db.Uuid
+  scheduledAt DateTime? @map("scheduled_at") @db.Timestamptz
+  sentAt      DateTime? @map("sent_at") @db.Timestamptz
+  readAt      DateTime? @map("read_at") @db.Timestamptz
+  status      String    @default("pending")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@index([userId, status])
+  @@map("notifications")
+}
+
+model AnalyticsEvent {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventType      String   @map("event_type")
+  userId         String?  @map("user_id") @db.Uuid
+  merchantUserId String?  @map("merchant_user_id") @db.Uuid
+  adminUserId    String?  @map("admin_user_id") @db.Uuid
+  storeId        String?  @map("store_id") @db.Uuid
+  dealId         String?  @map("deal_id") @db.Uuid
+  campaignId     String?  @map("campaign_id") @db.Uuid
+  placementId    String?  @map("placement_id") @db.Uuid
+  entityType     String?  @map("entity_type")
+  entityId       String?  @map("entity_id") @db.Uuid
+  metadata       Json?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([entityType, entityId])
+  @@index([eventType, createdAt])
+  @@map("analytics_events")
+}
+
+model AuditLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  adminUserId String?  @map("admin_user_id") @db.Uuid
+  role        String
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id") @db.Uuid
+  oldValue    Json?    @map("old_value")
+  newValue    Json?    @map("new_value")
+  reason      String?
+  ipAddress   String?  @map("ip_address") @db.Inet
+  userAgent   String?  @map("user_agent")
+  requestId   String   @map("request_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([entityType, entityId])
+  @@index([adminUserId, createdAt])
+  @@map("audit_logs")
+}

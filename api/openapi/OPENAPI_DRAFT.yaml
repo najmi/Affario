@@ -1,0 +1,55 @@
+﻿openapi: 3.0.3
+info:
+  title: Affario MVP API
+  version: 0.1.0
+  description: Draft API contract for Affario MVP.
+paths:
+  /auth/request-otp:
+    post:
+      summary: Request OTP for phone login
+      responses:
+        '200': { description: OTP requested }
+  /auth/verify-otp:
+    post:
+      summary: Verify OTP and login
+      responses:
+        '200': { description: Authenticated }
+  /deals:
+    get:
+      summary: List active deals
+      parameters:
+        - { name: area_id, in: query, schema: { type: string } }
+        - { name: category_id, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Active deals }
+  /deals/{deal_id}:
+    get:
+      summary: Get deal details
+      responses:
+        '200': { description: Deal details }
+  /stores:
+    get:
+      summary: List stores
+      responses:
+        '200': { description: Stores }
+  /stores/{store_id}:
+    get:
+      summary: Get store details
+      responses:
+        '200': { description: Store details }
+  /store-requests:
+    post:
+      summary: Create store request
+      responses:
+        '201': { description: Store request created }
+  /deal-reports:
+    post:
+      summary: Report wrong deal
+      responses:
+        '201': { description: Report created }
+  /campaigns/active:
+    get:
+      summary: List active campaigns for home screen
+      responses:
+        '200': { description: Active campaigns }

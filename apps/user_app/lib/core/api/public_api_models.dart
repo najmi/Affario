@@ -1,0 +1,532 @@
+Map<String, Object?> _map(Object? value) {
+  if (value is! Map) return const <String, Object?>{};
+  return value.map((key, item) => MapEntry(key.toString(), item));
+}
+
+List<Object?> _list(Object? value) =>
+    value is List ? value.cast<Object?>() : const <Object?>[];
+
+String? _string(Object? value) =>
+    value is String && value.trim().isNotEmpty ? value : null;
+
+String? _firstString(Iterable<Object?> values) {
+  for (final value in values) {
+    final text = _string(value);
+    if (text != null) return text;
+  }
+  return null;
+}
+
+String? _firstImageUrl(Map<String, Object?> value) {
+  final image = _map(value['image'] ?? value['primaryImage']);
+  final media = _map(value['media'] ?? value['mediaAsset']);
+  final images = _list(value['images']);
+  final firstImage =
+      images.isEmpty ? const <String, Object?>{} : _map(images.first);
+
+  return _firstString([
+    value['imageUrl'],
+    value['primaryImageUrl'],
+    value['publicImageUrl'],
+    image['imageUrl'],
+    image['url'],
+    image['publicUrl'],
+    media['imageUrl'],
+    media['url'],
+    media['publicUrl'],
+    firstImage['imageUrl'],
+    firstImage['url'],
+    firstImage['publicUrl'],
+  ]);
+}
+
+String? _firstImageId(Map<String, Object?> value) {
+  final image = _map(value['image'] ?? value['primaryImage']);
+  final media = _map(value['media'] ?? value['mediaAsset']);
+  final images = _list(value['images']);
+  final firstImage =
+      images.isEmpty ? const <String, Object?>{} : _map(images.first);
+
+  return _firstString([
+    value['imageId'],
+    value['primaryImageId'],
+    image['imageId'],
+    image['id'],
+    image['mediaAssetId'],
+    media['id'],
+    media['mediaAssetId'],
+    firstImage['imageId'],
+    firstImage['id'],
+    firstImage['mediaAssetId'],
+  ]);
+}
+
+int _int(Object? value, [int fallback = 0]) =>
+    value is num ? value.toInt() : int.tryParse('$value') ?? fallback;
+
+double? _double(Object? value) =>
+    value is num ? value.toDouble() : double.tryParse('$value');
+
+bool _bool(Object? value) => value is bool && value;
+
+class PublicHomeResponse {
+  const PublicHomeResponse({
+    this.hero,
+    this.cityContext,
+    this.featuredOffers = const [],
+    this.latestOffers = const [],
+    this.categories = const [],
+    this.stores = const [],
+  });
+
+  factory PublicHomeResponse.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicHomeResponse(
+      hero: value['hero'] == null ? null : _map(value['hero']),
+      cityContext:
+          value['cityContext'] == null ? null : _map(value['cityContext']),
+      featuredOffers: _list(value['featuredOffers'])
+          .map(PublicOffer.fromJson)
+          .toList(growable: false),
+      latestOffers: _list(value['latestOffers'])
+          .map(PublicOffer.fromJson)
+          .toList(growable: false),
+      categories: _list(value['categories'])
+          .map(Category.fromJson)
+          .toList(growable: false),
+      stores: _list(value['stores'])
+          .map(PublicStoreSummary.fromJson)
+          .toList(growable: false),
+    );
+  }
+
+  final Map<String, Object?>? hero;
+  final Map<String, Object?>? cityContext;
+  final List<PublicOffer> featuredOffers;
+  final List<PublicOffer> latestOffers;
+  final List<Category> categories;
+  final List<PublicStoreSummary> stores;
+}
+
+class PublicOffer {
+  const PublicOffer({
+    required this.id,
+    required this.title,
+    this.description,
+    this.scope,
+    this.store,
+    this.branch,
+    this.category,
+    this.subcategory,
+    this.discountType,
+    this.discountValue,
+    this.displayDiscountLabel,
+    this.priceBefore,
+    this.priceAfter,
+    this.startDate,
+    this.endDate,
+    this.terms,
+    this.availabilityNote,
+    this.isFeatured = false,
+    this.popularity = 0,
+    this.imageId,
+    this.imageUrl,
+    this.shareUrl,
+    this.deepLink,
+  });
+
+  factory PublicOffer.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicOffer(
+      id: _string(value['id']) ?? '',
+      title: _string(value['title']) ?? '',
+      description: _string(value['description']),
+      scope: _string(value['scope']),
+      store: value['store'] == null
+          ? null
+          : PublicStoreSummary.fromJson(value['store']),
+      branch: value['branch'] == null
+          ? null
+          : PublicBranchSummary.fromJson(value['branch']),
+      category: value['category'] == null
+          ? null
+          : PublicCategorySummary.fromJson(value['category']),
+      subcategory: value['subcategory'] == null
+          ? null
+          : PublicCategorySummary.fromJson(value['subcategory']),
+      discountType: _string(value['discountType']),
+      discountValue: _double(value['discountValue']),
+      displayDiscountLabel: _string(value['displayDiscountLabel']),
+      priceBefore: _double(value['priceBefore']),
+      priceAfter: _double(value['priceAfter']),
+      startDate: _string(value['startDate']),
+      endDate: _string(value['endDate']),
+      terms: _string(value['terms']),
+      availabilityNote: _string(value['availabilityNote']),
+      isFeatured: _bool(value['isFeatured']),
+      popularity: _int(value['popularity']),
+      imageId: _firstImageId(value),
+      imageUrl: _firstImageUrl(value),
+      shareUrl: _string(value['shareUrl']),
+      deepLink: _string(value['deepLink']),
+    );
+  }
+
+  final String id;
+  final String title;
+  final String? description;
+  final String? scope;
+  final PublicStoreSummary? store;
+  final PublicBranchSummary? branch;
+  final PublicCategorySummary? category;
+  final PublicCategorySummary? subcategory;
+  final String? discountType;
+  final double? discountValue;
+  final String? displayDiscountLabel;
+  final double? priceBefore;
+  final double? priceAfter;
+  final String? startDate;
+  final String? endDate;
+  final String? terms;
+  final String? availabilityNote;
+  final bool isFeatured;
+  final int popularity;
+  final String? imageId;
+  final String? imageUrl;
+  final String? shareUrl;
+  final String? deepLink;
+}
+
+class PublicStore {
+  const PublicStore({
+    required this.id,
+    required this.nameAr,
+    this.logoImageId,
+    this.logoImageUrl,
+    this.coverImageId,
+    this.coverImageUrl,
+    this.category,
+    this.cityId,
+    this.areaId,
+    this.address,
+    this.isFeatured = false,
+    this.activeOfferCount = 0,
+    this.description,
+    this.latitude,
+    this.longitude,
+    this.phone,
+    this.whatsapp,
+    this.instagramUrl,
+    this.facebookUrl,
+    this.openingHours,
+    this.branches = const [],
+    this.offers = const [],
+  });
+
+  factory PublicStore.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicStore(
+      id: _string(value['id']) ?? '',
+      nameAr: _string(value['nameAr']) ?? '',
+      logoImageId: _string(value['logoImageId']),
+      logoImageUrl: _string(value['logoImageUrl']),
+      coverImageId: _string(value['coverImageId']),
+      coverImageUrl: _string(value['coverImageUrl']),
+      category: value['category'] == null
+          ? null
+          : PublicCategorySummary.fromJson(value['category']),
+      cityId: _string(value['cityId']),
+      areaId: _string(value['areaId']),
+      address: _string(value['address']),
+      isFeatured: _bool(value['isFeatured']),
+      activeOfferCount: _int(value['activeOfferCount']),
+      description: _string(value['description']),
+      latitude: _double(value['latitude']),
+      longitude: _double(value['longitude']),
+      phone: _string(value['phone']),
+      whatsapp: _string(value['whatsapp']),
+      instagramUrl: _string(value['instagramUrl']),
+      facebookUrl: _string(value['facebookUrl']),
+      openingHours: value['openingHours'],
+      branches:
+          _list(value['branches']).map(Branch.fromJson).toList(growable: false),
+      offers: _list(value['offers'])
+          .map(PublicOffer.fromJson)
+          .toList(growable: false),
+    );
+  }
+
+  final String id;
+  final String nameAr;
+  final String? logoImageId;
+  final String? logoImageUrl;
+  final String? coverImageId;
+  final String? coverImageUrl;
+  final PublicCategorySummary? category;
+  final String? cityId;
+  final String? areaId;
+  final String? address;
+  final bool isFeatured;
+  final int activeOfferCount;
+  final String? description;
+  final double? latitude;
+  final double? longitude;
+  final String? phone;
+  final String? whatsapp;
+  final String? instagramUrl;
+  final String? facebookUrl;
+  final Object? openingHours;
+  final List<Branch> branches;
+  final List<PublicOffer> offers;
+}
+
+class PublicStoreSummary {
+  const PublicStoreSummary({
+    required this.id,
+    required this.nameAr,
+    this.logoImageId,
+    this.logoImageUrl,
+    this.coverImageId,
+    this.coverImageUrl,
+    this.category,
+    this.cityId,
+    this.areaId,
+    this.address,
+    this.isFeatured = false,
+    this.activeOfferCount = 0,
+  });
+
+  factory PublicStoreSummary.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicStoreSummary(
+      id: _string(value['id']) ?? '',
+      nameAr: _string(value['nameAr']) ?? '',
+      logoImageId: _string(value['logoImageId']),
+      logoImageUrl: _string(value['logoImageUrl']),
+      coverImageId: _string(value['coverImageId']),
+      coverImageUrl: _string(value['coverImageUrl']),
+      category: value['category'] == null
+          ? null
+          : PublicCategorySummary.fromJson(value['category']),
+      cityId: _string(value['cityId']),
+      areaId: _string(value['areaId']),
+      address: _string(value['address']),
+      isFeatured: _bool(value['isFeatured']),
+      activeOfferCount: _int(value['activeOfferCount']),
+    );
+  }
+
+  final String id;
+  final String nameAr;
+  final String? logoImageId;
+  final String? logoImageUrl;
+  final String? coverImageId;
+  final String? coverImageUrl;
+  final PublicCategorySummary? category;
+  final String? cityId;
+  final String? areaId;
+  final String? address;
+  final bool isFeatured;
+  final int activeOfferCount;
+}
+
+class Category {
+  const Category({
+    required this.id,
+    required this.nameAr,
+    this.slug,
+    this.icon,
+    this.sortOrder = 0,
+    this.isActive = false,
+  });
+
+  factory Category.fromJson(Object? json) {
+    final value = _map(json);
+    return Category(
+      id: _string(value['id']) ?? '',
+      nameAr: _string(value['nameAr']) ?? '',
+      slug: _string(value['slug']),
+      icon: _string(value['icon']),
+      sortOrder: _int(value['sortOrder']),
+      isActive: _bool(value['isActive']),
+    );
+  }
+
+  final String id;
+  final String nameAr;
+  final String? slug;
+  final String? icon;
+  final int sortOrder;
+  final bool isActive;
+}
+
+class PublicCategorySummary {
+  const PublicCategorySummary({
+    required this.id,
+    required this.nameAr,
+    this.slug,
+    this.icon,
+  });
+
+  factory PublicCategorySummary.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicCategorySummary(
+      id: _string(value['id']) ?? '',
+      nameAr: _string(value['nameAr']) ?? '',
+      slug: _string(value['slug']),
+      icon: _string(value['icon']),
+    );
+  }
+
+  final String id;
+  final String nameAr;
+  final String? slug;
+  final String? icon;
+}
+
+class Branch {
+  const Branch({
+    required this.id,
+    required this.name,
+    this.cityId,
+    this.areaId,
+    this.address,
+    this.latitude,
+    this.longitude,
+    this.phone,
+    this.whatsapp,
+    this.openingHours,
+  });
+
+  factory Branch.fromJson(Object? json) {
+    final value = _map(json);
+    return Branch(
+      id: _string(value['id']) ?? '',
+      name: _string(value['name']) ?? '',
+      cityId: _string(value['cityId']),
+      areaId: _string(value['areaId']),
+      address: _string(value['address']),
+      latitude: _double(value['latitude']),
+      longitude: _double(value['longitude']),
+      phone: _string(value['phone']),
+      whatsapp: _string(value['whatsapp']),
+      openingHours: value['openingHours'],
+    );
+  }
+
+  final String id;
+  final String name;
+  final String? cityId;
+  final String? areaId;
+  final String? address;
+  final double? latitude;
+  final double? longitude;
+  final String? phone;
+  final String? whatsapp;
+  final Object? openingHours;
+}
+
+class PublicBranchSummary {
+  const PublicBranchSummary({
+    required this.id,
+    required this.name,
+    this.cityId,
+    this.areaId,
+    this.address,
+    this.latitude,
+    this.longitude,
+  });
+
+  factory PublicBranchSummary.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicBranchSummary(
+      id: _string(value['id']) ?? '',
+      name: _string(value['name']) ?? '',
+      cityId: _string(value['cityId']),
+      areaId: _string(value['areaId']),
+      address: _string(value['address']),
+      latitude: _double(value['latitude']),
+      longitude: _double(value['longitude']),
+    );
+  }
+
+  final String id;
+  final String name;
+  final String? cityId;
+  final String? areaId;
+  final String? address;
+  final double? latitude;
+  final double? longitude;
+}
+
+class Subcategory {
+  const Subcategory({
+    required this.id,
+    required this.categoryId,
+    required this.nameAr,
+    this.slug,
+    this.sortOrder = 0,
+    this.isActive = false,
+  });
+
+  factory Subcategory.fromJson(Object? json) {
+    final value = _map(json);
+    return Subcategory(
+      id: _string(value['id']) ?? '',
+      categoryId: _string(value['categoryId']) ?? '',
+      nameAr: _string(value['nameAr']) ?? '',
+      slug: _string(value['slug']),
+      sortOrder: _int(value['sortOrder']),
+      isActive: _bool(value['isActive']),
+    );
+  }
+
+  final String id;
+  final String categoryId;
+  final String nameAr;
+  final String? slug;
+  final int sortOrder;
+  final bool isActive;
+}
+
+class PageInfo {
+  const PageInfo({
+    this.page = 1,
+    this.limit = 20,
+    this.total = 0,
+    this.totalPages = 0,
+  });
+
+  factory PageInfo.fromJson(Object? json) {
+    final value = _map(json);
+    return PageInfo(
+      page: _int(value['page'], 1),
+      limit: _int(value['limit'], 20),
+      total: _int(value['total']),
+      totalPages: _int(value['totalPages']),
+    );
+  }
+
+  final int page;
+  final int limit;
+  final int total;
+  final int totalPages;
+}
+
+class PaginatedResult<T> {
+  const PaginatedResult({required this.items, required this.pagination});
+
+  factory PaginatedResult.fromJson(
+    Object? json,
+    T Function(Object? json) itemParser,
+  ) {
+    final value = _map(json);
+    return PaginatedResult<T>(
+      items: _list(value['items']).map(itemParser).toList(growable: false),
+      pagination: PageInfo.fromJson(value['pagination']),
+    );
+  }
+
+  final List<T> items;
+  final PageInfo pagination;
+}

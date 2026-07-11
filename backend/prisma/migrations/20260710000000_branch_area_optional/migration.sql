@@ -1,0 +1,2 @@
+ALTER TABLE "branches"
+  ALTER COLUMN "area_id" DROP NOT NULL;

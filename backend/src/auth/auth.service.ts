@@ -1,0 +1,482 @@
+import { Buffer } from 'buffer';
+import { createHmac, scryptSync, timingSafeEqual } from 'crypto';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../database/prisma.service';
+import { AbuseProtectionService } from '../abuse-protection/abuse-protection.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AuthPrincipal, PrincipalType } from '../common/types/auth-principal';
+
+interface LoginContext {
+  requestId?: string;
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+interface JwtPayload {
+  sub: string;
+  typ: PrincipalType;
+  role: string;
+  permissions: string[];
+  sid: string;
+  exp: number;
+}
+
+interface RefreshTokenPayload {
+  sub: string;
+  typ: PrincipalType;
+  sid: string;
+  exp: number;
+}
+
+export interface LoginResult {
+  accessToken: string;
+  refreshToken: string;
+}
+
+const ACCESS_TOKEN_TTL_SECONDS = 2 * 60 * 60;
+const REFRESH_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 90;
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly abuseProtection: AbuseProtectionService,
+    private readonly auditLogs: AuditLogsService,
+  ) {}
+
+  async login(identifier: string, password: string, context: LoginContext): Promise<LoginResult> {
+    await this.abuseProtection.assertLoginAllowed(identifier);
+
+    const admin = await this.prisma.adminUser.findUnique({ where: { email: identifier } });
+    if (admin) {
+      return this.loginAdmin(admin.id, password, context, identifier);
+    }
+
+    const merchant = await this.prisma.merchantUser.findFirst({
+      where: {
+        OR: [{ email: identifier }, { phone: identifier }],
+      },
+    });
+
+    if (merchant) {
+      return this.loginMerchant(merchant.id, password, context, identifier);
+    }
+
+    return this.handleFailedLogin(identifier, context);
+  }
+
+  async refresh(
+    refreshToken: string,
+    context: LoginContext,
+    auditAction = 'refresh_token_rotated',
+    expectedPrincipalType?: PrincipalType,
+  ): Promise<LoginResult> {
+    const payload = this.verifyRefreshToken(refreshToken);
+    const refreshTokenHash = this.hashToken(refreshToken);
+    const existing = await this.prisma.userSession.findUnique({
+      where: {
+        id: payload.sid,
+      },
+    });
+
+    if (
+      !existing ||
+      (expectedPrincipalType && existing.principalType !== expectedPrincipalType) ||
+      existing.principalId !== payload.sub ||
+      existing.principalType !== payload.typ ||
+      existing.revokedAt ||
+      existing.refreshTokenExpiresAt <= new Date() ||
+      !this.safeCompare(existing.refreshTokenHash, refreshTokenHash)
+    ) {
+      await this.abuseProtection.recordSuspiciousRefresh(context.requestId);
+      throw new UnauthorizedException();
+    }
+
+    const principal = await this.loadPrincipal(existing.principalType as PrincipalType, existing.principalId);
+    if (!principal) {
+      throw new UnauthorizedException();
+    }
+
+    await this.prisma.userSession.update({
+      where: { id: existing.id },
+      data: { revokedAt: new Date() },
+    });
+
+    const session = await this.createSession(principal, context, existing.id);
+    await this.auditLogs.recordAuthEvent({
+      action: auditAction,
+      principal,
+      requestId: context.requestId,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+    });
+
+    return {
+      accessToken: this.signAccessToken(principal, session.id),
+      refreshToken: session.refreshToken,
+    };
+  }
+
+  async logout(
+    user: AuthPrincipal,
+    context: LoginContext,
+    auditAction = 'logout',
+  ): Promise<void> {
+    if (user.sessionId) {
+      await this.prisma.userSession.updateMany({
+        where: {
+          id: user.sessionId,
+          principalId: user.id,
+          principalType: user.type,
+          revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+      });
+    }
+
+    await this.auditLogs.recordAuthEvent({
+      action: auditAction,
+      principal: user,
+      requestId: context.requestId,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+    });
+  }
+
+  async verifyAccessToken(token: string): Promise<AuthPrincipal> {
+    const payload = this.verifyJwt(token);
+    const session = await this.prisma.userSession.findFirst({
+      where: {
+        id: payload.sid,
+        principalId: payload.sub,
+        principalType: payload.typ,
+        revokedAt: null,
+      },
+    });
+
+    if (!session) {
+      throw new UnauthorizedException();
+    }
+
+    const principal = await this.loadPrincipal(payload.typ, payload.sub);
+    if (!principal) {
+      throw new UnauthorizedException();
+    }
+
+    return { ...principal, sessionId: session.id };
+  }
+
+  async toSafeUser(user: AuthPrincipal) {
+    return {
+      id: user.id,
+      type: user.type,
+      email: user.email,
+      phone: user.phone,
+      name: user.name,
+      role: user.role,
+      permissions: user.permissions,
+    };
+  }
+
+  async createUserTokens(userId: string, context: LoginContext): Promise<LoginResult> {
+    const principal = await this.loadPrincipal('user', userId);
+    if (!principal) {
+      throw new UnauthorizedException();
+    }
+    const session = await this.createSession(principal, context);
+    return {
+      accessToken: this.signAccessToken(principal, session.id),
+      refreshToken: session.refreshToken,
+    };
+  }
+
+  private async loginAdmin(
+    adminId: string,
+    password: string,
+    context: LoginContext,
+    identifier: string,
+  ): Promise<LoginResult> {
+    const admin = await this.prisma.adminUser.findUniqueOrThrow({ where: { id: adminId } });
+    if (admin.status !== 'active' || !this.verifyPassword(password, admin.passwordHash)) {
+      await this.handleFailedLogin(identifier, context);
+    }
+
+    const principal = await this.loadPrincipal('admin', admin.id);
+    if (!principal) {
+      throw new UnauthorizedException();
+    }
+
+    await this.prisma.adminUser.update({
+      where: { id: admin.id },
+      data: { lastLoginAt: new Date() },
+    });
+
+    return this.finishSuccessfulLogin(principal, context);
+  }
+
+  private async loginMerchant(
+    merchantId: string,
+    password: string,
+    context: LoginContext,
+    identifier: string,
+  ): Promise<LoginResult> {
+    const merchant = await this.prisma.merchantUser.findUniqueOrThrow({ where: { id: merchantId } });
+    if (merchant.status !== 'active' || !this.verifyPassword(password, merchant.passwordHash)) {
+      await this.handleFailedLogin(identifier, context);
+    }
+
+    const principal = await this.loadPrincipal('merchant', merchant.id);
+    if (!principal) {
+      throw new UnauthorizedException();
+    }
+
+    await this.prisma.merchantUser.update({
+      where: { id: merchant.id },
+      data: { lastLoginAt: new Date() },
+    });
+
+    return this.finishSuccessfulLogin(principal, context);
+  }
+
+  private async finishSuccessfulLogin(
+    principal: AuthPrincipal,
+    context: LoginContext,
+  ): Promise<LoginResult> {
+    await this.abuseProtection.recordSuccessfulLogin(principal.email ?? principal.phone ?? principal.id);
+    const session = await this.createSession(principal, context);
+    await this.auditLogs.recordAuthEvent({
+      action: 'login_success',
+      principal,
+      requestId: context.requestId,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+    });
+
+    return {
+      accessToken: this.signAccessToken(principal, session.id),
+      refreshToken: session.refreshToken,
+    };
+  }
+
+  private async handleFailedLogin(identifier: string, context: LoginContext): Promise<never> {
+    await this.abuseProtection.recordFailedLogin(identifier);
+    await this.auditLogs.recordAuthEvent({
+      action: 'login_failed',
+      principal: null,
+      requestId: context.requestId,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+    });
+    throw new UnauthorizedException();
+  }
+
+  private async loadPrincipal(type: PrincipalType, id: string): Promise<AuthPrincipal | null> {
+    if (type === 'admin') {
+      const admin = await this.prisma.adminUser.findUnique({ where: { id } });
+      if (!admin || admin.status !== 'active') {
+        return null;
+      }
+
+      const role = await this.prisma.role.findUnique({ where: { id: admin.roleId } });
+      if (!role || role.status !== 'active') {
+        return null;
+      }
+
+      return {
+        id: admin.id,
+        type: 'admin',
+        email: admin.email,
+        name: admin.name,
+        role: role.name,
+        permissions: await this.loadPermissions(role.id),
+      };
+    }
+
+    if (type === 'merchant') {
+      const merchant = await this.prisma.merchantUser.findUnique({ where: { id } });
+      if (!merchant || merchant.status !== 'active') {
+        return null;
+      }
+
+      const assignment = await this.prisma.merchantUserStore.findFirst({
+        where: {
+          merchantUserId: merchant.id,
+          status: 'active',
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+      const roleName = assignment?.role === 'staff' ? 'merchant_staff' : 'merchant_owner';
+      const role = await this.prisma.role.findUnique({ where: { name: roleName } });
+      return {
+        id: merchant.id,
+        type: 'merchant',
+        email: merchant.email,
+        phone: merchant.phone,
+        name: merchant.name,
+        role: role?.name ?? roleName,
+        permissions: role ? await this.loadPermissions(role.id) : [],
+      };
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user || user.status !== 'active') {
+      return null;
+    }
+
+    const role = await this.prisma.role.findUnique({ where: { name: 'user' } });
+    return {
+      id: user.id,
+      type: 'user',
+      phone: user.phone,
+      name: user.name,
+      role: role?.name ?? 'user',
+      permissions: role ? await this.loadPermissions(role.id) : [],
+    };
+  }
+
+  private async loadPermissions(roleId: string): Promise<string[]> {
+    const rolePermissions = await this.prisma.rolePermission.findMany({
+      where: { roleId },
+    });
+    const permissions = await this.prisma.permission.findMany({
+      where: {
+        id: { in: rolePermissions.map((rolePermission) => rolePermission.permissionId) },
+      },
+    });
+
+    return permissions.map((permission) => permission.key);
+  }
+
+  private async createSession(
+    principal: AuthPrincipal,
+    context: LoginContext,
+    rotatedFromSessionId?: string,
+  ): Promise<{ id: string; refreshToken: string }> {
+    const refreshTokenExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    const session = await this.prisma.userSession.create({
+      data: {
+        principalType: principal.type,
+        principalId: principal.id,
+        refreshTokenHash: 'pending',
+        refreshTokenExpiresAt,
+        rotatedFromSessionId,
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+      },
+    });
+    const refreshToken = this.signRefreshToken(principal, session.id, refreshTokenExpiresAt);
+    await this.prisma.userSession.update({
+      where: { id: session.id },
+      data: { refreshTokenHash: this.hashToken(refreshToken) },
+    });
+
+    return { id: session.id, refreshToken };
+  }
+
+  private signAccessToken(principal: AuthPrincipal, sessionId: string): string {
+    const payload: JwtPayload = {
+      sub: principal.id,
+      typ: principal.type,
+      role: principal.role,
+      permissions: principal.permissions,
+      sid: sessionId,
+      exp: Math.floor(Date.now() / 1000) + ACCESS_TOKEN_TTL_SECONDS,
+    };
+
+    return this.signJwt(payload);
+  }
+
+  private signJwt(payload: JwtPayload): string {
+    const encodedHeader = this.base64UrlJson({ alg: 'HS256', typ: 'JWT' });
+    const encodedPayload = this.base64UrlJson(payload);
+    const signature = this.sign(`${encodedHeader}.${encodedPayload}`, this.jwtAccessSecret());
+    return `${encodedHeader}.${encodedPayload}.${signature}`;
+  }
+
+  private verifyJwt(token: string): JwtPayload {
+    return this.verifySignedToken<JwtPayload>(token, this.jwtAccessSecret());
+  }
+
+  private signRefreshToken(
+    principal: AuthPrincipal,
+    sessionId: string,
+    refreshTokenExpiresAt: Date,
+  ): string {
+    const payload: RefreshTokenPayload = {
+      sub: principal.id,
+      typ: principal.type,
+      sid: sessionId,
+      exp: Math.floor(refreshTokenExpiresAt.getTime() / 1000),
+    };
+    const encodedHeader = this.base64UrlJson({ alg: 'HS256', typ: 'JWT' });
+    const encodedPayload = this.base64UrlJson(payload);
+    const signature = this.sign(`${encodedHeader}.${encodedPayload}`, this.jwtRefreshSecret());
+    return `${encodedHeader}.${encodedPayload}.${signature}`;
+  }
+
+  private verifyRefreshToken(token: string): RefreshTokenPayload {
+    return this.verifySignedToken<RefreshTokenPayload>(token, this.jwtRefreshSecret());
+  }
+
+  private verifySignedToken<T extends { exp: number }>(token: string, secret: string): T {
+    const [header, payload, signature] = token.split('.');
+    if (!header || !payload || !signature) {
+      throw new UnauthorizedException();
+    }
+
+    const expected = this.sign(`${header}.${payload}`, secret);
+    if (!this.safeCompare(signature, expected)) {
+      throw new UnauthorizedException();
+    }
+
+    let parsed: T;
+    try {
+      parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as T;
+    } catch {
+      throw new UnauthorizedException();
+    }
+    if (!parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
+      throw new UnauthorizedException();
+    }
+
+    return parsed;
+  }
+
+  private verifyPassword(password: string, storedHash: string): boolean {
+    const [algorithm, salt, hash] = storedHash.split(':');
+    if (algorithm !== 'scrypt' || !salt || !hash) {
+      return false;
+    }
+
+    const candidate = scryptSync(password, salt, 64);
+    return timingSafeEqual(candidate, Buffer.from(hash, 'hex'));
+  }
+
+  private hashToken(token: string): string {
+    return createHmac('sha256', this.jwtRefreshSecret()).update(token).digest('hex');
+  }
+
+  private base64UrlJson(value: unknown): string {
+    return Buffer.from(JSON.stringify(value)).toString('base64url');
+  }
+
+  private sign(value: string, secret: string): string {
+    return createHmac('sha256', secret).update(value).digest('base64url');
+  }
+
+  private safeCompare(left: string, right: string): boolean {
+    const leftBuffer = Buffer.from(left);
+    const rightBuffer = Buffer.from(right);
+    return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
+  }
+
+  private jwtAccessSecret(): string {
+    return this.config.get<string>('security.jwtAccessSecret') ?? 'local_dev_access_secret';
+  }
+
+  private jwtRefreshSecret(): string {
+    return this.config.get<string>('security.jwtRefreshSecret') ?? 'local_dev_refresh_secret';
+  }
+}
