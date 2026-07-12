@@ -25,6 +25,7 @@ const emptyBranchForm = {
 };
 
 type BranchForm = typeof emptyBranchForm;
+type BranchFilter = "all" | "active" | "inactive";
 
 export default function StoreProfilePage() {
   const [store, setStore] = useState<MerchantStore | null>(null);
@@ -35,6 +36,7 @@ export default function StoreProfilePage() {
     areas: [],
   });
   const [form, setForm] = useState<BranchForm>(emptyBranchForm);
+  const [branchFilter, setBranchFilter] = useState<BranchFilter>("all");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
@@ -53,6 +55,20 @@ export default function StoreProfilePage() {
   );
   const cityHasAreaOptions = Boolean(form.cityId && cityAreas.length > 0);
   const orderedBranches = useMemo(() => sortBranchesForDisplay(branches), [branches]);
+  const branchCounts = useMemo(
+    () => ({
+      all: orderedBranches.length,
+      active: orderedBranches.filter((branch) => branch.status === "active").length,
+      inactive: orderedBranches.filter((branch) => branch.status !== "active").length,
+    }),
+    [orderedBranches],
+  );
+  const visibleBranches = useMemo(() => {
+    if (branchFilter === "all") return orderedBranches;
+    return orderedBranches.filter((branch) =>
+      branchFilter === "active" ? branch.status === "active" : branch.status !== "active",
+    );
+  }, [branchFilter, orderedBranches]);
 
   useEffect(() => {
     if (!form.id || !editingFormRef.current) return;
@@ -346,18 +362,46 @@ export default function StoreProfilePage() {
           <p className="helper">مرتبة حسب الحالة، النشطة أولاً.</p>
           {isLoading ? <p className="helper">جاري تحميل البيانات...</p> : null}
           {!isLoading && orderedBranches.length === 0 ? <p className="helper">لا توجد فروع حالياً.</p> : null}
-          <div className="attention-list">
-            {orderedBranches.map((branch) => (
+          <div className="branch-filter-row" role="group" aria-label="تصفية الفروع">
+            {[
+              { key: "all", label: "الكل", count: branchCounts.all },
+              { key: "active", label: "نشطة", count: branchCounts.active },
+              { key: "inactive", label: "غير نشطة", count: branchCounts.inactive },
+            ].map((filter) => (
+              <button
+                className={`secondary-button filter-button branch-filter-${filter.key} ${branchFilter === filter.key ? "active-filter" : ""}`}
+                type="button"
+                key={filter.key}
+                onClick={() => setBranchFilter(filter.key as BranchFilter)}
+              >
+                <span>{filter.label}</span>
+                <span className="filter-count" aria-label={`عدد الفروع: ${filter.count}`}>
+                  {filter.count}
+                </span>
+              </button>
+            ))}
+          </div>
+          {!isLoading && orderedBranches.length > 0 && visibleBranches.length === 0 ? (
+            <p className="helper">لا توجد فروع ضمن هذا الفلتر.</p>
+          ) : null}
+          <div className="attention-list branch-management-list">
+            {visibleBranches.map((branch) => (
               <article
                 className={`branch-card ${form.id === branch.id ? "editing-branch-card" : ""}`}
                 key={branch.id || branch.name || branch.address}
               >
-                <div>
+                <div className="branch-card-content">
                   <strong>{branch.name || "فرع بدون اسم"}</strong>
                   <p className="muted">{branch.address || "عنوان غير متوفر"}</p>
-                  <p className="muted ltr-value">{branch.phone || branch.whatsapp || "لا يوجد رقم تواصل"}</p>
+                  <p className="muted branch-contact">
+                    {branch.phone || branch.whatsapp ? (
+                      <span className="ltr-value" dir="ltr">{branch.phone || branch.whatsapp}</span>
+                    ) : (
+                      <span>لا يوجد رقم تواصل</span>
+                    )}
+                  </p>
                 </div>
-                <div className="actions-row">
+                <div className="actions-row branch-card-actions">
                   <span className={`badge ${branch.status === "active" ? "success" : "neutral"}`}>
                     {branch.status === "active" ? "نشط" : "غير نشط"}
                   </span>

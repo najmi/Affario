@@ -357,12 +357,15 @@ function QuickActions({
         <div className="status-filter-row">
           {filters.map((filter) => (
             <button
-              className={`secondary-button filter-button ${activeFilter === filter.key ? "active-filter" : ""}`}
+              className={`secondary-button filter-button status-filter-${filter.key} ${activeFilter === filter.key ? "active-filter" : ""}`}
               type="button"
               key={filter.key}
               onClick={() => onFilterChange(filter.key)}
             >
-              {filter.label} ({filter.count})
+              <span>{filter.label}</span>
+              <span className="filter-count" aria-label={`عدد العروض: ${filter.count}`}>
+                {filter.count}
+              </span>
             </button>
           ))}
         </div>
@@ -441,7 +444,7 @@ function OffersList({
           {offerGroups.map((group) => {
             const isOpen = openGroups[group.key] ?? activeFilter !== "all";
             return (
-              <section className="offer-group" key={group.key}>
+              <section className={`offer-group offer-group-${group.key}`} key={group.key}>
                 <button
                   className="offer-group-header"
                   type="button"
@@ -453,7 +456,7 @@ function OffersList({
                     <strong>{group.title}</strong>
                     <small>{group.helper}</small>
                   </span>
-                  <span className="badge neutral">{group.offers.length}</span>
+                  <span className="badge neutral group-count-badge">{group.offers.length}</span>
                 </button>
                 {isOpen ? (
                   <div className="offers-stack rich-offers-stack">
@@ -761,7 +764,7 @@ function BranchesList({
       {activeBranches.length === 0 ? (
         <p className="helper">لا توجد فروع حالياً</p>
       ) : (
-        <div className="attention-list">
+        <div className="attention-list dashboard-branch-list">
           {activeBranches.map((branch, index) => (
             <article className="branch-card" key={branch.id ?? branch.name ?? index}>
               <div>

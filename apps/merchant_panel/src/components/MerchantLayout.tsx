@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { merchantApi } from "@/lib/api";
 import { clearMerchantSession, loadMerchantSession } from "@/lib/session";
 
@@ -20,6 +20,7 @@ export function MerchantLayout({
   eyebrow?: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
 
   async function logout() {
     const confirmed = window.confirm("هل تريد تسجيل الخروج؟");
@@ -50,7 +51,12 @@ export function MerchantLayout({
         </Link>
         <nav className="nav-list" aria-label="تنقل لوحة التجار">
           {navItems.map((item) => (
-            <Link href={item.href} key={item.href} className="nav-item">
+            <Link
+              href={item.href}
+              key={item.href}
+              className={`nav-item ${pathname === item.href ? "nav-item-active" : ""}`}
+              aria-current={pathname === item.href ? "page" : undefined}
+            >
               {item.label}
             </Link>
           ))}
