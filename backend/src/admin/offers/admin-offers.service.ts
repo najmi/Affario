@@ -64,6 +64,7 @@ export class AdminOffersService {
         reviewedByAdminUserId: user.id,
         rejectionReason: null,
         merchantVisibleReviewNote: null,
+        updatedAt: new Date(),
       },
     });
     await this.createReviewNote(id, user.id, 'Offer approved', null, false);
@@ -85,6 +86,7 @@ export class AdminOffersService {
         reviewedByAdminUserId: user.id,
         rejectionReason: reason,
         merchantVisibleReviewNote: reason,
+        updatedAt: new Date(),
       },
     });
     await this.createReviewNote(id, user.id, reason, reason, true);
@@ -106,6 +108,7 @@ export class AdminOffersService {
         status: 'paused',
         reviewedByAdminUserId: user.id,
         internalReviewNote: reason,
+        updatedAt: new Date(),
       },
     });
     await this.createReviewNote(id, user.id, reason, reason, false);
@@ -135,6 +138,7 @@ export class AdminOffersService {
         status: 'active',
         reviewedByAdminUserId: user.id,
         internalReviewNote: null,
+        updatedAt: new Date(),
       },
     });
     await this.createReviewNote(id, user.id, 'Offer resumed', null, false);

@@ -308,6 +308,7 @@ export class MerchantApiService {
         terms: body.terms,
         availabilityNote: body.availabilityNote,
         status: existing.status === 'rejected' ? 'draft' : undefined,
+        updatedAt: new Date(),
       },
     });
     const oldValue = await this.offerResponse(existing);
@@ -328,7 +329,7 @@ export class MerchantApiService {
 
     const updated = await this.prisma.deal.update({
       where: { id },
-      data: { status: 'archived' },
+      data: { status: 'archived', updatedAt: new Date() },
     });
     await this.record(
       user,
@@ -359,6 +360,7 @@ export class MerchantApiService {
         rejectionReason: null,
         merchantVisibleReviewNote: null,
         reviewedByAdminUserId: null,
+        updatedAt: new Date(),
       },
     });
     await this.record(
@@ -404,11 +406,12 @@ export class MerchantApiService {
           status: 'uploaded',
         },
       }),
+      this.prisma.deal.update({ where: { id }, data: { updatedAt: new Date() } }),
     ]);
     await this.media.record(user, context, 'offer_media_updated', 'deal', id, {
       imageId: media.id,
     });
-    return this.offerResponse(existing);
+    return this.offerResponse(await this.getOwnedOffer(user, id));
   }
 
   async updateOfferStatus(
@@ -438,7 +441,7 @@ export class MerchantApiService {
 
     const updated = await this.prisma.deal.update({
       where: { id },
-      data: { status: body.status },
+      data: { status: body.status, updatedAt: new Date() },
     });
     await this.record(
       user,
@@ -532,8 +535,8 @@ export class MerchantApiService {
       throw new BadRequestException();
     }
     if (
-      body.priceBefore !== undefined &&
-      body.priceAfter !== undefined &&
+      typeof body.priceBefore === 'number' &&
+      typeof body.priceAfter === 'number' &&
       body.priceAfter >= body.priceBefore
     ) {
       throw new BadRequestException();
@@ -706,8 +709,8 @@ export class MerchantApiService {
     return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   }
 
-  private decimal(value: number | undefined): Prisma.Decimal | undefined {
-    return value === undefined ? undefined : new Prisma.Decimal(value);
+  private decimal(value: number | null | undefined): Prisma.Decimal | null | undefined {
+    return value === undefined ? undefined : value === null ? null : new Prisma.Decimal(value);
   }
 
   private number(value: Prisma.Decimal | null): number | null;

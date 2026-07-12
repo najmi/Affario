@@ -892,13 +892,111 @@ describe('App auth and smoke endpoints', () => {
     expect(createdOffer.body.data.storeId).toBe('00000000-0000-4000-8007-000000000001');
     expect(createdOffer.body.data.status).toBe('draft');
 
-    await request(server)
+    const olderTimestamp = new Date('2024-01-01T00:00:00.000Z');
+    const newerTimestamp = new Date('2025-01-01T00:00:00.000Z');
+    await prisma.deal.update({
+      where: { id: createdOffer.body.data.id },
+      data: { createdAt: olderTimestamp, updatedAt: olderTimestamp },
+    });
+    const newerOffer = await request(server)
+      .post('/merchant/offers')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        title: 'Affario newer creation sort offer',
+        description: 'Created after the older draft',
+        categoryId: '00000000-0000-4000-8002-000000000001',
+        subcategoryId: '00000000-0000-4000-8006-000000000001',
+        branchId: createdBranch.body.data.id,
+        scope: 'branch',
+        discountType: 'percentage',
+        discountValue: 20,
+        displayDiscountLabel: '20%',
+        startDate: '2026-08-01',
+        endDate: '2026-08-31',
+      })
+      .expect(201);
+    await prisma.deal.update({
+      where: { id: newerOffer.body.data.id },
+      data: { createdAt: newerTimestamp, updatedAt: newerTimestamp },
+    });
+
+    const updatedOffer = await request(server)
       .patch(`/merchant/offers/${createdOffer.body.data.id}`)
       .set('Authorization', `Bearer ${ownerToken}`)
       .send({ title: 'Affario E2E Offer Updated' })
       .expect(200)
       .expect(({ body }) => {
         expect(body.data.title).toBe('Affario E2E Offer Updated');
+        expect(body.data.createdAt).toBe(olderTimestamp.toISOString());
+        expect(new Date(body.data.updatedAt).getTime()).toBeGreaterThan(newerTimestamp.getTime());
+      });
+
+    const newerOfferForSort = {
+      ...newerOffer.body.data,
+      createdAt: newerTimestamp.toISOString(),
+      updatedAt: newerTimestamp.toISOString(),
+    };
+    const sortByUpdated = [updatedOffer.body.data, newerOfferForSort].sort(
+      (first, second) => new Date(second.updatedAt).getTime() - new Date(first.updatedAt).getTime(),
+    );
+    const sortByCreated = [updatedOffer.body.data, newerOfferForSort].sort(
+      (first, second) => new Date(second.createdAt).getTime() - new Date(first.createdAt).getTime(),
+    );
+    expect(sortByUpdated[0].id).toBe(createdOffer.body.data.id);
+    expect(sortByCreated[0].id).toBe(newerOffer.body.data.id);
+
+    await request(server)
+      .patch(`/merchant/offers/${createdOffer.body.data.id}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        discountType: 'price_drop',
+        discountValue: null,
+        displayDiscountLabel: null,
+        priceBefore: 200,
+        priceAfter: 150,
+      })
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.discountType).toBe('price_drop');
+        expect(body.data.discountValue).toBeNull();
+        expect(body.data.priceBefore).toBe(200);
+        expect(body.data.priceAfter).toBe(150);
+      });
+
+    await request(server)
+      .patch(`/merchant/offers/${createdOffer.body.data.id}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        discountType: 'fixed_amount',
+        discountValue: 100,
+        displayDiscountLabel: null,
+        priceBefore: null,
+        priceAfter: null,
+      })
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.discountType).toBe('fixed_amount');
+        expect(body.data.discountValue).toBe(100);
+        expect(body.data.priceBefore).toBeNull();
+        expect(body.data.priceAfter).toBeNull();
+      });
+
+    await request(server)
+      .patch(`/merchant/offers/${createdOffer.body.data.id}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        discountType: 'price_drop',
+        discountValue: null,
+        displayDiscountLabel: null,
+        priceBefore: 200,
+        priceAfter: 150,
+      })
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.discountType).toBe('price_drop');
+        expect(body.data.discountValue).toBeNull();
+        expect(body.data.priceBefore).toBe(200);
+        expect(body.data.priceAfter).toBe(150);
       });
 
     await request(server)

@@ -264,10 +264,10 @@ export type OfferPayload = {
   branchId?: string | null;
   scope?: "store" | "branch";
   discountType?: "percentage" | "fixed_amount" | "price_drop";
-  discountValue?: number;
-  displayDiscountLabel?: string;
-  priceBefore?: number;
-  priceAfter?: number;
+  discountValue?: number | null;
+  displayDiscountLabel?: string | null;
+  priceBefore?: number | null;
+  priceAfter?: number | null;
   startDate: string;
   endDate: string;
   terms?: string;

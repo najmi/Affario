@@ -1070,17 +1070,22 @@ function formToPayload(form: FormState, categoryId: string): OfferPayload {
   setString(payload, "terms", form.terms);
   setString(payload, "availabilityNote", form.availabilityNote);
 
-  if (form.discountType) {
-    payload.discountType = form.discountType;
-  }
+  payload.discountType = form.discountType || undefined;
   if (form.discountType === "percentage") {
     setNumber(payload, "discountValue", form.discountValue);
-    setString(payload, "displayDiscountLabel", form.displayDiscountLabel);
+    payload.displayDiscountLabel = form.displayDiscountLabel.trim() || null;
+    payload.priceBefore = null;
+    payload.priceAfter = null;
   }
   if (form.discountType === "fixed_amount") {
     setNumber(payload, "discountValue", form.discountValue);
+    payload.displayDiscountLabel = null;
+    payload.priceBefore = null;
+    payload.priceAfter = null;
   }
   if (form.discountType === "price_drop") {
+    payload.discountValue = null;
+    payload.displayDiscountLabel = null;
     setNumber(payload, "priceBefore", form.priceBefore);
     setNumber(payload, "priceAfter", form.priceAfter);
   }

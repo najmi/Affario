@@ -1026,10 +1026,24 @@ function offerReadiness(offer: MerchantOffer) {
   const discountValue = Number(offer.discountValue);
 
   if (!offer.title?.trim()) requiredMissing.push("عنوان العرض");
-  if (offer.discountValue === null || offer.discountValue === undefined || !Number.isFinite(discountValue)) {
+  if (offer.discountType === "price_drop") {
+    const before = Number(offer.priceBefore);
+    const after = Number(offer.priceAfter);
+    if (offer.priceBefore === null || offer.priceBefore === undefined || !Number.isFinite(before)) {
+      requiredMissing.push("السعر قبل الخصم");
+    }
+    if (offer.priceAfter === null || offer.priceAfter === undefined || !Number.isFinite(after)) {
+      requiredMissing.push("السعر بعد الخصم");
+    }
+    if (Number.isFinite(before) && Number.isFinite(after) && after >= before) {
+      requiredMissing.push("السعر بعد الخصم أقل من السعر قبل الخصم");
+    }
+  } else if (offer.discountValue === null || offer.discountValue === undefined || !Number.isFinite(discountValue)) {
     requiredMissing.push("قيمة الخصم");
-  } else if (discountValue < 1 || discountValue > 90) {
+  } else if (offer.discountType === "percentage" && (discountValue < 1 || discountValue > 90)) {
     requiredMissing.push("نسبة خصم بين 1 و 90");
+  } else if (offer.discountType === "fixed_amount" && discountValue < 1) {
+    requiredMissing.push("قيمة الخصم أكبر من صفر");
   }
   if (!offer.startDate) requiredMissing.push("تاريخ البداية");
   if (!offer.endDate) requiredMissing.push("تاريخ النهاية");
@@ -1115,11 +1129,26 @@ function nestedName(offer: MerchantOffer, key: "category" | "subcategory"): stri
 }
 
 function discountSummary(offer: MerchantOffer): string {
+  if (offer.discountType === "price_drop") {
+    if (offer.priceBefore !== null && offer.priceBefore !== undefined && offer.priceAfter !== null && offer.priceAfter !== undefined) {
+      return `من ${offer.priceBefore} إلى ${offer.priceAfter}`;
+    }
+    if (offer.priceBefore === null || offer.priceBefore === undefined) return "ينقص: السعر قبل الخصم";
+    return "ينقص: السعر بعد الخصم";
+  }
+  if (offer.discountType === "percentage") {
+    if (offer.displayDiscountLabel) return offer.displayDiscountLabel;
+    return offer.discountValue === null || offer.discountValue === undefined
+      ? "ينقص: نسبة الخصم"
+      : `نسبة الخصم ${offer.discountValue}%`;
+  }
+  if (offer.discountType === "fixed_amount") {
+    return offer.discountValue === null || offer.discountValue === undefined
+      ? "ينقص: قيمة الخصم"
+      : `قيمة الخصم ${offer.discountValue}`;
+  }
   if (offer.displayDiscountLabel) return offer.displayDiscountLabel;
   if (offer.discountValue === null || offer.discountValue === undefined) return "خصم غير محدد";
-  if (offer.discountType === "percentage") return `نسبة الخصم ${offer.discountValue}%`;
-  if (offer.discountType === "fixed_amount") return `قيمة الخصم ${offer.discountValue}`;
-  if (offer.discountType === "price_drop") return `تخفيض سعر ${offer.discountValue}`;
   return String(offer.discountValue);
 }
 

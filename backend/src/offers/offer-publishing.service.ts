@@ -12,7 +12,7 @@ export class OfferPublishingService {
         status: { in: ['pending_review', 'active', 'paused'] },
         endDate: { lt: this.dateOnly(now) },
       },
-      data: { status: 'expired' },
+      data: { status: 'expired', updatedAt: now },
     });
     return result.count;
   }
