@@ -1782,6 +1782,17 @@ button:disabled {
     flex-direction: column;
   }
 
+  .branch-card {
+    align-content: start;
+    height: auto;
+    justify-content: flex-start;
+    min-height: 0;
+  }
+
+  .branch-card-content {
+    flex: 0 1 auto;
+  }
+
   .offers-toolbar-header,
   .offer-card-main,
   .offer-actions,
@@ -1952,7 +1963,8 @@ button:disabled {
   }
 
   .rich-offer-card {
-    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-columns: 1fr;
+    align-items: start;
     padding: 9px;
   }
 
@@ -1961,6 +1973,7 @@ button:disabled {
     height: 96px;
     min-height: 0;
     border-radius: 12px;
+    align-self: start;
   }
 
   .offer-thumb img {
@@ -1977,5 +1990,29 @@ button:disabled {
 
   .offer-card-main strong {
     font-size: 15px;
+  }
+
+  .branch-card {
+    gap: 8px;
+    padding: 11px;
+  }
+
+  .branch-card-content {
+    gap: 4px;
+  }
+
+  .branch-contact {
+    min-height: 20px;
+  }
+
+  .branch-card .branch-card-actions {
+    align-items: center;
+    flex-direction: row;
+    gap: 8px;
+    justify-content: flex-start;
+  }
+
+  .branch-card-actions .compact-action {
+    width: auto;
   }
 }
