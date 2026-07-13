@@ -16,6 +16,134 @@ function hashPassword(password: string): string {
   return `scrypt:${salt}:${hash}`;
 }
 
+function uniquePhoneSuffix(): string {
+  return randomUUID().replace(/[^0-9]/g, '').padEnd(7, '0').slice(0, 7);
+}
+
+async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
+  const categoryId = '00000000-0000-4000-8002-000000000001';
+  const subcategoryId = '00000000-0000-4000-8006-000000000002';
+  const cityId = '00000000-0000-4000-8003-000000000001';
+  const areaId = '00000000-0000-4000-8004-000000000001';
+  const storeId = '00000000-0000-4000-8007-000000000001';
+  const inactiveStoreId = '00000000-0000-4000-8007-000000000003';
+  const branchId = '00000000-0000-4000-8008-000000000001';
+  const inactiveBranchId = '00000000-0000-4000-8008-000000000003';
+
+  await prisma.category.upsert({
+    where: { id: categoryId },
+    update: { nameAr: 'مطاعم ومقاهي', slug: 'restaurants-cafes', icon: 'utensils', sortOrder: 1, status: 'active' },
+    create: { id: categoryId, nameAr: 'مطاعم ومقاهي', slug: 'restaurants-cafes', icon: 'utensils', sortOrder: 1, status: 'active' },
+  });
+  await prisma.subcategory.upsert({
+    where: { id: subcategoryId },
+    update: { categoryId, nameAr: 'عروض Affario للاختبار', slug: 'affario-e2e-public-subcategory', sortOrder: 1, status: 'active' },
+    create: { id: subcategoryId, categoryId, nameAr: 'عروض Affario للاختبار', slug: 'affario-e2e-public-subcategory', sortOrder: 1, status: 'active' },
+  });
+  await prisma.city.upsert({
+    where: { id: cityId },
+    update: { nameAr: 'طرابلس', sortOrder: 1, status: 'active' },
+    create: { id: cityId, nameAr: 'طرابلس', sortOrder: 1, status: 'active' },
+  });
+  await prisma.area.upsert({
+    where: { id: areaId },
+    update: { cityId, nameAr: 'حي الأندلس', sortOrder: 1, status: 'active' },
+    create: { id: areaId, cityId, nameAr: 'حي الأندلس', sortOrder: 1, status: 'active' },
+  });
+  await prisma.store.upsert({
+    where: { id: storeId },
+    update: {
+      nameAr: 'متجر Affario للاختبار',
+      normalizedName: 'affario-e2e-public-store',
+      categoryId,
+      cityId,
+      areaId,
+      status: 'active',
+      isFeatured: true,
+    },
+    create: {
+      id: storeId,
+      nameAr: 'متجر Affario للاختبار',
+      normalizedName: 'affario-e2e-public-store',
+      categoryId,
+      cityId,
+      areaId,
+      status: 'active',
+      isFeatured: true,
+    },
+  });
+  await prisma.store.upsert({
+    where: { id: inactiveStoreId },
+    update: {
+      nameAr: 'متجر Affario غير نشط للاختبار',
+      normalizedName: 'affario-e2e-inactive-store',
+      categoryId,
+      cityId,
+      areaId,
+      status: 'suspended',
+    },
+    create: {
+      id: inactiveStoreId,
+      nameAr: 'متجر Affario غير نشط للاختبار',
+      normalizedName: 'affario-e2e-inactive-store',
+      categoryId,
+      cityId,
+      areaId,
+      status: 'suspended',
+    },
+  });
+  await prisma.branch.upsert({
+    where: { id: branchId },
+    update: { storeId, name: 'Affario E2E Branch', cityId, areaId, status: 'active' },
+    create: { id: branchId, storeId, name: 'Affario E2E Branch', cityId, areaId, status: 'active' },
+  });
+  await prisma.branch.upsert({
+    where: { id: inactiveBranchId },
+    update: { storeId, name: 'Affario E2E Inactive Branch', cityId, areaId, status: 'inactive' },
+    create: { id: inactiveBranchId, storeId, name: 'Affario E2E Inactive Branch', cityId, areaId, status: 'inactive' },
+  });
+
+  const activeStart = new Date('2020-01-01');
+  const activeEnd = new Date('2099-12-31');
+  const fixtures = [
+    { id: '00000000-0000-4000-8009-000000000001', status: 'draft', startDate: activeStart, endDate: activeEnd, branchId },
+    { id: '00000000-0000-4000-8009-000000000003', status: 'pending_review', startDate: activeStart, endDate: activeEnd, branchId },
+    { id: '00000000-0000-4000-8009-000000000004', status: 'active', startDate: activeStart, endDate: activeEnd, branchId, isFeatured: true },
+    { id: '00000000-0000-4000-8009-000000000005', status: 'rejected', startDate: activeStart, endDate: activeEnd, branchId },
+    { id: '00000000-0000-4000-8009-000000000006', status: 'active', startDate: new Date('2099-01-01'), endDate: new Date('2099-12-31'), branchId },
+    { id: '00000000-0000-4000-8009-000000000007', status: 'active', startDate: new Date('2020-01-01'), endDate: new Date('2020-01-02'), branchId },
+    { id: '00000000-0000-4000-8009-000000000008', status: 'paused', startDate: activeStart, endDate: activeEnd, branchId },
+    { id: '00000000-0000-4000-8009-000000000009', status: 'active', startDate: activeStart, endDate: activeEnd, branchId: inactiveBranchId },
+    { id: '00000000-0000-4000-8009-000000000010', status: 'active', startDate: activeStart, endDate: activeEnd, branchId: null, storeId: inactiveStoreId },
+  ];
+  const fixtureCreatedAt = new Date();
+
+  for (const fixture of fixtures) {
+    const data = {
+      storeId: fixture.storeId ?? storeId,
+      branchId: fixture.branchId,
+      scope: fixture.branchId ? 'branch' : 'store',
+      title: fixture.id.endsWith('004') ? 'Affario active offer' : `Affario public fixture ${fixture.id.slice(-3)}`,
+      description: 'Affario public API fixture',
+      categoryId,
+      discountType: 'percentage',
+      discountValue: 20,
+      displayDiscountLabel: '20%',
+      startDate: fixture.startDate,
+      endDate: fixture.endDate,
+      status: fixture.status,
+      isFeatured: fixture.isFeatured ?? false,
+      shareCount: fixture.isFeatured ? 1_000_000 : 0,
+      createdAt: fixtureCreatedAt,
+      internalReviewNote: fixture.id.endsWith('004') ? 'internal-only fixture note' : null,
+      merchantVisibleReviewNote: fixture.id.endsWith('004') ? 'merchant-only fixture note' : null,
+      reviewedByAdminUserId: null,
+      rejectionReason: fixture.status === 'rejected' ? 'fixture rejection' : null,
+    };
+    await prisma.deal.upsert({ where: { id: fixture.id }, update: data, create: { id: fixture.id, ...data } });
+  }
+}
+
 describe('App auth and smoke endpoints', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -40,6 +168,8 @@ describe('App auth and smoke endpoints', () => {
     prisma = app.get(PrismaService);
     publishing = app.get(OfferPublishingService);
     await app.init();
+
+    await ensurePublicApiFixtures(prisma);
 
     const adminRole = await prisma.role.findUniqueOrThrow({ where: { name: 'admin' } });
     await prisma.adminUser.upsert({
@@ -203,7 +333,7 @@ describe('App auth and smoke endpoints', () => {
 
   it('supports user OTP identity, profile, favorites, suggestions, refresh, and logout', async () => {
     const server = app.getHttpServer();
-    const suffix = (Date.now() % 10_000_000).toString().padStart(7, '0');
+    const suffix = uniquePhoneSuffix();
     const phone = `+21891${suffix}`;
     const secondPhone = `+21892${suffix}`;
     const expiredPhone = `+21893${suffix}`;
@@ -368,11 +498,15 @@ describe('App auth and smoke endpoints', () => {
       .expect(401);
 
     const rateLimitedPhone = `+21894${suffix}`;
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
       await request(server)
         .post('/user-auth/request-otp')
         .send({ phone: rateLimitedPhone })
         .expect(201);
+      await prisma.userOtpChallenge.updateMany({
+        where: { phone: rateLimitedPhone },
+        data: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) },
+      });
     }
     await request(server)
       .post('/user-auth/request-otp')
