@@ -18,6 +18,7 @@ import {
   OfferStatusDto,
   PartialBranchMutationDto,
   PartialOfferMutationDto,
+  StoreProfileMutationDto,
 } from './dto/merchant-api.dto';
 
 interface RequestContext {
@@ -80,6 +81,21 @@ export class MerchantApiService {
     return {
       ...this.storeResponse(store),
       branchCount,
+      logoImageUrl: await this.media.imageUrl(store.logoImageId),
+      coverImageUrl: await this.media.imageUrl(store.coverImageId),
+    };
+  }
+
+  async updateStore(user: AuthPrincipal, body: StoreProfileMutationDto, context: RequestContext) {
+    this.assertOwner(user);
+    const assignment = await this.getAssignment(user);
+    const existing = await this.prisma.store.findUniqueOrThrow({ where: { id: assignment.storeId } });
+    const updated = await this.prisma.store.update({ where: { id: assignment.storeId }, data: body });
+    await this.record(user, context, 'store_profile_updated', 'store', updated.id, this.storeResponse(existing), this.storeResponse(updated));
+    return {
+      ...this.storeResponse(updated),
+      logoImageUrl: await this.media.imageUrl(updated.logoImageId),
+      coverImageUrl: await this.media.imageUrl(updated.coverImageId),
     };
   }
 
@@ -102,12 +118,12 @@ export class MerchantApiService {
     if (body.coverImageId) {
       await this.media.assertLinkableMedia(user, body.coverImageId, 'store_cover');
     }
+    const data: Prisma.StoreUpdateInput = {};
+    if (body.logoImageId !== undefined) data.logoImageId = body.logoImageId;
+    if (body.coverImageId !== undefined) data.coverImageId = body.coverImageId;
     const updated = await this.prisma.store.update({
       where: { id: assignment.storeId },
-      data: {
-        logoImageId: body.logoImageId,
-        coverImageId: body.coverImageId,
-      },
+      data,
     });
     await this.media.record(user, context, 'store_media_updated', 'store', updated.id, {
       logoImageId: updated.logoImageId,

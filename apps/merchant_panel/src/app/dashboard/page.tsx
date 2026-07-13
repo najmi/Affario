@@ -978,8 +978,8 @@ function normalizeOfferStatus(offer: MerchantOffer): string {
   const endDate = parseOfferDate(offer.endDate, true);
   const startDate = parseOfferDate(offer.startDate);
   const now = new Date();
-  if (status === "expired" || (endDate && endDate.getTime() < now.getTime())) return "expired";
   if (["draft", "needs_edit", "pending_review", "pending", "rejected"].includes(status)) return status;
+  if (status === "expired" || ((status === "active" || status === "published") && endDate && endDate.getTime() < now.getTime())) return "expired";
   if ((status === "active" || status === "published") && startDate && startDate.getTime() > now.getTime()) return "scheduled";
   if (status === "approved") return "approved";
   if (status === "active" || status === "published") return status;

@@ -11,6 +11,7 @@ import {
   MerchantStore,
   ar,
   merchantApi,
+  resolveImageUrl,
 } from "@/lib/api";
 import { clearMerchantSession, loadMerchantSession } from "@/lib/session";
 
@@ -29,6 +30,11 @@ type BranchFilter = "all" | "active" | "inactive";
 
 export default function StoreProfilePage() {
   const [store, setStore] = useState<MerchantStore | null>(null);
+  const [storeForm, setStoreForm] = useState({ nameAr: "", description: "", address: "", phone: "", whatsapp: "", openingHours: "" });
+  const [isEditingStore, setIsEditingStore] = useState(false);
+  const [isAddingBranch, setIsAddingBranch] = useState(false);
+  const [storeErrors, setStoreErrors] = useState({ phone: "", whatsapp: "" });
+  const [previews, setPreviews] = useState({ logo: "", cover: "" });
   const [branches, setBranches] = useState<MerchantBranch[]>([]);
   const [references, setReferences] = useState<IntakeReference>({
     categories: [],
@@ -42,6 +48,7 @@ export default function StoreProfilePage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [branchFormError, setBranchFormError] = useState("");
+  const [branchFieldErrors, setBranchFieldErrors] = useState({ phone: "", whatsapp: "" });
   const [branchSessionExpired, setBranchSessionExpired] = useState(false);
   const editingFormRef = useRef<HTMLFormElement | null>(null);
 
@@ -54,6 +61,9 @@ export default function StoreProfilePage() {
     [form.cityId, references.areas],
   );
   const cityHasAreaOptions = Boolean(form.cityId && cityAreas.length > 0);
+  const phoneError = branchPhoneError(form.phone);
+  const whatsappError = branchPhoneError(form.whatsapp);
+  const categoryName = references.categories.find((category) => category.id === store?.categoryId)?.nameAr || "غير متوفر";
   const orderedBranches = useMemo(() => sortBranchesForDisplay(branches), [branches]);
   const branchCounts = useMemo(
     () => ({
@@ -79,6 +89,10 @@ export default function StoreProfilePage() {
     }
   }, [form.id]);
 
+  useEffect(() => () => {
+    for (const preview of Object.values(previews)) if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
+  }, []);
+
   async function loadData() {
     const session = loadMerchantSession();
     if (!session?.accessToken) {
@@ -94,6 +108,7 @@ export default function StoreProfilePage() {
         merchantApi.intakeReferences(),
       ]);
       setStore(loadedStore);
+      setStoreForm({ nameAr: loadedStore.nameAr ?? "", description: loadedStore.description ?? "", address: loadedStore.address ?? "", phone: loadedStore.phone ?? "", whatsapp: loadedStore.whatsapp ?? "", openingHours: loadedStore.openingHours ?? "" });
       setBranches(loadedBranches);
       setReferences(loadedReferences);
     } catch (caught) {
@@ -101,6 +116,36 @@ export default function StoreProfilePage() {
     } finally {
       setIsLoading(false);
     }
+  }
+
+  async function saveStore(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const errors = { phone: branchPhoneError(storeForm.phone), whatsapp: branchPhoneError(storeForm.whatsapp) };
+    setStoreErrors(errors);
+    if (errors.phone || errors.whatsapp) return;
+    const session = loadMerchantSession();
+    if (!session?.accessToken) return setError(ar("unauthorized"));
+    try {
+      const updated = await merchantApi.updateStore(session.accessToken, storeForm);
+      setStore(updated); setSuccess("تم حفظ بيانات المتجر."); setIsEditingStore(false);
+    } catch (caught) { handleError(caught); }
+  }
+
+  async function uploadStoreImage(file: File | undefined, purpose: "store_logo" | "store_cover") {
+    const session = loadMerchantSession();
+    if (!file || !session?.accessToken) return;
+    const key = purpose === "store_logo" ? "logo" : "cover";
+    setPreviews((current) => {
+      if (current[key].startsWith("blob:")) URL.revokeObjectURL(current[key]);
+      return { ...current, [key]: URL.createObjectURL(file) };
+    });
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return setError("صيغة الصورة غير مدعومة. الصيغ المسموحة: JPG, PNG, WEBP.");
+    if (file.size > 3 * 1024 * 1024) return setError("حجم الصورة كبير. يرجى اختيار صورة لا تتجاوز 3MB.");
+    try {
+      const media = await merchantApi.uploadStoreImage(session.accessToken, file, purpose);
+      const updated = await merchantApi.updateStoreMedia(session.accessToken, purpose === "store_logo" ? { logoImageId: media.id } : { coverImageId: media.id });
+      setStore(updated); setSuccess("تم حفظ الصورة.");
+    } catch (caught) { handleError(caught); }
   }
 
   async function saveBranch(event: FormEvent<HTMLFormElement>) {
@@ -112,9 +157,12 @@ export default function StoreProfilePage() {
       return;
     }
     const reasons = validateBranch(form, cityHasAreaOptions);
-    if (reasons.length > 0) {
+    const fieldErrors = { phone: branchPhoneError(form.phone), whatsapp: branchPhoneError(form.whatsapp) };
+    setBranchFieldErrors(fieldErrors);
+    const nonFieldReasons = reasons.filter((reason) => reason !== fieldErrors.phone && reason !== fieldErrors.whatsapp);
+    if (fieldErrors.phone || fieldErrors.whatsapp || nonFieldReasons.length > 0) {
       setBranchSessionExpired(false);
-      setBranchFormError(reasons.join(" "));
+      setBranchFormError(nonFieldReasons.join(" "));
       return;
     }
 
@@ -147,6 +195,12 @@ export default function StoreProfilePage() {
     } finally {
       setIsSaving(false);
     }
+  }
+
+  function updateBranchContactField(field: "phone" | "whatsapp", value: string) {
+    const fieldError = branchPhoneError(value);
+    setForm((current) => ({ ...current, [field]: value }));
+    setBranchFieldErrors((current) => ({ ...current, [field]: fieldError }));
   }
 
   async function deactivateBranch(branchId?: string) {
@@ -266,7 +320,23 @@ export default function StoreProfilePage() {
         ) : null}
         {success ? <p className="success-note">{success}</p> : null}
 
-        {!form.id ? (
+        <section className="card">
+          <h2>بيانات المتجر</h2>
+          {!isEditingStore ? <><div className="details-grid compact-details"><Detail label="الفئة" value={categoryName} /><Detail label="العنوان" value={store?.address} /><Detail label="الهاتف" value={store?.phone} /></div><div className="store-media-previews"><div><strong className="store-media-title">شعار المتجر</strong>{(previews.logo || resolveImageUrl(store?.logoImageUrl)) ? <img src={previews.logo || resolveImageUrl(store?.logoImageUrl) || ""} alt="شعار المتجر" className="upload-preview store-logo-preview" /> : <div className="image-empty-state">لا يوجد شعار محفوظ</div>}</div><div><strong className="store-media-title">صورة الغلاف</strong>{(previews.cover || resolveImageUrl(store?.coverImageUrl)) ? <img src={previews.cover || resolveImageUrl(store?.coverImageUrl) || ""} alt="غلاف المتجر" className="upload-preview store-cover-preview" /> : <div className="image-empty-state">لا توجد صورة غلاف محفوظة</div>}</div></div><button className="primary-button" type="button" onClick={() => setIsEditingStore(true)}>تعديل بيانات المتجر</button></> :
+          <form className="form-grid" onSubmit={saveStore} noValidate>
+            <label className="field" htmlFor="store-name"><span>اسم المتجر</span><input id="store-name" name="nameAr" value={storeForm.nameAr} onChange={(event) => setStoreForm({ ...storeForm, nameAr: event.target.value })} /></label>
+            <label className="field" htmlFor="store-description"><span>الوصف</span><textarea id="store-description" name="description" value={storeForm.description} onChange={(event) => setStoreForm({ ...storeForm, description: event.target.value })} /></label>
+            <label className="field" htmlFor="store-address"><span>العنوان</span><input id="store-address" name="address" value={storeForm.address} onChange={(event) => setStoreForm({ ...storeForm, address: event.target.value })} /></label>
+            <label className="field" htmlFor="store-phone"><span>الهاتف</span><input id="store-phone" name="phone" className="ltr-input" aria-invalid={Boolean(storeErrors.phone)} value={storeForm.phone} onChange={(event) => { const phone = event.target.value; setStoreForm({ ...storeForm, phone }); setStoreErrors({ ...storeErrors, phone: branchPhoneError(phone) }); }} />{storeErrors.phone ? <small className="error-message">{storeErrors.phone}</small> : null}</label>
+            <label className="field" htmlFor="store-whatsapp"><span>واتساب</span><input id="store-whatsapp" name="whatsapp" className="ltr-input" aria-invalid={Boolean(storeErrors.whatsapp)} value={storeForm.whatsapp} onChange={(event) => { const whatsapp = event.target.value; setStoreForm({ ...storeForm, whatsapp }); setStoreErrors({ ...storeErrors, whatsapp: branchPhoneError(whatsapp) }); }} />{storeErrors.whatsapp ? <small className="error-message">{storeErrors.whatsapp}</small> : null}</label>
+            <label className="field" htmlFor="store-hours"><span>ساعات العمل</span><input id="store-hours" name="openingHours" value={storeForm.openingHours} onChange={(event) => setStoreForm({ ...storeForm, openingHours: event.target.value })} /></label>
+            <div className="store-upload-grid"><div className="field store-logo-upload"><span className="store-media-title">شعار المتجر</span>{(previews.logo || resolveImageUrl(store?.logoImageUrl)) ? <img src={previews.logo || resolveImageUrl(store?.logoImageUrl) || ""} alt="معاينة شعار المتجر" className="upload-preview store-logo-preview" /> : null}<input className="visually-hidden" id="store-logo" name="storeLogo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void uploadStoreImage(event.target.files?.[0], "store_logo")} /><label className="secondary-button compact-action upload-trigger" htmlFor="store-logo">اختيار شعار</label></div><div className="field store-cover-upload"><span className="store-media-title">صورة الغلاف</span>{(previews.cover || resolveImageUrl(store?.coverImageUrl)) ? <img src={previews.cover || resolveImageUrl(store?.coverImageUrl) || ""} alt="معاينة غلاف المتجر" className="upload-preview store-cover-preview" /> : null}<input className="visually-hidden" id="store-cover" name="storeCover" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void uploadStoreImage(event.target.files?.[0], "store_cover")} /><label className="secondary-button compact-action upload-trigger" htmlFor="store-cover">اختيار صورة غلاف</label></div></div>
+            <div className="actions-row"><button className="primary-button" type="submit">حفظ التعديلات</button><button className="secondary-button" type="button" onClick={() => setIsEditingStore(false)}>إلغاء</button></div>
+          </form>
+          }
+        </section>
+
+        {!form.id && isAddingBranch ? (
         <section className="card">
           <h2>إضافة فرع</h2>
           <form className="form-grid" onSubmit={saveBranch} noValidate>
@@ -280,11 +350,13 @@ export default function StoreProfilePage() {
               </label>
               <label className="field">
                 <span>الهاتف <small className="field-mark optional">اختياري</small></span>
-                <input
-                  className="ltr-input"
+                <input id="branch-phone" name="phone"
+                  className={`ltr-input ${branchFieldErrors.phone ? "input-error" : ""}`}
+                  aria-invalid={Boolean(branchFieldErrors.phone)}
                   value={form.phone}
-                  onChange={(event) => setForm({ ...form, phone: event.target.value })}
+                  onChange={(event) => updateBranchContactField("phone", event.target.value)}
                 />
+                {branchFieldErrors.phone ? <small className="error-message">{branchFieldErrors.phone}</small> : null}
               </label>
             </div>
             <div className="two-col">
@@ -332,16 +404,19 @@ export default function StoreProfilePage() {
             </label>
             <label className="field">
               <span>واتساب <small className="field-mark optional">اختياري</small></span>
-              <input
-                className="ltr-input"
+              <input id="branch-whatsapp" name="whatsapp"
+                className={`ltr-input ${branchFieldErrors.whatsapp ? "input-error" : ""}`}
+                aria-invalid={Boolean(branchFieldErrors.whatsapp)}
                 value={form.whatsapp}
-                onChange={(event) => setForm({ ...form, whatsapp: event.target.value })}
+                onChange={(event) => updateBranchContactField("whatsapp", event.target.value)}
               />
+              {branchFieldErrors.whatsapp ? <small className="error-message">{branchFieldErrors.whatsapp}</small> : null}
             </label>
             <div className="actions-row">
               <button className="primary-button" type="submit" disabled={isSaving || isLoading}>
                 إضافة فرع
               </button>
+              <button className="secondary-button" type="button" onClick={() => { setForm(emptyBranchForm); setIsAddingBranch(false); }}>إلغاء</button>
             </div>
             {branchFormError ? (
               <p className="error-message">
@@ -359,6 +434,7 @@ export default function StoreProfilePage() {
 
         <section className="card">
           <h2>الفروع</h2>
+          {!form.id ? <button className="primary-button compact-action" type="button" onClick={() => setIsAddingBranch(true)}>إضافة فرع جديد</button> : null}
           <p className="helper">مرتبة حسب الحالة، النشطة أولاً.</p>
           {isLoading ? <p className="helper">جاري تحميل البيانات...</p> : null}
           {!isLoading && orderedBranches.length === 0 ? <p className="helper">لا توجد فروع حالياً.</p> : null}
@@ -453,11 +529,13 @@ export default function StoreProfilePage() {
                       </label>
                       <label className="field">
                         <span>الهاتف <small className="field-mark optional">اختياري</small></span>
-                        <input
-                          className="ltr-input"
+                        <input id="edit-branch-phone" name="phone"
+                          className={`ltr-input ${branchFieldErrors.phone ? "input-error" : ""}`}
+                          aria-invalid={Boolean(branchFieldErrors.phone)}
                           value={form.phone}
-                          onChange={(event) => setForm({ ...form, phone: event.target.value })}
+                          onChange={(event) => updateBranchContactField("phone", event.target.value)}
                         />
+                        {branchFieldErrors.phone ? <small className="error-message">{branchFieldErrors.phone}</small> : null}
                       </label>
                     </div>
                     <div className="two-col">
@@ -505,11 +583,13 @@ export default function StoreProfilePage() {
                     </label>
                     <label className="field">
                       <span>واتساب <small className="field-mark optional">اختياري</small></span>
-                      <input
-                        className="ltr-input"
+                      <input id="edit-branch-whatsapp" name="whatsapp"
+                        className={`ltr-input ${branchFieldErrors.whatsapp ? "input-error" : ""}`}
+                        aria-invalid={Boolean(branchFieldErrors.whatsapp)}
                         value={form.whatsapp}
-                        onChange={(event) => setForm({ ...form, whatsapp: event.target.value })}
+                        onChange={(event) => updateBranchContactField("whatsapp", event.target.value)}
                       />
+                      {branchFieldErrors.whatsapp ? <small className="error-message">{branchFieldErrors.whatsapp}</small> : null}
                     </label>
                     {branchFormError ? (
                       <p className="error-message">
@@ -564,7 +644,19 @@ function validateBranch(form: BranchForm, cityHasAreaOptions: boolean): string[]
   if (!form.cityId) reasons.push("المدينة مطلوبة.");
   if (cityHasAreaOptions && !form.areaId) reasons.push("المنطقة مطلوبة.");
   if (!form.address.trim()) reasons.push("عنوان الفرع مطلوب.");
+  const phoneError = branchPhoneError(form.phone);
+  if (phoneError) reasons.push(phoneError);
+  const whatsappError = branchPhoneError(form.whatsapp);
+  if (whatsappError) reasons.push(whatsappError);
   return reasons;
+}
+
+function branchPhoneError(value: string): string {
+  const phone = value.trim();
+  if (!phone) return "";
+  if (/[^0-9+]/.test(phone) || phone.includes("+") && !phone.startsWith("+")) return "رقم الهاتف يجب أن يحتوي على أرقام فقط.";
+  if (phone.length > 13) return "رقم الهاتف أطول من الحد المسموح.";
+  return /^(\+218|0)?9[1-6]\d{7}$/.test(phone) ? "" : "رقم الهاتف غير صالح.";
 }
 
 function sortBranchesForDisplay(branches: MerchantBranch[]): MerchantBranch[] {

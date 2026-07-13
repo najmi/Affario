@@ -56,7 +56,13 @@ export type MerchantStore = {
   status?: string | null;
   isFeatured?: boolean | null;
   branchCount?: number | null;
+  logoImageId?: string | null;
+  coverImageId?: string | null;
+  logoImageUrl?: string | null;
+  coverImageUrl?: string | null;
 };
+
+export type StoreProfilePayload = Pick<MerchantStore, "nameAr" | "description" | "address" | "phone" | "whatsapp" | "openingHours">;
 
 export type MerchantBranch = {
   id?: string;
@@ -438,6 +444,21 @@ export const merchantApi = {
       method: "PATCH",
       token,
     });
+  },
+
+  updateStore(token: string, payload: StoreProfilePayload) {
+    return request<MerchantStore>("/merchant/store", { method: "PATCH", token, body: JSON.stringify(payload) });
+  },
+
+  uploadStoreImage(token: string, file: File, purpose: "store_logo" | "store_cover") {
+    const form = new FormData();
+    form.append("purpose", purpose);
+    form.append("file", file);
+    return uploadRequest<MediaUploadResponse>("/media/uploads", form, token);
+  },
+
+  updateStoreMedia(token: string, payload: { logoImageId?: string; coverImageId?: string }) {
+    return request<MerchantStore>("/merchant/store/media", { method: "PATCH", token, body: JSON.stringify(payload) });
   },
 
   deleteDraftOffer(token: string, id: string) {

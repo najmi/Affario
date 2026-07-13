@@ -12,6 +12,7 @@ import {
   OfferStatusDto,
   PartialBranchMutationDto,
   PartialOfferMutationDto,
+  StoreProfileMutationDto,
 } from './dto/merchant-api.dto';
 import { MerchantApiService } from './merchant-api.service';
 
@@ -30,6 +31,12 @@ export class MerchantApiController {
   @Get('store')
   async store(@CurrentUser() user: AuthPrincipal, @Req() request: RequestWithContext) {
     return this.envelope(await this.merchantApi.getStore(user), request);
+  }
+
+  @Patch('store')
+  @Roles('merchant_owner')
+  async updateStore(@CurrentUser() user: AuthPrincipal, @Body() body: StoreProfileMutationDto, @Req() request: RequestWithContext) {
+    return this.envelope(await this.merchantApi.updateStore(user, body, this.context(request)), request);
   }
 
   @Patch('store/media')

@@ -978,6 +978,22 @@ describe('App auth and smoke endpoints', () => {
         expect(body.data.branchCount).toBeGreaterThan(0);
       });
 
+    await request(server)
+      .patch('/merchant/store')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ description: 'Merchant-owned profile update', phone: '0912345678' })
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.description).toBe('Merchant-owned profile update');
+        expect(body.data.categoryId).toBe('00000000-0000-4000-8002-000000000001');
+      });
+
+    await request(server)
+      .patch('/merchant/store')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ categoryId: '00000000-0000-4000-8002-000000000002' })
+      .expect(400);
+
     const createdBranch = await request(server)
       .post('/merchant/branches')
       .set('Authorization', `Bearer ${ownerToken}`)
