@@ -364,6 +364,8 @@ export default function StoreProfilePage() {
               <label className="field">
                 <span>اسم الفرع <small className="field-mark">مطلوب</small></span>
                 <input
+                  id="create-branch-name"
+                  name="branchName"
                   value={form.name}
                   onChange={(event) => setForm({ ...form, name: event.target.value })}
                 />
@@ -383,6 +385,8 @@ export default function StoreProfilePage() {
               <label className="field">
                 <span>المدينة <small className="field-mark">مطلوب</small></span>
                 <select
+                  id="create-branch-city"
+                  name="branchCity"
                   value={form.cityId}
                   onChange={(event) => setForm({ ...form, cityId: event.target.value, areaId: "" })}
                 >
@@ -397,6 +401,8 @@ export default function StoreProfilePage() {
               <label className="field">
                 <span>المنطقة {cityHasAreaOptions ? <small className="field-mark">مطلوب</small> : null}</span>
                 <select
+                  id="create-branch-area"
+                  name="branchArea"
                   value={form.areaId}
                   onChange={(event) => setForm({ ...form, areaId: event.target.value })}
                   disabled={!form.cityId || !cityHasAreaOptions}
@@ -418,6 +424,8 @@ export default function StoreProfilePage() {
             <label className="field">
               <span>العنوان <small className="field-mark">مطلوب</small></span>
               <input
+                id="create-branch-address"
+                name="branchAddress"
                 value={form.address}
                 onChange={(event) => setForm({ ...form, address: event.target.value })}
               />
@@ -543,6 +551,8 @@ export default function StoreProfilePage() {
                       <label className="field">
                         <span>اسم الفرع <small className="field-mark">مطلوب</small></span>
                         <input
+                          id="edit-branch-name"
+                          name="branchName"
                           value={form.name}
                           onChange={(event) => setForm({ ...form, name: event.target.value })}
                         />
@@ -562,6 +572,8 @@ export default function StoreProfilePage() {
                       <label className="field">
                         <span>المدينة <small className="field-mark">مطلوب</small></span>
                         <select
+                          id="edit-branch-city"
+                          name="branchCity"
                           value={form.cityId}
                           onChange={(event) => setForm({ ...form, cityId: event.target.value, areaId: "" })}
                         >
@@ -576,6 +588,8 @@ export default function StoreProfilePage() {
                       <label className="field">
                         <span>المنطقة {cityHasAreaOptions ? <small className="field-mark">مطلوب</small> : null}</span>
                         <select
+                          id="edit-branch-area"
+                          name="branchArea"
                           value={form.areaId}
                           onChange={(event) => setForm({ ...form, areaId: event.target.value })}
                           disabled={!form.cityId || !cityHasAreaOptions}
@@ -597,6 +611,8 @@ export default function StoreProfilePage() {
                     <label className="field">
                       <span>عنوان الفرع <small className="field-mark">مطلوب</small></span>
                       <input
+                        id="edit-branch-address"
+                        name="branchAddress"
                         value={form.address}
                         onChange={(event) => setForm({ ...form, address: event.target.value })}
                       />

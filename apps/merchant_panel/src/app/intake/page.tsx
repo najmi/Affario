@@ -164,37 +164,39 @@ export default function MerchantIntakePage() {
         <div className="intake-grid">
           <form className="form-grid form-section" onSubmit={submitStore}>
             <h2>بيانات المتجر</h2>
-            <Field label="اسم المتجر" value={storeForm.storeName} onChange={(value) => setStoreForm({ ...storeForm, storeName: value })} />
-            <Select label="الفئة" value={storeForm.categoryId} onChange={(value) => setStoreForm({ ...storeForm, categoryId: value })} options={references.categories.map((item) => [item.id, item.nameAr || item.id])} />
-            <Select label="المدينة" value={storeForm.cityId} onChange={(value) => setStoreForm({ ...storeForm, cityId: value, areaId: "" })} options={references.cities.map((item) => [item.id, item.nameAr || item.id])} />
-            <Select label="المنطقة" value={storeForm.areaId} onChange={(value) => setStoreForm({ ...storeForm, areaId: value })} options={storeAreas.map((item) => [item.id, item.nameAr || item.id])} />
-            <Field label="العنوان" value={storeForm.address} onChange={(value) => setStoreForm({ ...storeForm, address: value })} />
-            <Field label="اسم التواصل" value={storeForm.contactName} onChange={(value) => setStoreForm({ ...storeForm, contactName: value })} />
-            <Field label="الهاتف" value={storeForm.contactPhone} onChange={(value) => setStoreForm({ ...storeForm, contactPhone: value })} />
-            <Field label="واتساب" value={storeForm.whatsapp} onChange={(value) => setStoreForm({ ...storeForm, whatsapp: value })} />
-            <Field label="ملاحظات" value={storeForm.notes} onChange={(value) => setStoreForm({ ...storeForm, notes: value })} textarea />
+            <Field id="intake-store-name" name="storeName" label="اسم المتجر" value={storeForm.storeName} onChange={(value) => setStoreForm({ ...storeForm, storeName: value })} />
+            <Select id="intake-store-category" name="categoryId" label="الفئة" value={storeForm.categoryId} onChange={(value) => setStoreForm({ ...storeForm, categoryId: value })} options={references.categories.map((item) => [item.id, item.nameAr || item.id])} />
+            <Select id="intake-store-city" name="cityId" label="المدينة" value={storeForm.cityId} onChange={(value) => setStoreForm({ ...storeForm, cityId: value, areaId: "" })} options={references.cities.map((item) => [item.id, item.nameAr || item.id])} />
+            <Select id="intake-store-area" name="areaId" label="المنطقة" value={storeForm.areaId} onChange={(value) => setStoreForm({ ...storeForm, areaId: value })} options={storeAreas.map((item) => [item.id, item.nameAr || item.id])} />
+            <Field id="intake-store-address" name="storeAddress" label="العنوان" value={storeForm.address} onChange={(value) => setStoreForm({ ...storeForm, address: value })} />
+            <Field id="intake-store-contact-name" name="contactName" label="اسم التواصل" value={storeForm.contactName} onChange={(value) => setStoreForm({ ...storeForm, contactName: value })} />
+            <Field id="intake-store-contact-phone" name="contactPhone" label="الهاتف" value={storeForm.contactPhone} onChange={(value) => setStoreForm({ ...storeForm, contactPhone: value })} />
+            <Field id="intake-store-whatsapp" name="whatsapp" label="واتساب" value={storeForm.whatsapp} onChange={(value) => setStoreForm({ ...storeForm, whatsapp: value })} />
+            <Field id="intake-store-notes" name="notes" label="ملاحظات" value={storeForm.notes} onChange={(value) => setStoreForm({ ...storeForm, notes: value })} textarea />
             <button className="primary-button">إرسال بيانات المتجر</button>
           </form>
 
           <form className="form-grid form-section" onSubmit={submitOffer}>
             <h2>بيانات العرض</h2>
-            <Field label="اسم المتجر" value={offerForm.storeName} onChange={(value) => setOfferForm({ ...offerForm, storeName: value })} />
-            <Field label="عنوان العرض" value={offerForm.offerTitle} onChange={(value) => setOfferForm({ ...offerForm, offerTitle: value })} />
-            <Field label="نسبة الخصم" type="number" value={String(offerForm.discountPercent)} onChange={(value) => setOfferForm({ ...offerForm, discountPercent: Number(value) })} />
-            <Field label="وصف مختصر" value={offerForm.description} onChange={(value) => setOfferForm({ ...offerForm, description: value })} textarea />
-            <Field label="تاريخ بداية العرض" type="date" value={offerForm.startDate} onChange={(value) => setOfferForm({ ...offerForm, startDate: value })} />
-            <Field label="تاريخ نهاية العرض" type="date" value={offerForm.endDate} onChange={(value) => setOfferForm({ ...offerForm, endDate: value })} />
+            <Field id="intake-offer-store-name" name="storeName" label="اسم المتجر" value={offerForm.storeName} onChange={(value) => setOfferForm({ ...offerForm, storeName: value })} />
+            <Field id="intake-offer-title" name="offerTitleAr" label="عنوان العرض" value={offerForm.offerTitle} onChange={(value) => setOfferForm({ ...offerForm, offerTitle: value })} />
+            <Field id="intake-offer-discount-percent" name="discountPercent" label="نسبة الخصم" type="number" value={String(offerForm.discountPercent)} onChange={(value) => setOfferForm({ ...offerForm, discountPercent: Number(value) })} />
+            <Field id="intake-offer-description" name="description" label="وصف مختصر" value={offerForm.description} onChange={(value) => setOfferForm({ ...offerForm, description: value })} textarea />
+            <Field id="intake-offer-start-date" name="startDate" label="تاريخ بداية العرض" type="date" value={offerForm.startDate} onChange={(value) => setOfferForm({ ...offerForm, startDate: value })} />
+            <Field id="intake-offer-end-date" name="endDate" label="تاريخ نهاية العرض" type="date" value={offerForm.endDate} onChange={(value) => setOfferForm({ ...offerForm, endDate: value })} />
             <label className="field">
               <span>صورة العرض</span>
               <input
+                id="intake-offer-image"
+                name="offerImage"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 onChange={(event) => setOfferImageFile(event.target.files?.[0] ?? null)}
               />
             </label>
-            <Field label="الشروط" value={offerForm.conditions} onChange={(value) => setOfferForm({ ...offerForm, conditions: value })} textarea />
-            <Field label="اسم التواصل" value={offerForm.contactName} onChange={(value) => setOfferForm({ ...offerForm, contactName: value })} />
-            <Field label="الهاتف أو واتساب" value={offerForm.contactPhone} onChange={(value) => setOfferForm({ ...offerForm, contactPhone: value })} />
+            <Field id="intake-offer-conditions" name="conditions" label="الشروط" value={offerForm.conditions} onChange={(value) => setOfferForm({ ...offerForm, conditions: value })} textarea />
+            <Field id="intake-offer-contact-name" name="contactName" label="اسم التواصل" value={offerForm.contactName} onChange={(value) => setOfferForm({ ...offerForm, contactName: value })} />
+            <Field id="intake-offer-contact-phone" name="contactPhone" label="الهاتف أو واتساب" value={offerForm.contactPhone} onChange={(value) => setOfferForm({ ...offerForm, contactPhone: value })} />
             <button className="primary-button">إرسال بيانات العرض</button>
           </form>
         </div>
@@ -238,7 +240,9 @@ function validateOffer(form: typeof emptyOffer, image: File | null) {
   return errors;
 }
 
-function Field({ label, value, onChange, textarea = false, type = "text" }: {
+function Field({ id, name, label, value, onChange, textarea = false, type = "text" }: {
+  id: string;
+  name: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -249,15 +253,17 @@ function Field({ label, value, onChange, textarea = false, type = "text" }: {
     <label className="field">
       <span>{label}</span>
       {textarea ? (
-        <textarea value={value} onChange={(event) => onChange(event.target.value)} />
+        <textarea id={id} name={name} value={value} onChange={(event) => onChange(event.target.value)} />
       ) : (
-        <input type={type} value={value} onChange={(event) => onChange(event.target.value)} />
+        <input id={id} name={name} type={type} value={value} onChange={(event) => onChange(event.target.value)} onWheel={type === "number" ? preventNumberWheel : undefined} />
       )}
     </label>
   );
 }
 
-function Select({ label, value, onChange, options }: {
+function Select({ id, name, label, value, onChange, options }: {
+  id: string;
+  name: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -266,12 +272,16 @@ function Select({ label, value, onChange, options }: {
   return (
     <label className="field">
       <span>{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
+      <select id={id} name={name} value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">اختر</option>
         {options.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select>
     </label>
   );
+}
+
+function preventNumberWheel(event: React.WheelEvent<HTMLInputElement>) {
+  event.currentTarget.blur();
 }
 
 function statusLabel(status?: string | null) {

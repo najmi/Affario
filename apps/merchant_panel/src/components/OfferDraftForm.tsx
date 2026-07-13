@@ -497,6 +497,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
                 <label className={`secondary-button file-pick-button ${!canPickImage ? "disabled-button" : ""}`}>
                   اختيار الصورة
                   <input
+                    id="offer-image"
+                    name="offerImage"
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
                     disabled={!canPickImage}
@@ -528,6 +530,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
           <label className="field">
             <span>عنوان العرض <small className="field-mark">مطلوب</small></span>
             <input
+              id="offer-title"
+              name="offerTitleAr"
               value={form.title}
               onChange={(event) => update("title", event.target.value)}
               maxLength={120}
@@ -538,6 +542,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
           <label className="field">
             <span>وصف العرض <small className="field-mark optional">اختياري</small></span>
             <textarea
+              id="offer-description"
+              name="description"
               value={form.description}
               onChange={(event) => update("description", event.target.value)}
               maxLength={500}
@@ -551,12 +557,16 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
               <span>التصنيف الرئيسي</span>
               {hasStoreCategory ? (
                 <input
+                  id="offer-category"
+                  name="categoryId"
                   value={mainCategory?.nameAr || mainCategory?.slug || storeCategoryId}
                   disabled
                   readOnly
                 />
               ) : (
                 <select
+                  id="offer-category"
+                  name="categoryId"
                   value={form.categoryId}
                   onChange={(event) => update("categoryId", event.target.value)}
                   disabled={isReadOnly}
@@ -580,6 +590,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
             <label className="field">
               <span>التصنيف الفرعي <small className="field-mark optional">اختياري</small></span>
               <select
+                id="offer-subcategory"
+                name="subcategoryId"
                 value={form.subcategoryId}
                 onChange={(event) => update("subcategoryId", event.target.value)}
                 disabled={isReadOnly || !effectiveCategoryId || subcategories.length === 0}
@@ -603,6 +615,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
           <label className="field">
             <span>الفروع <small className="field-mark optional">اختياري</small></span>
             <select
+              id="offer-branch"
+              name="branchId"
               value={form.branchId}
               onChange={(event) => update("branchId", event.target.value)}
               disabled={isReadOnly}
@@ -620,6 +634,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
             <label className="field">
               <span>تاريخ البداية <small className="field-mark">مطلوب</small></span>
               <input
+                id="offer-start-date"
+                name="startDate"
                 type="date"
                 value={form.startDate}
                 onChange={(event) => update("startDate", event.target.value)}
@@ -631,6 +647,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
             <label className="field">
               <span>تاريخ النهاية <small className="field-mark">مطلوب</small></span>
               <input
+                id="offer-end-date"
+                name="endDate"
                 type="date"
                 min={endDateMin}
                 value={form.endDate}
@@ -651,6 +669,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
             <label className="field">
               <span>نوع الخصم <small className="field-mark">مطلوب</small></span>
               <select
+                id="offer-discount-type"
+                name="discountType"
                 value={form.discountType}
                 onChange={(event) =>
                   update("discountType", event.target.value as FormState["discountType"])
@@ -668,6 +688,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
               <label className="field">
                 <span>{form.discountType === "percentage" ? "نسبة الخصم" : "قيمة الخصم"} <small className="field-mark">مطلوب</small></span>
                 <input
+                  id="offer-discount-value"
+                  name="discountValue"
                   className="ltr-input"
                   type="number"
                   min="1"
@@ -686,6 +708,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
             <label className="field">
               <span>نص الخصم الظاهر <small className="field-mark optional">اختياري</small></span>
               <input
+                id="offer-display-discount-label"
+                name="displayDiscountLabel"
                 value={form.displayDiscountLabel}
                 onChange={(event) => update("displayDiscountLabel", event.target.value)}
                 maxLength={80}
@@ -700,6 +724,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
             <label className="field">
               <span>السعر قبل الخصم <small className="field-mark">مطلوب</small></span>
               <input
+                id="offer-price-before"
+                name="originalPrice"
                 className="ltr-input"
                 type="number"
                 min="0"
@@ -714,6 +740,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
             <label className="field">
               <span>السعر بعد الخصم <small className="field-mark">مطلوب</small></span>
               <input
+                id="offer-price-after"
+                name="discountedPrice"
                 className="ltr-input"
                 type="number"
                 min="0"
@@ -737,6 +765,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
           <label className="field">
             <span>الشروط أو الملاحظات <small className="field-mark optional">اختياري</small></span>
             <textarea
+              id="offer-terms"
+              name="terms"
               value={form.terms}
               onChange={(event) => update("terms", event.target.value)}
               maxLength={700}
@@ -748,6 +778,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
           <label className="field">
             <span>ملاحظة التوفر <small className="field-mark optional">اختياري</small></span>
             <input
+              id="offer-availability-note"
+              name="availabilityNote"
               value={form.availabilityNote}
               onChange={(event) => update("availabilityNote", event.target.value)}
               maxLength={300}
@@ -1038,7 +1070,6 @@ function normalizeFormForCompare(form: FormState): FormState {
 }
 
 function preventNumberWheel(event: React.WheelEvent<HTMLInputElement>) {
-  event.preventDefault();
   event.currentTarget.blur();
 }
 

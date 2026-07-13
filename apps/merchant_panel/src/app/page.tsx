@@ -59,6 +59,8 @@ export default function MerchantLoginPage() {
           <label className="field">
             <span>البريد الإلكتروني</span>
             <input
+              id="merchant-login-email"
+              name="email"
               className="ltr-input"
               type="email"
               autoComplete="username"
@@ -71,6 +73,8 @@ export default function MerchantLoginPage() {
           <label className="field">
             <span>كلمة المرور</span>
             <input
+              id="merchant-login-password"
+              name="password"
               type="password"
               autoComplete="current-password"
               value={password}
