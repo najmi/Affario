@@ -369,9 +369,9 @@ function QuickActions({
             </button>
           ))}
         </div>
-        <label className="sort-control">
+        <label className="sort-control" htmlFor="offer-sort">
           <span>ترتيب العروض</span>
-          <select value={offerSort} onChange={(event) => onSortChange(event.target.value as OfferSort)}>
+          <select id="offer-sort" name="offerSort" value={offerSort} onChange={(event) => onSortChange(event.target.value as OfferSort)}>
             <option value="updated_desc">آخر تعديل</option>
             <option value="created_desc">الأحدث إنشاءً</option>
             <option value="end_asc">تاريخ النهاية الأقرب</option>

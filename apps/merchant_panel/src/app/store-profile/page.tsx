@@ -129,8 +129,11 @@ export default function StoreProfilePage() {
     const session = loadMerchantSession();
     if (!session?.accessToken) return setStoreFeedback({ success: "", error: ar("unauthorized"), sessionExpired: true });
     try {
-      const updated = await merchantApi.updateStore(session.accessToken, { ...storeForm, phone: storeForm.phone.trim() || null, whatsapp: storeForm.whatsapp.trim() || null });
-      setStore(updated); setStoreImageErrors({ logo: "", cover: "" }); setStoreFeedback({ success: "تم حفظ بيانات المتجر.", error: "", sessionExpired: false }); setIsEditingStore(false);
+      const updatedStore = await merchantApi.updateStore(session.accessToken, { ...storeForm, phone: storeForm.phone.trim() || null, whatsapp: storeForm.whatsapp.trim() || null });
+      setStore(updatedStore);
+      setStoreImageErrors({ logo: "", cover: "" });
+      setStoreFeedback({ success: "تم حفظ بيانات المتجر.", error: "", sessionExpired: false });
+      setIsEditingStore(false);
     } catch (caught) { handleStoreError(caught); }
   }
 
