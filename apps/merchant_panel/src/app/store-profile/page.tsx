@@ -34,6 +34,8 @@ export default function StoreProfilePage() {
   const [isEditingStore, setIsEditingStore] = useState(false);
   const [isAddingBranch, setIsAddingBranch] = useState(false);
   const [storeErrors, setStoreErrors] = useState({ phone: "", whatsapp: "" });
+  const [storeFeedback, setStoreFeedback] = useState({ success: "", error: "", sessionExpired: false });
+  const [storeImageErrors, setStoreImageErrors] = useState({ logo: "", cover: "" });
   const [previews, setPreviews] = useState({ logo: "", cover: "" });
   const [branches, setBranches] = useState<MerchantBranch[]>([]);
   const [references, setReferences] = useState<IntakeReference>({
@@ -94,6 +96,7 @@ export default function StoreProfilePage() {
   }, []);
 
   async function loadData() {
+    setStoreFeedback({ success: "", error: "", sessionExpired: false });
     const session = loadMerchantSession();
     if (!session?.accessToken) {
       setError(ar("unauthorized"));
@@ -124,28 +127,39 @@ export default function StoreProfilePage() {
     setStoreErrors(errors);
     if (errors.phone || errors.whatsapp) return;
     const session = loadMerchantSession();
-    if (!session?.accessToken) return setError(ar("unauthorized"));
+    if (!session?.accessToken) return setStoreFeedback({ success: "", error: ar("unauthorized"), sessionExpired: true });
     try {
-      const updated = await merchantApi.updateStore(session.accessToken, storeForm);
-      setStore(updated); setSuccess("تم حفظ بيانات المتجر."); setIsEditingStore(false);
-    } catch (caught) { handleError(caught); }
+      const updated = await merchantApi.updateStore(session.accessToken, { ...storeForm, phone: storeForm.phone.trim() || null, whatsapp: storeForm.whatsapp.trim() || null });
+      setStore(updated); setStoreImageErrors({ logo: "", cover: "" }); setStoreFeedback({ success: "تم حفظ بيانات المتجر.", error: "", sessionExpired: false }); setIsEditingStore(false);
+    } catch (caught) { handleStoreError(caught); }
   }
 
   async function uploadStoreImage(file: File | undefined, purpose: "store_logo" | "store_cover") {
+    setStoreFeedback({ success: "", error: "", sessionExpired: false });
     const session = loadMerchantSession();
     if (!file || !session?.accessToken) return;
     const key = purpose === "store_logo" ? "logo" : "cover";
+    setStoreImageErrors((current) => ({ ...current, [key]: "" }));
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return setStoreImageErrors((current) => ({ ...current, [key]: "صيغة الصورة غير مدعومة. استخدم JPG أو PNG أو WEBP." }));
+    if (file.size > 3 * 1024 * 1024) return setStoreImageErrors((current) => ({ ...current, [key]: "حجم الصورة كبير. يرجى اختيار صورة لا تتجاوز 3MB." }));
     setPreviews((current) => {
       if (current[key].startsWith("blob:")) URL.revokeObjectURL(current[key]);
       return { ...current, [key]: URL.createObjectURL(file) };
     });
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return setError("صيغة الصورة غير مدعومة. الصيغ المسموحة: JPG, PNG, WEBP.");
-    if (file.size > 3 * 1024 * 1024) return setError("حجم الصورة كبير. يرجى اختيار صورة لا تتجاوز 3MB.");
     try {
       const media = await merchantApi.uploadStoreImage(session.accessToken, file, purpose);
       const updated = await merchantApi.updateStoreMedia(session.accessToken, purpose === "store_logo" ? { logoImageId: media.id } : { coverImageId: media.id });
-      setStore(updated); setSuccess("تم حفظ الصورة.");
-    } catch (caught) { handleError(caught); }
+      setStore(updated); setStoreImageErrors((current) => ({ ...current, [key]: "" })); setStoreFeedback({ success: "تم حفظ الصورة.", error: "", sessionExpired: false });
+    } catch (caught) { handleStoreError(caught); }
+  }
+
+  function handleStoreError(caught: unknown) {
+    if (caught instanceof MerchantApiError && caught.status === 401) {
+      clearMerchantSession();
+      setStoreFeedback({ success: "", error: ar("unauthorized"), sessionExpired: true });
+      return;
+    }
+    setStoreFeedback({ success: "", error: caught instanceof MerchantApiError ? caught.message : "تعذر تنفيذ الإجراء، حاول لاحقاً.", sessionExpired: false });
   }
 
   async function saveBranch(event: FormEvent<HTMLFormElement>) {
@@ -323,7 +337,7 @@ export default function StoreProfilePage() {
 
         <section className="card">
           <h2>بيانات المتجر</h2>
-          {!isEditingStore ? <><div className="details-grid compact-details"><Detail label="الفئة" value={categoryName} /><Detail label="العنوان" value={store?.address} /><Detail label="الهاتف" value={store?.phone} /></div><div className="store-media-previews"><div><strong className="store-media-title">شعار المتجر</strong>{(previews.logo || resolveImageUrl(store?.logoImageUrl)) ? <img src={previews.logo || resolveImageUrl(store?.logoImageUrl) || ""} alt="شعار المتجر" className="upload-preview store-logo-preview" /> : <div className="image-empty-state">لا يوجد شعار محفوظ</div>}</div><div><strong className="store-media-title">صورة الغلاف</strong>{(previews.cover || resolveImageUrl(store?.coverImageUrl)) ? <img src={previews.cover || resolveImageUrl(store?.coverImageUrl) || ""} alt="غلاف المتجر" className="upload-preview store-cover-preview" /> : <div className="image-empty-state">لا توجد صورة غلاف محفوظة</div>}</div></div><button className="primary-button" type="button" onClick={() => setIsEditingStore(true)}>تعديل بيانات المتجر</button></> :
+          {!isEditingStore ? <><div className="details-grid compact-details"><Detail label="الفئة" value={categoryName} /><Detail label="العنوان" value={store?.address} /><Detail label="الهاتف" value={store?.phone} /></div><div className="store-media-previews"><div><strong className="store-media-title">شعار المتجر</strong>{(previews.logo || resolveImageUrl(store?.logoImageUrl)) ? <img src={previews.logo || resolveImageUrl(store?.logoImageUrl) || ""} alt="شعار المتجر" className="upload-preview store-logo-preview" /> : <div className="image-empty-state">لا يوجد شعار محفوظ</div>}</div><div><strong className="store-media-title">صورة الغلاف</strong>{(previews.cover || resolveImageUrl(store?.coverImageUrl)) ? <img src={previews.cover || resolveImageUrl(store?.coverImageUrl) || ""} alt="غلاف المتجر" className="upload-preview store-cover-preview" /> : <div className="image-empty-state">لا توجد صورة غلاف محفوظة</div>}</div></div><button className="primary-button" type="button" onClick={() => { setStoreFeedback({ success: "", error: "", sessionExpired: false }); setStoreImageErrors({ logo: "", cover: "" }); setIsEditingStore(true); }}>تعديل بيانات المتجر</button></> :
           <form className="form-grid" onSubmit={saveStore} noValidate>
             <label className="field" htmlFor="store-name"><span>اسم المتجر</span><input id="store-name" name="nameAr" value={storeForm.nameAr} onChange={(event) => setStoreForm({ ...storeForm, nameAr: event.target.value })} /></label>
             <label className="field" htmlFor="store-description"><span>الوصف</span><textarea id="store-description" name="description" value={storeForm.description} onChange={(event) => setStoreForm({ ...storeForm, description: event.target.value })} /></label>
@@ -331,10 +345,12 @@ export default function StoreProfilePage() {
             <label className="field" htmlFor="store-phone"><span>الهاتف</span><input id="store-phone" name="phone" className="ltr-input" aria-invalid={Boolean(storeErrors.phone)} value={storeForm.phone} onChange={(event) => { const phone = event.target.value; setStoreForm({ ...storeForm, phone }); setStoreErrors({ ...storeErrors, phone: branchPhoneError(phone) }); }} />{storeErrors.phone ? <small className="error-message">{storeErrors.phone}</small> : null}</label>
             <label className="field" htmlFor="store-whatsapp"><span>واتساب</span><input id="store-whatsapp" name="whatsapp" className="ltr-input" aria-invalid={Boolean(storeErrors.whatsapp)} value={storeForm.whatsapp} onChange={(event) => { const whatsapp = event.target.value; setStoreForm({ ...storeForm, whatsapp }); setStoreErrors({ ...storeErrors, whatsapp: branchPhoneError(whatsapp) }); }} />{storeErrors.whatsapp ? <small className="error-message">{storeErrors.whatsapp}</small> : null}</label>
             <label className="field" htmlFor="store-hours"><span>ساعات العمل</span><input id="store-hours" name="openingHours" value={storeForm.openingHours} onChange={(event) => setStoreForm({ ...storeForm, openingHours: event.target.value })} /></label>
-            <div className="store-upload-grid"><div className="field store-logo-upload"><span className="store-media-title">شعار المتجر</span>{(previews.logo || resolveImageUrl(store?.logoImageUrl)) ? <img src={previews.logo || resolveImageUrl(store?.logoImageUrl) || ""} alt="معاينة شعار المتجر" className="upload-preview store-logo-preview" /> : null}<input className="visually-hidden" id="store-logo" name="storeLogo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void uploadStoreImage(event.target.files?.[0], "store_logo")} /><label className="secondary-button compact-action upload-trigger" htmlFor="store-logo">اختيار شعار</label></div><div className="field store-cover-upload"><span className="store-media-title">صورة الغلاف</span>{(previews.cover || resolveImageUrl(store?.coverImageUrl)) ? <img src={previews.cover || resolveImageUrl(store?.coverImageUrl) || ""} alt="معاينة غلاف المتجر" className="upload-preview store-cover-preview" /> : null}<input className="visually-hidden" id="store-cover" name="storeCover" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void uploadStoreImage(event.target.files?.[0], "store_cover")} /><label className="secondary-button compact-action upload-trigger" htmlFor="store-cover">اختيار صورة غلاف</label></div></div>
-            <div className="actions-row"><button className="primary-button" type="submit">حفظ التعديلات</button><button className="secondary-button" type="button" onClick={() => setIsEditingStore(false)}>إلغاء</button></div>
+            <div className="store-upload-grid"><div className="field store-logo-upload"><span className="store-media-title">شعار المتجر</span>{(previews.logo || resolveImageUrl(store?.logoImageUrl)) ? <img src={previews.logo || resolveImageUrl(store?.logoImageUrl) || ""} alt="معاينة شعار المتجر" className="upload-preview store-logo-preview" /> : null}<input className="visually-hidden" id="store-logo" name="storeLogo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void uploadStoreImage(event.target.files?.[0], "store_logo")} /><label className="secondary-button compact-action upload-trigger" htmlFor="store-logo">اختيار شعار</label>{storeImageErrors.logo ? <small className="error-message">{storeImageErrors.logo}</small> : null}</div><div className="field store-cover-upload"><span className="store-media-title">صورة الغلاف</span>{(previews.cover || resolveImageUrl(store?.coverImageUrl)) ? <img src={previews.cover || resolveImageUrl(store?.coverImageUrl) || ""} alt="معاينة غلاف المتجر" className="upload-preview store-cover-preview" /> : null}<input className="visually-hidden" id="store-cover" name="storeCover" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void uploadStoreImage(event.target.files?.[0], "store_cover")} /><label className="secondary-button compact-action upload-trigger" htmlFor="store-cover">اختيار صورة غلاف</label>{storeImageErrors.cover ? <small className="error-message">{storeImageErrors.cover}</small> : null}</div></div>
+            <div className="actions-row"><button className="primary-button" type="submit">حفظ التعديلات</button><button className="secondary-button" type="button" onClick={() => { setStoreImageErrors({ logo: "", cover: "" }); setStoreFeedback({ success: "", error: "", sessionExpired: false }); setIsEditingStore(false); }}>إلغاء</button></div>
           </form>
           }
+          {storeFeedback.success ? <p className="success-note">{storeFeedback.success}</p> : null}
+          {storeFeedback.error ? <p className="error-message">{storeFeedback.error} {storeFeedback.sessionExpired ? <Link href="/login" className="secondary-button compact-action">تسجيل الدخول من جديد</Link> : null}</p> : null}
         </section>
 
         {!form.id && isAddingBranch ? (

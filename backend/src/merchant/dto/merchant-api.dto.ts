@@ -176,8 +176,8 @@ export class StoreProfileMutationDto {
   @IsOptional() @IsString() @MaxLength(160) nameAr?: string;
   @IsOptional() @IsString() @MaxLength(2000) description?: string;
   @IsOptional() @IsString() @MaxLength(500) address?: string;
-  @IsOptional() @Matches(phonePattern) phone?: string;
-  @IsOptional() @Matches(phonePattern) whatsapp?: string;
+  @IsOptional() @Matches(phonePattern) phone?: string | null;
+  @IsOptional() @Matches(phonePattern) whatsapp?: string | null;
   @IsOptional() @IsString() @MaxLength(500) openingHours?: string;
 }
 
