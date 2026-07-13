@@ -675,6 +675,7 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
                   step="0.01"
                   value={form.discountValue}
                   onChange={(event) => update("discountValue", event.target.value)}
+                  onWheel={preventNumberWheel}
                   disabled={isReadOnly}
                 />
               </label>
@@ -705,6 +706,7 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
                 step="0.01"
                 value={form.priceBefore}
                 onChange={(event) => update("priceBefore", event.target.value)}
+                onWheel={preventNumberWheel}
                 disabled={isReadOnly}
               />
             </label>
@@ -718,6 +720,7 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
                 step="0.01"
                 value={form.priceAfter}
                 onChange={(event) => update("priceAfter", event.target.value)}
+                onWheel={preventNumberWheel}
                 disabled={isReadOnly}
               />
             </label>
@@ -1032,6 +1035,11 @@ function normalizeFormForCompare(form: FormState): FormState {
     terms: form.terms.trim(),
     availabilityNote: form.availabilityNote.trim(),
   };
+}
+
+function preventNumberWheel(event: React.WheelEvent<HTMLInputElement>) {
+  event.preventDefault();
+  event.currentTarget.blur();
 }
 
 function offerToForm(offer: MerchantOffer, storeCategoryId: string): FormState {
