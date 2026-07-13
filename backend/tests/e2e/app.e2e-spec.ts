@@ -144,6 +144,17 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
   }
 }
 
+async function cleanupPublicApiFixtures(prisma: PrismaService): Promise<void> {
+  // This is the only taxonomy record created exclusively by this E2E suite.
+  // The other fixed public IDs are baseline seed IDs and must never be deleted here.
+  await prisma.subcategory.deleteMany({
+    where: {
+      id: '00000000-0000-4000-8006-000000000002',
+      slug: 'affario-e2e-public-subcategory',
+    },
+  });
+}
+
 describe('App auth and smoke endpoints', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -190,7 +201,11 @@ describe('App auth and smoke endpoints', () => {
   });
 
   afterAll(async () => {
-    await app.close();
+    try {
+      await cleanupPublicApiFixtures(prisma);
+    } finally {
+      await app.close();
+    }
   });
 
   it('serves public health and taxonomy endpoints', async () => {
