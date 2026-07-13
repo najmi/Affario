@@ -187,6 +187,7 @@ export default function StoreProfilePage() {
       } else {
         await merchantApi.createBranch(session.accessToken, payload);
         setSuccess("تمت إضافة الفرع.");
+        setIsAddingBranch(false);
       }
       setForm(emptyBranchForm);
       await loadData();
