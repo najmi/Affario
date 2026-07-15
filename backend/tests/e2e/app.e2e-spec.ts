@@ -1,8 +1,11 @@
 import { randomBytes, randomUUID, scryptSync } from 'crypto';
 import { Buffer } from 'buffer';
+import { unlink } from 'fs/promises';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import type { NextFunction, Request, Response } from 'express';
+import { join } from 'path';
 import * as request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { AllExceptionsFilter } from '../../src/common/filters/all-exceptions.filter';
@@ -16,45 +19,160 @@ function hashPassword(password: string): string {
   return `scrypt:${salt}:${hash}`;
 }
 
+const E2E = {
+  marker: 'affario-e2e-728',
+  requestIdPrefix: 'affario-e2e-728-',
+  phonePrefix: '+21891728',
+  password: 'AffarioE2E728!',
+  ids: {
+    category: '00000000-0000-4000-9e28-000000000001',
+    subcategory: '00000000-0000-4000-9e28-000000000002',
+    city: '00000000-0000-4000-9e28-000000000003',
+    area: '00000000-0000-4000-9e28-000000000004',
+    primaryStore: '00000000-0000-4000-9e28-000000000005',
+    inactiveStore: '00000000-0000-4000-9e28-000000000006',
+    secondStore: '00000000-0000-4000-9e28-000000000007',
+    primaryBranch: '00000000-0000-4000-9e28-000000000008',
+    inactiveBranch: '00000000-0000-4000-9e28-000000000009',
+    secondBranch: '00000000-0000-4000-9e28-000000000010',
+    draftDeal: '00000000-0000-4000-9e28-000000000011',
+    pendingDeal: '00000000-0000-4000-9e28-000000000012',
+    activeDeal: '00000000-0000-4000-9e28-000000000013',
+    rejectedDeal: '00000000-0000-4000-9e28-000000000014',
+    futureDeal: '00000000-0000-4000-9e28-000000000015',
+    expiredDeal: '00000000-0000-4000-9e28-000000000016',
+    pausedDeal: '00000000-0000-4000-9e28-000000000017',
+    inactiveBranchDeal: '00000000-0000-4000-9e28-000000000018',
+    inactiveStoreDeal: '00000000-0000-4000-9e28-000000000019',
+    owner: '00000000-0000-4000-9e28-000000000020',
+    staff: '00000000-0000-4000-9e28-000000000021',
+    secondOwner: '00000000-0000-4000-9e28-000000000022',
+    superAdmin: '00000000-0000-4000-9e28-000000000023',
+    admin: '00000000-0000-4000-9e28-000000000024',
+    suspendedAdmin: '00000000-0000-4000-9e28-000000000025',
+    secondDeal: '00000000-0000-4000-9e28-000000000026',
+  },
+  emails: {
+    owner: 'merchant.owner.e2e-728@affario.local',
+    staff: 'merchant.staff.e2e-728@affario.local',
+    secondOwner: 'merchant.second.e2e-728@affario.local',
+    superAdmin: 'superadmin.e2e-728@affario.local',
+    admin: 'admin.e2e-728@affario.local',
+    suspendedAdmin: 'suspended.e2e-728@affario.local',
+  },
+} as const;
+
+const fixedDealIds = [
+  E2E.ids.draftDeal,
+  E2E.ids.pendingDeal,
+  E2E.ids.activeDeal,
+  E2E.ids.rejectedDeal,
+  E2E.ids.futureDeal,
+  E2E.ids.expiredDeal,
+  E2E.ids.pausedDeal,
+  E2E.ids.inactiveBranchDeal,
+  E2E.ids.inactiveStoreDeal,
+  E2E.ids.secondDeal,
+] as const;
+
+const runtime = {
+  branchIds: new Set<string>(),
+  dealIds: new Set<string>(),
+  mediaIds: new Set<string>(),
+  otpChallengeIds: new Set<string>(),
+  storeRequestIds: new Set<string>(),
+  userIds: new Set<string>(),
+};
+
+type BaselineFingerprints = {
+  subcategory: unknown;
+  store: unknown;
+  branch: unknown;
+  deal: unknown;
+};
+
 function uniquePhoneSuffix(): string {
-  return randomUUID().replace(/[^0-9]/g, '').padEnd(7, '0').slice(0, 7);
+  return randomUUID().replace(/[^0-9]/g, '').padEnd(4, '0').slice(0, 4);
+}
+
+function e2ePhone(): string {
+  return `${E2E.phonePrefix}${uniquePhoneSuffix()}`;
+}
+
+function trackedDealIds(): string[] {
+  return [...fixedDealIds, ...runtime.dealIds];
+}
+
+function trackedBranchIds(): string[] {
+  return [E2E.ids.primaryBranch, E2E.ids.inactiveBranch, E2E.ids.secondBranch, ...runtime.branchIds];
+}
+
+function resetRuntime(): void {
+  runtime.branchIds.clear();
+  runtime.dealIds.clear();
+  runtime.mediaIds.clear();
+  runtime.otpChallengeIds.clear();
+  runtime.storeRequestIds.clear();
+  runtime.userIds.clear();
+}
+
+async function captureBaselineFingerprints(prisma: PrismaService): Promise<BaselineFingerprints> {
+  const [subcategory, store, branch, deal] = await Promise.all([
+    prisma.subcategory.findUniqueOrThrow({
+      where: { id: '00000000-0000-4000-8006-000000000002' },
+      select: { id: true, categoryId: true, nameAr: true, slug: true, sortOrder: true, status: true },
+    }),
+    prisma.store.findUniqueOrThrow({
+      where: { id: '00000000-0000-4000-8007-000000000001' },
+      select: { id: true, nameAr: true, normalizedName: true, categoryId: true, cityId: true, areaId: true, description: true, phone: true, whatsapp: true, logoImageId: true, coverImageId: true, status: true, isFeatured: true },
+    }),
+    prisma.branch.findUniqueOrThrow({
+      where: { id: '00000000-0000-4000-8008-000000000001' },
+      select: { id: true, storeId: true, name: true, cityId: true, areaId: true, address: true, phone: true, whatsapp: true, status: true },
+    }),
+    prisma.deal.findUniqueOrThrow({
+      where: { id: '00000000-0000-4000-8009-000000000004' },
+      select: { id: true, storeId: true, branchId: true, title: true, categoryId: true, status: true, startDate: true, endDate: true, isFeatured: true, shareCount: true },
+    }),
+  ]);
+  return { subcategory, store, branch, deal };
 }
 
 async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
-  const categoryId = '00000000-0000-4000-8002-000000000001';
-  const subcategoryId = '00000000-0000-4000-8006-000000000002';
-  const cityId = '00000000-0000-4000-8003-000000000001';
-  const areaId = '00000000-0000-4000-8004-000000000001';
-  const storeId = '00000000-0000-4000-8007-000000000001';
-  const inactiveStoreId = '00000000-0000-4000-8007-000000000003';
-  const branchId = '00000000-0000-4000-8008-000000000001';
-  const inactiveBranchId = '00000000-0000-4000-8008-000000000003';
+  const categoryId = E2E.ids.category;
+  const subcategoryId = E2E.ids.subcategory;
+  const cityId = E2E.ids.city;
+  const areaId = E2E.ids.area;
+  const storeId = E2E.ids.primaryStore;
+  const inactiveStoreId = E2E.ids.inactiveStore;
+  const branchId = E2E.ids.primaryBranch;
+  const inactiveBranchId = E2E.ids.inactiveBranch;
 
   await prisma.category.upsert({
     where: { id: categoryId },
-    update: { nameAr: 'مطاعم ومقاهي', slug: 'restaurants-cafes', icon: 'utensils', sortOrder: 1, status: 'active' },
-    create: { id: categoryId, nameAr: 'مطاعم ومقاهي', slug: 'restaurants-cafes', icon: 'utensils', sortOrder: 1, status: 'active' },
+    update: { nameAr: 'مطاعم ومقاهي للاختبار', slug: `${E2E.marker}-restaurants`, icon: 'utensils', sortOrder: 1, status: 'active' },
+    create: { id: categoryId, nameAr: 'مطاعم ومقاهي للاختبار', slug: `${E2E.marker}-restaurants`, icon: 'utensils', sortOrder: 1, status: 'active' },
   });
   await prisma.subcategory.upsert({
     where: { id: subcategoryId },
-    update: { categoryId, nameAr: 'عروض Affario للاختبار', slug: 'affario-e2e-public-subcategory', sortOrder: 1, status: 'active' },
-    create: { id: subcategoryId, categoryId, nameAr: 'عروض Affario للاختبار', slug: 'affario-e2e-public-subcategory', sortOrder: 1, status: 'active' },
+    update: { categoryId, nameAr: 'عروض Affario E2E', slug: `${E2E.marker}-public-subcategory`, sortOrder: 1, status: 'active' },
+    create: { id: subcategoryId, categoryId, nameAr: 'عروض Affario E2E', slug: `${E2E.marker}-public-subcategory`, sortOrder: 1, status: 'active' },
   });
   await prisma.city.upsert({
     where: { id: cityId },
-    update: { nameAr: 'طرابلس', sortOrder: 1, status: 'active' },
-    create: { id: cityId, nameAr: 'طرابلس', sortOrder: 1, status: 'active' },
+    update: { nameAr: 'طرابلس E2E', sortOrder: 1, status: 'active' },
+    create: { id: cityId, nameAr: 'طرابلس E2E', sortOrder: 1, status: 'active' },
   });
   await prisma.area.upsert({
     where: { id: areaId },
-    update: { cityId, nameAr: 'حي الأندلس', sortOrder: 1, status: 'active' },
-    create: { id: areaId, cityId, nameAr: 'حي الأندلس', sortOrder: 1, status: 'active' },
+    update: { cityId, nameAr: 'حي E2E', sortOrder: 1, status: 'active' },
+    create: { id: areaId, cityId, nameAr: 'حي E2E', sortOrder: 1, status: 'active' },
   });
   await prisma.store.upsert({
     where: { id: storeId },
     update: {
-      nameAr: 'متجر Affario للاختبار',
-      normalizedName: 'affario-e2e-public-store',
+      nameAr: 'متجر Affario E2E',
+      normalizedName: `${E2E.marker}-primary-store`,
       categoryId,
       cityId,
       areaId,
@@ -63,8 +181,8 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
     },
     create: {
       id: storeId,
-      nameAr: 'متجر Affario للاختبار',
-      normalizedName: 'affario-e2e-public-store',
+      nameAr: 'متجر Affario E2E',
+      normalizedName: `${E2E.marker}-primary-store`,
       categoryId,
       cityId,
       areaId,
@@ -75,8 +193,8 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
   await prisma.store.upsert({
     where: { id: inactiveStoreId },
     update: {
-      nameAr: 'متجر Affario غير نشط للاختبار',
-      normalizedName: 'affario-e2e-inactive-store',
+      nameAr: 'متجر Affario E2E غير نشط',
+      normalizedName: `${E2E.marker}-inactive-store`,
       categoryId,
       cityId,
       areaId,
@@ -84,8 +202,8 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
     },
     create: {
       id: inactiveStoreId,
-      nameAr: 'متجر Affario غير نشط للاختبار',
-      normalizedName: 'affario-e2e-inactive-store',
+      nameAr: 'متجر Affario E2E غير نشط',
+      normalizedName: `${E2E.marker}-inactive-store`,
       categoryId,
       cityId,
       areaId,
@@ -94,8 +212,8 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
   });
   await prisma.branch.upsert({
     where: { id: branchId },
-    update: { storeId, name: 'Affario E2E Branch', cityId, areaId, status: 'active' },
-    create: { id: branchId, storeId, name: 'Affario E2E Branch', cityId, areaId, status: 'active' },
+    update: { storeId, name: 'Affario E2E Primary Branch', cityId, areaId, status: 'active' },
+    create: { id: branchId, storeId, name: 'Affario E2E Primary Branch', cityId, areaId, status: 'active' },
   });
   await prisma.branch.upsert({
     where: { id: inactiveBranchId },
@@ -106,15 +224,15 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
   const activeStart = new Date('2020-01-01');
   const activeEnd = new Date('2099-12-31');
   const fixtures = [
-    { id: '00000000-0000-4000-8009-000000000001', status: 'draft', startDate: activeStart, endDate: activeEnd, branchId },
-    { id: '00000000-0000-4000-8009-000000000003', status: 'pending_review', startDate: activeStart, endDate: activeEnd, branchId },
-    { id: '00000000-0000-4000-8009-000000000004', status: 'active', startDate: activeStart, endDate: activeEnd, branchId, isFeatured: true },
-    { id: '00000000-0000-4000-8009-000000000005', status: 'rejected', startDate: activeStart, endDate: activeEnd, branchId },
-    { id: '00000000-0000-4000-8009-000000000006', status: 'active', startDate: new Date('2099-01-01'), endDate: new Date('2099-12-31'), branchId },
-    { id: '00000000-0000-4000-8009-000000000007', status: 'active', startDate: new Date('2020-01-01'), endDate: new Date('2020-01-02'), branchId },
-    { id: '00000000-0000-4000-8009-000000000008', status: 'paused', startDate: activeStart, endDate: activeEnd, branchId },
-    { id: '00000000-0000-4000-8009-000000000009', status: 'active', startDate: activeStart, endDate: activeEnd, branchId: inactiveBranchId },
-    { id: '00000000-0000-4000-8009-000000000010', status: 'active', startDate: activeStart, endDate: activeEnd, branchId: null, storeId: inactiveStoreId },
+    { id: E2E.ids.draftDeal, status: 'draft', startDate: activeStart, endDate: activeEnd, branchId },
+    { id: E2E.ids.pendingDeal, status: 'pending_review', startDate: activeStart, endDate: activeEnd, branchId },
+    { id: E2E.ids.activeDeal, status: 'active', startDate: activeStart, endDate: activeEnd, branchId, isFeatured: true },
+    { id: E2E.ids.rejectedDeal, status: 'rejected', startDate: activeStart, endDate: activeEnd, branchId },
+    { id: E2E.ids.futureDeal, status: 'active', startDate: new Date('2099-01-01'), endDate: new Date('2099-12-31'), branchId },
+    { id: E2E.ids.expiredDeal, status: 'active', startDate: new Date('2020-01-01'), endDate: new Date('2020-01-02'), branchId },
+    { id: E2E.ids.pausedDeal, status: 'paused', startDate: activeStart, endDate: activeEnd, branchId },
+    { id: E2E.ids.inactiveBranchDeal, status: 'active', startDate: activeStart, endDate: activeEnd, branchId: inactiveBranchId },
+    { id: E2E.ids.inactiveStoreDeal, status: 'active', startDate: activeStart, endDate: activeEnd, branchId: null, storeId: inactiveStoreId },
   ];
   const fixtureCreatedAt = new Date();
 
@@ -123,9 +241,10 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
       storeId: fixture.storeId ?? storeId,
       branchId: fixture.branchId,
       scope: fixture.branchId ? 'branch' : 'store',
-      title: fixture.id.endsWith('004') ? 'Affario active offer' : `Affario public fixture ${fixture.id.slice(-3)}`,
+      title: fixture.id === E2E.ids.activeDeal ? 'Affario E2E active offer' : `Affario E2E public fixture ${fixture.id.slice(-3)}`,
       description: 'Affario public API fixture',
       categoryId,
+      subcategoryId,
       discountType: 'percentage',
       discountValue: 20,
       displayDiscountLabel: '20%',
@@ -135,8 +254,8 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
       isFeatured: fixture.isFeatured ?? false,
       shareCount: fixture.isFeatured ? 1_000_000 : 0,
       createdAt: fixtureCreatedAt,
-      internalReviewNote: fixture.id.endsWith('004') ? 'internal-only fixture note' : null,
-      merchantVisibleReviewNote: fixture.id.endsWith('004') ? 'merchant-only fixture note' : null,
+      internalReviewNote: fixture.id === E2E.ids.activeDeal ? 'internal-only fixture note' : null,
+      merchantVisibleReviewNote: fixture.id === E2E.ids.activeDeal ? 'merchant-only fixture note' : null,
       reviewedByAdminUserId: null,
       rejectionReason: fixture.status === 'rejected' ? 'fixture rejection' : null,
     };
@@ -144,21 +263,254 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
   }
 }
 
-async function cleanupPublicApiFixtures(prisma: PrismaService): Promise<void> {
-  // This is the only taxonomy record created exclusively by this E2E suite.
-  // The other fixed public IDs are baseline seed IDs and must never be deleted here.
-  await prisma.subcategory.deleteMany({
-    where: {
-      id: '00000000-0000-4000-8006-000000000002',
-      slug: 'affario-e2e-public-subcategory',
+async function ensureE2eIdentities(prisma: PrismaService): Promise<void> {
+  const [superAdminRole, adminRole] = await Promise.all([
+    prisma.role.findUniqueOrThrow({ where: { name: 'super_admin' } }),
+    prisma.role.findUniqueOrThrow({ where: { name: 'admin' } }),
+  ]);
+
+  const merchantUsers = [
+    [E2E.ids.owner, E2E.emails.owner, 'Affario E2E Owner'],
+    [E2E.ids.staff, E2E.emails.staff, 'Affario E2E Staff'],
+    [E2E.ids.secondOwner, E2E.emails.secondOwner, 'Affario E2E Second Owner'],
+  ] as const;
+  for (const [id, email, name] of merchantUsers) {
+    await prisma.merchantUser.upsert({
+      where: { id },
+      update: { email, name, passwordHash: hashPassword(E2E.password), status: 'active' },
+      create: { id, email, name, passwordHash: hashPassword(E2E.password), status: 'active' },
+    });
+  }
+
+  const adminUsers = [
+    [E2E.ids.superAdmin, E2E.emails.superAdmin, 'Affario E2E Super Admin', superAdminRole.id, 'active'],
+    [E2E.ids.admin, E2E.emails.admin, 'Affario E2E Admin', adminRole.id, 'active'],
+    [E2E.ids.suspendedAdmin, E2E.emails.suspendedAdmin, 'Affario E2E Suspended Admin', adminRole.id, 'suspended'],
+  ] as const;
+  for (const [id, email, name, roleId, status] of adminUsers) {
+    await prisma.adminUser.upsert({
+      where: { id },
+      update: { email, name, roleId, passwordHash: hashPassword(E2E.password), status },
+      create: { id, email, name, roleId, passwordHash: hashPassword(E2E.password), status },
+    });
+  }
+
+  await prisma.store.upsert({
+    where: { id: E2E.ids.secondStore },
+    update: {
+      nameAr: 'متجر Affario E2E الثاني',
+      normalizedName: `${E2E.marker}-second-store`,
+      categoryId: E2E.ids.category,
+      cityId: E2E.ids.city,
+      areaId: E2E.ids.area,
+      status: 'active',
+    },
+    create: {
+      id: E2E.ids.secondStore,
+      nameAr: 'متجر Affario E2E الثاني',
+      normalizedName: `${E2E.marker}-second-store`,
+      categoryId: E2E.ids.category,
+      cityId: E2E.ids.city,
+      areaId: E2E.ids.area,
+      status: 'active',
+    },
+  });
+  await prisma.branch.upsert({
+    where: { id: E2E.ids.secondBranch },
+    update: { storeId: E2E.ids.secondStore, name: 'Affario E2E Second Branch', cityId: E2E.ids.city, areaId: E2E.ids.area, status: 'active' },
+    create: { id: E2E.ids.secondBranch, storeId: E2E.ids.secondStore, name: 'Affario E2E Second Branch', cityId: E2E.ids.city, areaId: E2E.ids.area, status: 'active' },
+  });
+
+  const assignments = [
+    [E2E.ids.owner, E2E.ids.primaryStore, 'owner'],
+    [E2E.ids.staff, E2E.ids.primaryStore, 'staff'],
+    [E2E.ids.secondOwner, E2E.ids.secondStore, 'owner'],
+  ] as const;
+  for (const [merchantUserId, storeId, role] of assignments) {
+    await prisma.merchantUserStore.upsert({
+      where: { merchantUserId_storeId: { merchantUserId, storeId } },
+      update: { role, status: 'active' },
+      create: { merchantUserId, storeId, role, status: 'active' },
+    });
+  }
+  await prisma.deal.updateMany({
+    where: { id: { in: [...fixedDealIds] } },
+    data: { createdByMerchantUserId: E2E.ids.owner },
+  });
+  await prisma.deal.upsert({
+    where: { id: E2E.ids.secondDeal },
+    update: {
+      storeId: E2E.ids.secondStore,
+      branchId: E2E.ids.secondBranch,
+      scope: 'branch',
+      createdByMerchantUserId: E2E.ids.secondOwner,
+      title: 'Affario E2E second merchant draft offer',
+      categoryId: E2E.ids.category,
+      subcategoryId: E2E.ids.subcategory,
+      discountType: 'percentage',
+      discountValue: 15,
+      displayDiscountLabel: '15%',
+      startDate: new Date('2026-01-01'),
+      endDate: new Date('2030-12-31'),
+      status: 'draft',
+      reviewedByAdminUserId: null,
+      rejectionReason: null,
+    },
+    create: {
+      id: E2E.ids.secondDeal,
+      storeId: E2E.ids.secondStore,
+      branchId: E2E.ids.secondBranch,
+      scope: 'branch',
+      createdByMerchantUserId: E2E.ids.secondOwner,
+      title: 'Affario E2E second merchant draft offer',
+      categoryId: E2E.ids.category,
+      subcategoryId: E2E.ids.subcategory,
+      discountType: 'percentage',
+      discountValue: 15,
+      displayDiscountLabel: '15%',
+      startDate: new Date('2026-01-01'),
+      endDate: new Date('2030-12-31'),
+      status: 'draft',
     },
   });
 }
+
+async function removeLocalE2eFiles(imageUrls: string[]): Promise<void> {
+  for (const imageUrl of imageUrls) {
+    if (!imageUrl.startsWith('/uploads/') || imageUrl.includes('..')) continue;
+    await unlink(join(process.cwd(), imageUrl.slice(1))).catch((error: unknown) => {
+      if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 'ENOENT') {
+        throw error;
+      }
+    });
+  }
+}
+
+async function cleanupE2eFixtures(prisma: PrismaService): Promise<void> {
+  const storeIds = [E2E.ids.primaryStore, E2E.ids.inactiveStore, E2E.ids.secondStore];
+  const merchantUserIds = [E2E.ids.owner, E2E.ids.staff, E2E.ids.secondOwner];
+  const adminUserIds = [E2E.ids.superAdmin, E2E.ids.admin, E2E.ids.suspendedAdmin];
+  const staleUsers = await prisma.user.findMany({
+    where: { phone: { startsWith: E2E.phonePrefix } },
+    select: { id: true, phone: true },
+  });
+  const userIds = [...new Set([...runtime.userIds, ...staleUsers.map((user) => user.id)])];
+  const staleDeals = await prisma.deal.findMany({
+    where: { storeId: { in: storeIds } },
+    select: { id: true },
+  });
+  const dealIds = [...new Set([...trackedDealIds(), ...staleDeals.map((deal) => deal.id)])];
+  const staleBranches = await prisma.branch.findMany({
+    where: { storeId: { in: storeIds } },
+    select: { id: true },
+  });
+  const branchIds = [...new Set([...trackedBranchIds(), ...staleBranches.map((branch) => branch.id)])];
+  const staleRequests = await prisma.storeRequest.findMany({
+    where: { normalizedStoreName: { startsWith: E2E.marker } },
+    select: { id: true },
+  });
+  const storeRequestIds = [...new Set([...runtime.storeRequestIds, ...staleRequests.map((request) => request.id)])];
+  const media = await prisma.mediaAsset.findMany({
+    where: { uploadedByMerchantUserId: { in: merchantUserIds } },
+    select: { id: true, imageUrl: true },
+  });
+  const mediaIds = [...new Set([...runtime.mediaIds, ...media.map((asset) => asset.id)])];
+  const entityIds = [...new Set([...storeIds, ...branchIds, ...dealIds, ...userIds, ...storeRequestIds, ...mediaIds])];
+
+  await prisma.auditLog.deleteMany({
+    where: {
+      OR: [
+        { requestId: { startsWith: E2E.requestIdPrefix } },
+        { adminUserId: { in: adminUserIds } },
+        { entityId: { in: entityIds } },
+      ],
+    },
+  });
+  await prisma.dealReviewNote.deleteMany({ where: { dealId: { in: dealIds } } });
+  await prisma.dealImage.deleteMany({ where: { dealId: { in: dealIds } } });
+  await prisma.favoriteDeal.deleteMany({ where: { OR: [{ userId: { in: userIds } }, { dealId: { in: dealIds } }] } });
+  await prisma.followedStore.deleteMany({ where: { OR: [{ userId: { in: userIds } }, { storeId: { in: storeIds } }] } });
+  await prisma.favoriteCategory.deleteMany({ where: { userId: { in: userIds } } });
+  await prisma.storeRequestSubmission.deleteMany({ where: { OR: [{ userId: { in: userIds } }, { storeRequestId: { in: storeRequestIds } }] } });
+  await prisma.storeRequestNote.deleteMany({ where: { storeRequestId: { in: storeRequestIds } } });
+  await prisma.storeRequest.deleteMany({ where: { id: { in: storeRequestIds } } });
+  await prisma.deal.deleteMany({ where: { id: { in: dealIds } } });
+  await prisma.store.updateMany({ where: { id: { in: storeIds } }, data: { logoImageId: null, coverImageId: null } });
+  await removeLocalE2eFiles(media.map((asset) => asset.imageUrl));
+  await prisma.mediaAsset.deleteMany({ where: { id: { in: mediaIds } } });
+  await prisma.branch.deleteMany({ where: { id: { in: branchIds } } });
+  await prisma.merchantUserStore.deleteMany({ where: { OR: [{ merchantUserId: { in: merchantUserIds } }, { storeId: { in: storeIds } }] } });
+  await prisma.store.deleteMany({ where: { id: { in: storeIds } } });
+  await prisma.userSession.deleteMany({
+    where: {
+      OR: [
+        { principalType: 'user', principalId: { in: userIds } },
+        { principalType: 'merchant', principalId: { in: merchantUserIds } },
+        { principalType: 'admin', principalId: { in: adminUserIds } },
+      ],
+    },
+  });
+  await prisma.userOtpChallenge.deleteMany({ where: { phone: { startsWith: E2E.phonePrefix } } });
+  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  await prisma.merchantUser.deleteMany({ where: { id: { in: merchantUserIds } } });
+  await prisma.adminUser.deleteMany({ where: { id: { in: adminUserIds } } });
+  await prisma.subcategory.deleteMany({ where: { id: E2E.ids.subcategory, slug: `${E2E.marker}-public-subcategory` } });
+  await prisma.category.deleteMany({ where: { id: E2E.ids.category, slug: `${E2E.marker}-restaurants` } });
+  await prisma.area.deleteMany({ where: { id: E2E.ids.area, cityId: E2E.ids.city } });
+  await prisma.city.deleteMany({ where: { id: E2E.ids.city, nameAr: 'طرابلس E2E' } });
+
+}
+
+async function assertNoE2eResidue(prisma: PrismaService): Promise<void> {
+  const storeIds = [E2E.ids.primaryStore, E2E.ids.inactiveStore, E2E.ids.secondStore];
+  const merchantUserIds = [E2E.ids.owner, E2E.ids.staff, E2E.ids.secondOwner];
+  const adminUserIds = [E2E.ids.superAdmin, E2E.ids.admin, E2E.ids.suspendedAdmin];
+  const dealIds = trackedDealIds();
+  const branchIds = trackedBranchIds();
+  const [categories, subcategories, stores, branches, deals, dealImages, reviewNotes, assignments, sessions, users, merchants, admins, otpChallenges, media, requests, auditLogs] = await Promise.all([
+    prisma.category.count({ where: { id: E2E.ids.category } }),
+    prisma.subcategory.count({ where: { id: E2E.ids.subcategory } }),
+    prisma.store.count({ where: { id: { in: storeIds } } }),
+    prisma.branch.count({ where: { id: { in: branchIds } } }),
+    prisma.deal.count({ where: { id: { in: dealIds } } }),
+    prisma.dealImage.count({ where: { dealId: { in: dealIds } } }),
+    prisma.dealReviewNote.count({ where: { dealId: { in: dealIds } } }),
+    prisma.merchantUserStore.count({ where: { OR: [{ merchantUserId: { in: merchantUserIds } }, { storeId: { in: storeIds } }] } }),
+    prisma.userSession.count({ where: { OR: [{ principalType: 'merchant', principalId: { in: merchantUserIds } }, { principalType: 'admin', principalId: { in: adminUserIds } }, { principalType: 'user', principalId: { in: [...runtime.userIds] } }] } }),
+    prisma.user.count({ where: { phone: { startsWith: E2E.phonePrefix } } }),
+    prisma.merchantUser.count({ where: { id: { in: merchantUserIds } } }),
+    prisma.adminUser.count({ where: { id: { in: adminUserIds } } }),
+    prisma.userOtpChallenge.count({ where: { phone: { startsWith: E2E.phonePrefix } } }),
+    prisma.mediaAsset.count({ where: { OR: [{ id: { in: [...runtime.mediaIds] } }, { uploadedByMerchantUserId: { in: merchantUserIds } }] } }),
+    prisma.storeRequest.count({ where: { normalizedStoreName: { startsWith: E2E.marker } } }),
+    prisma.auditLog.count({ where: { requestId: { startsWith: E2E.requestIdPrefix } } }),
+  ]);
+  expect({ categories, subcategories, stores, branches, deals, dealImages, reviewNotes, assignments, sessions, users, merchants, admins, otpChallenges, media, requests, auditLogs }).toEqual({
+    categories: 0,
+    subcategories: 0,
+    stores: 0,
+    branches: 0,
+    deals: 0,
+    dealImages: 0,
+    reviewNotes: 0,
+    assignments: 0,
+    sessions: 0,
+    users: 0,
+    merchants: 0,
+    admins: 0,
+    otpChallenges: 0,
+    media: 0,
+    requests: 0,
+    auditLogs: 0,
+  });
+}
+
 
 describe('App auth and smoke endpoints', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let publishing: OfferPublishingService;
+  let baselineFingerprints: BaselineFingerprints;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -166,6 +518,10 @@ describe('App auth and smoke endpoints', () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
+    app.use((request: Request, _response: Response, next: NextFunction) => {
+      request.headers['x-request-id'] = `${E2E.requestIdPrefix}${randomUUID()}`;
+      next();
+    });
     const config = app.get(ConfigService);
     app.use(new RequestIdMiddleware(config).use);
     app.useGlobalPipes(
@@ -180,30 +536,22 @@ describe('App auth and smoke endpoints', () => {
     publishing = app.get(OfferPublishingService);
     await app.init();
 
+    baselineFingerprints = await captureBaselineFingerprints(prisma);
+    await cleanupE2eFixtures(prisma);
+    resetRuntime();
     await ensurePublicApiFixtures(prisma);
-
-    const adminRole = await prisma.role.findUniqueOrThrow({ where: { name: 'admin' } });
-    await prisma.adminUser.upsert({
-      where: { email: 'suspended@affario.local' },
-      update: {
-        passwordHash: hashPassword('AffarioAdmin123!'),
-        roleId: adminRole.id,
-        status: 'suspended',
-      },
-      create: {
-        email: 'suspended@affario.local',
-        passwordHash: hashPassword('AffarioAdmin123!'),
-        name: 'Suspended Admin',
-        roleId: adminRole.id,
-        status: 'suspended',
-      },
-    });
+    await ensureE2eIdentities(prisma);
   });
 
   afterAll(async () => {
     try {
-      await cleanupPublicApiFixtures(prisma);
+      await cleanupE2eFixtures(prisma);
+      await assertNoE2eResidue(prisma);
+      if (baselineFingerprints) {
+        await expect(captureBaselineFingerprints(prisma)).resolves.toEqual(baselineFingerprints);
+      }
     } finally {
+      resetRuntime();
       await app.close();
     }
   });
@@ -221,7 +569,7 @@ describe('App auth and smoke endpoints', () => {
         expect(body.data.length).toBeGreaterThan(0);
       });
     await request(server)
-      .get('/categories/00000000-0000-4000-8002-000000000001/subcategories')
+      .get(`/categories/${E2E.ids.category}/subcategories`)
       .expect(200)
       .expect(({ body }) => {
         expect(body.success).toBe(true);
@@ -231,16 +579,16 @@ describe('App auth and smoke endpoints', () => {
 
   it('serves safe public home, offer, store, search, and filter APIs', async () => {
     const server = app.getHttpServer();
-    const publishableOfferId = '00000000-0000-4000-8009-000000000004';
+    const publishableOfferId = E2E.ids.activeDeal;
     const excludedOfferIds = [
-      '00000000-0000-4000-8009-000000000001',
-      '00000000-0000-4000-8009-000000000003',
-      '00000000-0000-4000-8009-000000000005',
-      '00000000-0000-4000-8009-000000000006',
-      '00000000-0000-4000-8009-000000000007',
-      '00000000-0000-4000-8009-000000000008',
-      '00000000-0000-4000-8009-000000000009',
-      '00000000-0000-4000-8009-000000000010',
+      E2E.ids.draftDeal,
+      E2E.ids.pendingDeal,
+      E2E.ids.rejectedDeal,
+      E2E.ids.futureDeal,
+      E2E.ids.expiredDeal,
+      E2E.ids.pausedDeal,
+      E2E.ids.inactiveBranchDeal,
+      E2E.ids.inactiveStoreDeal,
     ];
 
     await request(server)
@@ -269,25 +617,25 @@ describe('App auth and smoke endpoints', () => {
 
     await request(server)
       .get('/public/offers')
-      .query({ categoryId: '00000000-0000-4000-8002-000000000001' })
+      .query({ categoryId: E2E.ids.category })
       .expect(200)
       .expect(({ body }) => {
         expect(
           body.data.items.every(
             (offer: { category: { id: string } }) =>
-              offer.category.id === '00000000-0000-4000-8002-000000000001',
+              offer.category.id === E2E.ids.category,
           ),
         ).toBe(true);
       });
     await request(server)
       .get('/public/offers')
-      .query({ storeId: '00000000-0000-4000-8007-000000000001' })
+      .query({ storeId: E2E.ids.primaryStore })
       .expect(200)
       .expect(({ body }) => {
         expect(
           body.data.items.every(
             (offer: { store: { id: string } }) =>
-              offer.store.id === '00000000-0000-4000-8007-000000000001',
+              offer.store.id === E2E.ids.primaryStore,
           ),
         ).toBe(true);
       });
@@ -304,7 +652,7 @@ describe('App auth and smoke endpoints', () => {
       .expect(200)
       .expect(({ body }) => {
         expect(body.data.id).toBe(publishableOfferId);
-        expect(body.data.store.id).toBe('00000000-0000-4000-8007-000000000001');
+        expect(body.data.store.id).toBe(E2E.ids.primaryStore);
         expect(body.data.deepLink).toBe(`affario://offers/${publishableOfferId}`);
         expect(body.data.internalReviewNote).toBeUndefined();
         expect(body.data.rejectionReason).toBeUndefined();
@@ -318,46 +666,46 @@ describe('App auth and smoke endpoints', () => {
       .expect(200)
       .expect(({ body }) => {
         const storeIds = body.data.items.map((store: { id: string }) => store.id);
-        expect(storeIds).toContain('00000000-0000-4000-8007-000000000001');
-        expect(storeIds).not.toContain('00000000-0000-4000-8007-000000000003');
+        expect(storeIds).toContain(E2E.ids.primaryStore);
+        expect(storeIds).not.toContain(E2E.ids.inactiveStore);
       });
     await request(server)
-      .get('/public/stores/00000000-0000-4000-8007-000000000001')
+      .get(`/public/stores/${E2E.ids.primaryStore}`)
       .expect(200)
       .expect(({ body }) => {
         expect(body.data.offers.some((offer: { id: string }) => offer.id === publishableOfferId)).toBe(true);
         expect(
           body.data.branches.some(
             (branch: { id: string }) =>
-              branch.id === '00000000-0000-4000-8008-000000000003',
+              branch.id === E2E.ids.inactiveBranch,
           ),
         ).toBe(false);
         expect(body.data.merchantUsers).toBeUndefined();
       });
     await request(server)
-      .get('/public/stores/00000000-0000-4000-8007-000000000003')
+      .get(`/public/stores/${E2E.ids.inactiveStore}`)
       .expect(404);
 
     await request(server).get('/public/offers?limit=101').expect(400);
     await request(server).get('/public/offers/not-a-uuid').expect(400);
     await request(server)
       .get('/public/offers')
-      .query({ subcategoryId: '00000000-0000-4000-8006-000000000001' })
+      .query({ subcategoryId: E2E.ids.subcategory })
       .expect(400);
   });
 
   it('supports user OTP identity, profile, favorites, suggestions, refresh, and logout', async () => {
     const server = app.getHttpServer();
-    const suffix = uniquePhoneSuffix();
-    const phone = `+21891${suffix}`;
-    const secondPhone = `+21892${suffix}`;
-    const expiredPhone = `+21893${suffix}`;
+    const phone = e2ePhone();
+    const secondPhone = e2ePhone();
+    const expiredPhone = e2ePhone();
 
     await request(server).post('/user-auth/request-otp').send({ phone: '12345' }).expect(400);
     const otpRequest = await request(server)
       .post('/user-auth/request-otp')
       .send({ phone })
       .expect(201);
+    runtime.otpChallengeIds.add(otpRequest.body.data.challengeId);
     expect(otpRequest.body.data.developmentOtp).toMatch(/^\d{6}$/);
 
     await request(server)
@@ -370,6 +718,7 @@ describe('App auth and smoke endpoints', () => {
       .expect(201);
     const userToken = verified.body.data.accessToken;
     const userRefreshToken = verified.body.data.refreshToken;
+    runtime.userIds.add((await prisma.user.findUniqueOrThrow({ where: { phone } })).id);
 
     await request(server)
       .get('/user-auth/me')
@@ -385,18 +734,18 @@ describe('App auth and smoke endpoints', () => {
       .set('Authorization', `Bearer ${userToken}`)
       .send({
         name: 'Affario Test User',
-        preferredCityId: '00000000-0000-4000-8003-000000000001',
-        areaId: '00000000-0000-4000-8004-000000000001',
+        preferredCityId: E2E.ids.city,
+        areaId: E2E.ids.area,
       })
       .expect(200)
       .expect(({ body }) => {
         expect(body.data.name).toBe('Affario Test User');
         expect(body.data.preferredCityId).toBe(
-          '00000000-0000-4000-8003-000000000001',
+          E2E.ids.city,
         );
       });
 
-    const publishableOfferId = '00000000-0000-4000-8009-000000000004';
+    const publishableOfferId = E2E.ids.activeDeal;
     await request(server)
       .post(`/users/me/favorites/offers/${publishableOfferId}`)
       .set('Authorization', `Bearer ${userToken}`)
@@ -406,11 +755,11 @@ describe('App auth and smoke endpoints', () => {
       .set('Authorization', `Bearer ${userToken}`)
       .expect(201);
     await request(server)
-      .post('/users/me/favorites/offers/00000000-0000-4000-8009-000000000001')
+      .post(`/users/me/favorites/offers/${E2E.ids.draftDeal}`)
       .set('Authorization', `Bearer ${userToken}`)
       .expect(404);
     await request(server)
-      .post('/users/me/favorites/offers/00000000-0000-4000-8009-000000000007')
+      .post(`/users/me/favorites/offers/${E2E.ids.expiredDeal}`)
       .set('Authorization', `Bearer ${userToken}`)
       .expect(404);
     await request(server)
@@ -428,11 +777,11 @@ describe('App auth and smoke endpoints', () => {
       });
 
     await request(server)
-      .post('/users/me/favorites/stores/00000000-0000-4000-8007-000000000001')
+      .post(`/users/me/favorites/stores/${E2E.ids.primaryStore}`)
       .set('Authorization', `Bearer ${userToken}`)
       .expect(201);
     await request(server)
-      .post('/users/me/favorites/categories/00000000-0000-4000-8002-000000000001')
+      .post(`/users/me/favorites/categories/${E2E.ids.category}`)
       .set('Authorization', `Bearer ${userToken}`)
       .expect(201);
     await request(server)
@@ -456,23 +805,24 @@ describe('App auth and smoke endpoints', () => {
       .set('Authorization', `Bearer ${userToken}`)
       .send({
         storeName: 'Missing practical location',
-        cityId: '00000000-0000-4000-8003-000000000001',
+        cityId: E2E.ids.city,
       })
       .expect(400);
     const suggestion = await request(server)
       .post('/users/me/suggest-stores')
       .set('Authorization', `Bearer ${userToken}`)
       .send({
-        storeName: `Affario Suggested Store ${suffix}`,
-        cityId: '00000000-0000-4000-8003-000000000001',
-        areaId: '00000000-0000-4000-8004-000000000001',
-        categoryId: '00000000-0000-4000-8002-000000000001',
+        storeName: `${E2E.marker} suggested store`,
+        cityId: E2E.ids.city,
+        areaId: E2E.ids.area,
+        categoryId: E2E.ids.category,
         address: 'Tripoli test address',
         googleMapsUrl: 'https://maps.google.com/?q=Tripoli',
         instagramUrl: 'https://instagram.com/affario_test',
         notes: 'User suggestion e2e',
       })
       .expect(201);
+    runtime.storeRequestIds.add(suggestion.body.data.id);
     await request(server)
       .get('/users/me/suggest-stores')
       .set('Authorization', `Bearer ${userToken}`)
@@ -487,10 +837,12 @@ describe('App auth and smoke endpoints', () => {
       .post('/user-auth/request-otp')
       .send({ phone: secondPhone })
       .expect(201);
+    runtime.otpChallengeIds.add(secondOtp.body.data.challengeId);
     const secondVerified = await request(server)
       .post('/user-auth/verify-otp')
       .send({ phone: secondPhone, code: secondOtp.body.data.developmentOtp })
       .expect(201);
+    runtime.userIds.add((await prisma.user.findUniqueOrThrow({ where: { phone: secondPhone } })).id);
     await request(server)
       .get('/users/me/favorites/offers')
       .set('Authorization', `Bearer ${secondVerified.body.data.accessToken}`)
@@ -503,6 +855,7 @@ describe('App auth and smoke endpoints', () => {
       .post('/user-auth/request-otp')
       .send({ phone: expiredPhone })
       .expect(201);
+    runtime.otpChallengeIds.add(expiredOtp.body.data.challengeId);
     await prisma.userOtpChallenge.update({
       where: { id: expiredOtp.body.data.challengeId },
       data: { expiresAt: new Date(Date.now() - 1000) },
@@ -512,12 +865,17 @@ describe('App auth and smoke endpoints', () => {
       .send({ phone: expiredPhone, code: expiredOtp.body.data.developmentOtp })
       .expect(401);
 
-    const rateLimitedPhone = `+21894${suffix}`;
+    const rateLimitedPhone = e2ePhone();
     for (let attempt = 0; attempt < 3; attempt += 1) {
       await request(server)
         .post('/user-auth/request-otp')
         .send({ phone: rateLimitedPhone })
         .expect(201);
+      const challenge = await prisma.userOtpChallenge.findFirstOrThrow({
+        where: { phone: rateLimitedPhone },
+        orderBy: { createdAt: 'desc' },
+      });
+      runtime.otpChallengeIds.add(challenge.id);
       await prisma.userOtpChallenge.updateMany({
         where: { phone: rateLimitedPhone },
         data: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) },
@@ -555,7 +913,7 @@ describe('App auth and smoke endpoints', () => {
       .expect(401);
     const merchantLogin = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'merchant.owner@affario.local', password: 'AffarioMerchant123!' })
+      .send({ identifier: E2E.emails.owner, password: E2E.password })
       .expect(201);
     await request(server)
       .post('/user-auth/refresh')
@@ -598,29 +956,30 @@ describe('App auth and smoke endpoints', () => {
     const server = app.getHttpServer();
     const ownerLogin = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'merchant.owner@affario.local', password: 'AffarioMerchant123!' })
+      .send({ identifier: E2E.emails.owner, password: E2E.password })
       .expect(201);
     const ownerToken = ownerLogin.body.data.accessToken;
     const secondLogin = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'merchant.second@affario.local', password: 'AffarioMerchant123!' })
+      .send({ identifier: E2E.emails.secondOwner, password: E2E.password })
       .expect(201);
     const secondToken = secondLogin.body.data.accessToken;
     const adminLogin = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'superadmin@affario.local', password: 'AffarioAdmin123!' })
+      .send({ identifier: E2E.emails.superAdmin, password: E2E.password })
       .expect(201);
     const adminToken = adminLogin.body.data.accessToken;
-    const suffix = (Date.now() % 10_000_000).toString().padStart(7, '0');
-    const userPhone = `+21896${suffix}`;
+    const userPhone = e2ePhone();
     const userOtp = await request(server)
       .post('/user-auth/request-otp')
       .send({ phone: userPhone })
       .expect(201);
+    runtime.otpChallengeIds.add(userOtp.body.data.challengeId);
     const userLogin = await request(server)
       .post('/user-auth/verify-otp')
       .send({ phone: userPhone, code: userOtp.body.data.developmentOtp })
       .expect(201);
+    runtime.userIds.add((await prisma.user.findUniqueOrThrow({ where: { phone: userPhone } })).id);
 
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
@@ -668,18 +1027,21 @@ describe('App auth and smoke endpoints', () => {
       .field('purpose', 'store_logo')
       .attach('file', png, { filename: 'logo.png', contentType: 'image/png' })
       .expect(201);
+    runtime.mediaIds.add(logoUpload.body.data.id);
     const coverUpload = await request(server)
       .post('/media/uploads')
       .set('Authorization', `Bearer ${ownerToken}`)
       .field('purpose', 'store_cover')
       .attach('file', jpeg, { filename: 'cover.jpg', contentType: 'image/jpeg' })
       .expect(201);
+    runtime.mediaIds.add(coverUpload.body.data.id);
     const offerUpload = await request(server)
       .post('/media/uploads')
       .set('Authorization', `Bearer ${ownerToken}`)
       .field('purpose', 'offer_image')
       .attach('file', webp, { filename: 'offer.webp', contentType: 'image/webp' })
       .expect(201);
+    runtime.mediaIds.add(offerUpload.body.data.id);
     for (const upload of [logoUpload, coverUpload, offerUpload]) {
       expect(upload.body.data.imageUrl).toMatch(/^\/uploads\/[0-9a-f-]+\.(png|jpg|webp)$/);
       expect(upload.body.data.storageKey).toBeUndefined();
@@ -710,6 +1072,7 @@ describe('App auth and smoke endpoints', () => {
       .field('purpose', 'store_logo')
       .attach('file', png, { filename: 'second-logo.png', contentType: 'image/png' })
       .expect(201);
+    runtime.mediaIds.add(secondLogo.body.data.id);
     await request(server)
       .patch('/merchant/store/media')
       .set('Authorization', `Bearer ${ownerToken}`)
@@ -720,9 +1083,9 @@ describe('App auth and smoke endpoints', () => {
       .post('/merchant/offers')
       .set('Authorization', `Bearer ${ownerToken}`)
       .send({
-        title: `Affario media offer ${suffix}`,
-        categoryId: '00000000-0000-4000-8002-000000000001',
-        branchId: '00000000-0000-4000-8008-000000000001',
+        title: `${E2E.marker} media offer`,
+        categoryId: E2E.ids.category,
+        branchId: E2E.ids.primaryBranch,
         scope: 'branch',
         discountType: 'percentage',
         discountValue: 20,
@@ -731,6 +1094,7 @@ describe('App auth and smoke endpoints', () => {
       })
       .expect(201);
     const offerId = createdOffer.body.data.id;
+    runtime.dealIds.add(offerId);
 
     await request(server)
       .patch(`/merchant/offers/${offerId}/media`)
@@ -738,7 +1102,7 @@ describe('App auth and smoke endpoints', () => {
       .send({ imageId: logoUpload.body.data.id })
       .expect(400);
     await request(server)
-      .patch('/merchant/offers/00000000-0000-4000-8009-000000000002/media')
+      .patch(`/merchant/offers/${E2E.ids.secondDeal}/media`)
       .set('Authorization', `Bearer ${ownerToken}`)
       .send({ imageId: offerUpload.body.data.id })
       .expect(404);
@@ -765,7 +1129,7 @@ describe('App auth and smoke endpoints', () => {
       .expect(200);
 
     await request(server)
-      .get('/public/stores/00000000-0000-4000-8007-000000000001')
+      .get(`/public/stores/${E2E.ids.primaryStore}`)
       .expect(200)
       .expect(({ body }) => {
         expect(body.data.logoImageId).toBe(logoUpload.body.data.id);
@@ -800,7 +1164,7 @@ describe('App auth and smoke endpoints', () => {
     const server = app.getHttpServer();
     const login = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'superadmin@affario.local', password: 'AffarioAdmin123!' })
+      .send({ identifier: E2E.emails.superAdmin, password: E2E.password })
       .expect(201);
 
     expect(login.body.success).toBe(true);
@@ -812,7 +1176,7 @@ describe('App auth and smoke endpoints', () => {
       .set('Authorization', `Bearer ${login.body.data.accessToken}`)
       .expect(200)
       .expect(({ body }) => {
-        expect(body.data.email).toBe('superadmin@affario.local');
+        expect(body.data.email).toBe(E2E.emails.superAdmin);
         expect(body.data.role).toBe('super_admin');
         expect(body.data.permissions).toContain('view_audit_logs');
         expect(body.data.passwordHash).toBeUndefined();
@@ -856,7 +1220,7 @@ describe('App auth and smoke endpoints', () => {
     const server = app.getHttpServer();
     const login = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'superadmin@affario.local', password: 'AffarioAdmin123!' })
+      .send({ identifier: E2E.emails.superAdmin, password: E2E.password })
       .expect(201);
 
     await request(server)
@@ -865,7 +1229,7 @@ describe('App auth and smoke endpoints', () => {
       .expect(200)
       .expect(({ body }) => {
         expect(body.success).toBe(true);
-        expect(body.data.email).toBe('superadmin@affario.local');
+        expect(body.data.email).toBe(E2E.emails.superAdmin);
         expect(body.requestId).toBeDefined();
       });
   });
@@ -874,7 +1238,7 @@ describe('App auth and smoke endpoints', () => {
     const server = app.getHttpServer();
     const login = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'merchant.owner@affario.local', password: 'AffarioMerchant123!' })
+      .send({ identifier: E2E.emails.owner, password: E2E.password })
       .expect(201);
 
     expect(login.body.data.accessToken).toBeDefined();
@@ -886,7 +1250,7 @@ describe('App auth and smoke endpoints', () => {
       .expect(200)
       .expect(({ body }) => {
         expect(body.success).toBe(true);
-        expect(body.data.email).toBe('merchant.owner@affario.local');
+        expect(body.data.email).toBe(E2E.emails.owner);
         expect(body.data.role).toBe('merchant_owner');
         expect(body.requestId).toBeDefined();
       });
@@ -919,7 +1283,7 @@ describe('App auth and smoke endpoints', () => {
 
     await request(server)
       .post('/auth/login')
-      .send({ identifier: 'suspended@affario.local', password: 'AffarioAdmin123!' })
+      .send({ identifier: E2E.emails.suspendedAdmin, password: E2E.password })
       .expect(401)
       .expect(({ body }) => {
         expect(body.error.code).toBe('UNAUTHORIZED');
@@ -933,7 +1297,7 @@ describe('App auth and smoke endpoints', () => {
 
     const merchantOwnerLogin = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'merchant.owner@affario.local', password: 'AffarioMerchant123!' })
+      .send({ identifier: E2E.emails.owner, password: E2E.password })
       .expect(201);
 
     await request(server)
@@ -943,7 +1307,7 @@ describe('App auth and smoke endpoints', () => {
 
     const merchantStaffLogin = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'merchant.staff@affario.local', password: 'AffarioMerchant123!' })
+      .send({ identifier: E2E.emails.staff, password: E2E.password })
       .expect(201);
 
     await request(server)
@@ -953,7 +1317,7 @@ describe('App auth and smoke endpoints', () => {
 
     const adminLogin = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'admin@affario.local', password: 'AffarioAdmin123!' })
+      .send({ identifier: E2E.emails.admin, password: E2E.password })
       .expect(201);
 
     await request(server)
@@ -966,7 +1330,7 @@ describe('App auth and smoke endpoints', () => {
     const server = app.getHttpServer();
     const ownerLogin = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'merchant.owner@affario.local', password: 'AffarioMerchant123!' })
+      .send({ identifier: E2E.emails.owner, password: E2E.password })
       .expect(201);
     const ownerToken = ownerLogin.body.data.accessToken;
 
@@ -978,9 +1342,9 @@ describe('App auth and smoke endpoints', () => {
       .expect(200)
       .expect(({ body }) => {
         expect(body.success).toBe(true);
-        expect(body.data.email).toBe('merchant.owner@affario.local');
+        expect(body.data.email).toBe(E2E.emails.owner);
         expect(body.data.role).toBe('merchant_owner');
-        expect(body.data.store.id).toBe('00000000-0000-4000-8007-000000000001');
+        expect(body.data.store.id).toBe(E2E.ids.primaryStore);
         expect(body.data.passwordHash).toBeUndefined();
       });
 
@@ -989,7 +1353,7 @@ describe('App auth and smoke endpoints', () => {
       .set('Authorization', `Bearer ${ownerToken}`)
       .expect(200)
       .expect(({ body }) => {
-        expect(body.data.id).toBe('00000000-0000-4000-8007-000000000001');
+        expect(body.data.id).toBe(E2E.ids.primaryStore);
         expect(body.data.branchCount).toBeGreaterThan(0);
       });
 
@@ -1000,13 +1364,13 @@ describe('App auth and smoke endpoints', () => {
       .expect(200)
       .expect(({ body }) => {
         expect(body.data.description).toBe('Merchant-owned profile update');
-        expect(body.data.categoryId).toBe('00000000-0000-4000-8002-000000000001');
+        expect(body.data.categoryId).toBe(E2E.ids.category);
       });
 
     await request(server)
       .patch('/merchant/store')
       .set('Authorization', `Bearer ${ownerToken}`)
-      .send({ categoryId: '00000000-0000-4000-8002-000000000002' })
+      .send({ categoryId: randomUUID() })
       .expect(400);
 
     const createdBranch = await request(server)
@@ -1014,13 +1378,14 @@ describe('App auth and smoke endpoints', () => {
       .set('Authorization', `Bearer ${ownerToken}`)
       .send({
         name: 'Affario E2E Branch',
-        cityId: '00000000-0000-4000-8003-000000000001',
-        areaId: '00000000-0000-4000-8004-000000000001',
+        cityId: E2E.ids.city,
+        areaId: E2E.ids.area,
         address: 'Tripoli E2E address',
-        phone: '+218910000123',
+        phone: e2ePhone(),
       })
       .expect(201);
-    expect(createdBranch.body.data.storeId).toBe('00000000-0000-4000-8007-000000000001');
+    runtime.branchIds.add(createdBranch.body.data.id);
+    expect(createdBranch.body.data.storeId).toBe(E2E.ids.primaryStore);
 
     await request(server)
       .patch(`/merchant/branches/${createdBranch.body.data.id}`)
@@ -1032,7 +1397,7 @@ describe('App auth and smoke endpoints', () => {
       });
 
     await request(server)
-      .patch('/merchant/branches/00000000-0000-4000-8008-000000000002')
+      .patch(`/merchant/branches/${E2E.ids.secondBranch}`)
       .set('Authorization', `Bearer ${ownerToken}`)
       .send({ name: 'Should Not Update' })
       .expect(404);
@@ -1043,8 +1408,8 @@ describe('App auth and smoke endpoints', () => {
       .send({
         title: 'Affario E2E Offer',
         description: 'Merchant owned offer',
-        categoryId: '00000000-0000-4000-8002-000000000001',
-        subcategoryId: '00000000-0000-4000-8006-000000000001',
+        categoryId: E2E.ids.category,
+        subcategoryId: E2E.ids.subcategory,
         branchId: createdBranch.body.data.id,
         scope: 'branch',
         discountType: 'percentage',
@@ -1054,7 +1419,8 @@ describe('App auth and smoke endpoints', () => {
         endDate: '2026-08-31',
       })
       .expect(201);
-    expect(createdOffer.body.data.storeId).toBe('00000000-0000-4000-8007-000000000001');
+    runtime.dealIds.add(createdOffer.body.data.id);
+    expect(createdOffer.body.data.storeId).toBe(E2E.ids.primaryStore);
     expect(createdOffer.body.data.status).toBe('draft');
 
     const olderTimestamp = new Date('2024-01-01T00:00:00.000Z');
@@ -1069,8 +1435,8 @@ describe('App auth and smoke endpoints', () => {
       .send({
         title: 'Affario newer creation sort offer',
         description: 'Created after the older draft',
-        categoryId: '00000000-0000-4000-8002-000000000001',
-        subcategoryId: '00000000-0000-4000-8006-000000000001',
+        categoryId: E2E.ids.category,
+        subcategoryId: E2E.ids.subcategory,
         branchId: createdBranch.body.data.id,
         scope: 'branch',
         discountType: 'percentage',
@@ -1080,6 +1446,7 @@ describe('App auth and smoke endpoints', () => {
         endDate: '2026-08-31',
       })
       .expect(201);
+    runtime.dealIds.add(newerOffer.body.data.id);
     await prisma.deal.update({
       where: { id: newerOffer.body.data.id },
       data: { createdAt: newerTimestamp, updatedAt: newerTimestamp },
@@ -1176,14 +1543,14 @@ describe('App auth and smoke endpoints', () => {
       .expect(200);
 
     await request(server)
-      .patch('/merchant/offers/00000000-0000-4000-8009-000000000002')
+      .patch(`/merchant/offers/${E2E.ids.secondDeal}`)
       .set('Authorization', `Bearer ${ownerToken}`)
       .send({ title: 'Should Not Update' })
       .expect(404);
 
     const staffLogin = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'merchant.staff@affario.local', password: 'AffarioMerchant123!' })
+      .send({ identifier: E2E.emails.staff, password: E2E.password })
       .expect(201);
     const staffToken = staffLogin.body.data.accessToken;
 
@@ -1197,8 +1564,8 @@ describe('App auth and smoke endpoints', () => {
       .set('Authorization', `Bearer ${staffToken}`)
       .send({
         name: 'Staff Should Not Create',
-        cityId: '00000000-0000-4000-8003-000000000001',
-        areaId: '00000000-0000-4000-8004-000000000001',
+        cityId: E2E.ids.city,
+        areaId: E2E.ids.area,
       })
       .expect(403);
 
@@ -1215,22 +1582,22 @@ describe('App auth and smoke endpoints', () => {
     const server = app.getHttpServer();
     const ownerLogin = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'merchant.owner@affario.local', password: 'AffarioMerchant123!' })
+      .send({ identifier: E2E.emails.owner, password: E2E.password })
       .expect(201);
     const ownerToken = ownerLogin.body.data.accessToken;
     const staffLogin = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'merchant.staff@affario.local', password: 'AffarioMerchant123!' })
+      .send({ identifier: E2E.emails.staff, password: E2E.password })
       .expect(201);
     const staffToken = staffLogin.body.data.accessToken;
     const superAdminLogin = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'superadmin@affario.local', password: 'AffarioAdmin123!' })
+      .send({ identifier: E2E.emails.superAdmin, password: E2E.password })
       .expect(201);
     const superAdminToken = superAdminLogin.body.data.accessToken;
     const adminLogin = await request(server)
       .post('/auth/login')
-      .send({ identifier: 'admin@affario.local', password: 'AffarioAdmin123!' })
+      .send({ identifier: E2E.emails.admin, password: E2E.password })
       .expect(201);
     const adminToken = adminLogin.body.data.accessToken;
 
@@ -1247,9 +1614,9 @@ describe('App auth and smoke endpoints', () => {
     const offerPayload = {
       title: 'Affario review lifecycle offer',
       description: 'Admin review e2e offer',
-      categoryId: '00000000-0000-4000-8002-000000000001',
-      subcategoryId: '00000000-0000-4000-8006-000000000001',
-      branchId: '00000000-0000-4000-8008-000000000001',
+      categoryId: E2E.ids.category,
+      subcategoryId: E2E.ids.subcategory,
+      branchId: E2E.ids.primaryBranch,
       scope: 'branch',
       discountType: 'percentage',
       discountValue: 20,
@@ -1263,6 +1630,7 @@ describe('App auth and smoke endpoints', () => {
       .send(offerPayload)
       .expect(201);
     const offerId = created.body.data.id;
+    runtime.dealIds.add(offerId);
 
     await request(server)
       .patch(`/merchant/offers/${offerId}/status`)
@@ -1274,7 +1642,7 @@ describe('App auth and smoke endpoints', () => {
       .set('Authorization', `Bearer ${staffToken}`)
       .expect(403);
     await request(server)
-      .patch('/merchant/offers/00000000-0000-4000-8009-000000000002/submit')
+      .patch(`/merchant/offers/${E2E.ids.secondDeal}/submit`)
       .set('Authorization', `Bearer ${ownerToken}`)
       .expect(404);
     await request(server)
@@ -1293,7 +1661,7 @@ describe('App auth and smoke endpoints', () => {
 
     await request(server)
       .get('/admin/offers/review-queue')
-      .query({ storeId: '00000000-0000-4000-8007-000000000001', page: 1, limit: 100 })
+      .query({ storeId: E2E.ids.primaryStore, page: 1, limit: 100 })
       .set('Authorization', `Bearer ${superAdminToken}`)
       .expect(200)
       .expect(({ body }) => {
@@ -1305,8 +1673,8 @@ describe('App auth and smoke endpoints', () => {
       .set('Authorization', `Bearer ${superAdminToken}`)
       .expect(200)
       .expect(({ body }) => {
-        expect(body.data.store.id).toBe('00000000-0000-4000-8007-000000000001');
-        expect(body.data.category.id).toBe('00000000-0000-4000-8002-000000000001');
+        expect(body.data.store.id).toBe(E2E.ids.primaryStore);
+        expect(body.data.category.id).toBe(E2E.ids.category);
       });
 
     await request(server)
@@ -1315,7 +1683,7 @@ describe('App auth and smoke endpoints', () => {
       .expect(200)
       .expect(({ body }) => {
         expect(body.data.status).toBe('active');
-        expect(body.data.reviewedBy.email).toBe('superadmin@affario.local');
+        expect(body.data.reviewedBy.email).toBe(E2E.emails.superAdmin);
       });
     const publishable = await publishing.findPublishableOffers(new Date('2026-06-24T12:00:00Z'));
     expect(publishable.some((deal) => deal.id === offerId)).toBe(true);
@@ -1341,6 +1709,7 @@ describe('App auth and smoke endpoints', () => {
       .set('Authorization', `Bearer ${ownerToken}`)
       .send({ ...offerPayload, title: 'Affario rejectable offer' })
       .expect(201);
+    runtime.dealIds.add(rejectable.body.data.id);
     await request(server)
       .patch(`/merchant/offers/${rejectable.body.data.id}/submit`)
       .set('Authorization', `Bearer ${ownerToken}`)
@@ -1361,14 +1730,15 @@ describe('App auth and smoke endpoints', () => {
       });
 
     const expiredId = randomUUID();
+    runtime.dealIds.add(expiredId);
     await prisma.deal.create({
       data: {
         id: expiredId,
-        storeId: '00000000-0000-4000-8007-000000000001',
-        branchId: '00000000-0000-4000-8008-000000000001',
+        storeId: E2E.ids.primaryStore,
+        branchId: E2E.ids.primaryBranch,
         scope: 'branch',
         title: 'Affario expired review offer',
-        categoryId: '00000000-0000-4000-8002-000000000001',
+        categoryId: E2E.ids.category,
         startDate: new Date('2025-01-01'),
         endDate: new Date('2025-01-31'),
         status: 'pending_review',
