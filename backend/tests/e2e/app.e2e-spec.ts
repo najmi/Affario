@@ -1,17 +1,18 @@
-import { randomBytes, randomUUID, scryptSync } from 'crypto';
-import { Buffer } from 'buffer';
-import { unlink } from 'fs/promises';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { Test } from '@nestjs/testing';
-import type { NextFunction, Request, Response } from 'express';
-import { join } from 'path';
-import * as request from 'supertest';
-import { AppModule } from '../../src/app.module';
-import { AllExceptionsFilter } from '../../src/common/filters/all-exceptions.filter';
-import { RequestIdMiddleware } from '../../src/common/middleware/request-id.middleware';
-import { PrismaService } from '../../src/database/prisma.service';
-import { OfferPublishingService } from '../../src/offers/offer-publishing.service';
+import { randomBytes, randomUUID, scryptSync } from "crypto";
+import { Buffer } from "buffer";
+import { unlink } from "fs/promises";
+import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { Test } from "@nestjs/testing";
+import type { NextFunction, Request, Response } from "express";
+import { join } from "path";
+import * as request from "supertest";
+import { AppModule } from "../../src/app.module";
+import { AllExceptionsFilter } from "../../src/common/filters/all-exceptions.filter";
+import { RequestIdMiddleware } from "../../src/common/middleware/request-id.middleware";
+import { PrismaService } from "../../src/database/prisma.service";
+import { OfferPublishingService } from "../../src/offers/offer-publishing.service";
+import { assertE2eDatabaseSafety } from "./e2e-database-safety";
 
 function hashPassword(password: string): string {
   const salt = randomBytes(16).toString('hex');
@@ -20,45 +21,53 @@ function hashPassword(password: string): string {
 }
 
 const E2E = {
-  marker: 'affario-e2e-728',
-  requestIdPrefix: 'affario-e2e-728-',
-  phonePrefix: '+21891728',
-  password: 'AffarioE2E728!',
+  marker: "affario-e2e-728",
+  requestIdPrefix: "affario-e2e-728-",
+  phones: [
+    "+218917280001",
+    "+218917280002",
+    "+218917280003",
+    "+218917280004",
+    "+218917280005",
+    "+218917280006",
+  ],
+  storeRequestName: "affario-e2e-728 suggested store",
+  password: "AffarioE2E728!",
   ids: {
-    category: '00000000-0000-4000-9e28-000000000001',
-    subcategory: '00000000-0000-4000-9e28-000000000002',
-    city: '00000000-0000-4000-9e28-000000000003',
-    area: '00000000-0000-4000-9e28-000000000004',
-    primaryStore: '00000000-0000-4000-9e28-000000000005',
-    inactiveStore: '00000000-0000-4000-9e28-000000000006',
-    secondStore: '00000000-0000-4000-9e28-000000000007',
-    primaryBranch: '00000000-0000-4000-9e28-000000000008',
-    inactiveBranch: '00000000-0000-4000-9e28-000000000009',
-    secondBranch: '00000000-0000-4000-9e28-000000000010',
-    draftDeal: '00000000-0000-4000-9e28-000000000011',
-    pendingDeal: '00000000-0000-4000-9e28-000000000012',
-    activeDeal: '00000000-0000-4000-9e28-000000000013',
-    rejectedDeal: '00000000-0000-4000-9e28-000000000014',
-    futureDeal: '00000000-0000-4000-9e28-000000000015',
-    expiredDeal: '00000000-0000-4000-9e28-000000000016',
-    pausedDeal: '00000000-0000-4000-9e28-000000000017',
-    inactiveBranchDeal: '00000000-0000-4000-9e28-000000000018',
-    inactiveStoreDeal: '00000000-0000-4000-9e28-000000000019',
-    owner: '00000000-0000-4000-9e28-000000000020',
-    staff: '00000000-0000-4000-9e28-000000000021',
-    secondOwner: '00000000-0000-4000-9e28-000000000022',
-    superAdmin: '00000000-0000-4000-9e28-000000000023',
-    admin: '00000000-0000-4000-9e28-000000000024',
-    suspendedAdmin: '00000000-0000-4000-9e28-000000000025',
-    secondDeal: '00000000-0000-4000-9e28-000000000026',
+    category: "00000000-0000-4000-9e28-000000000001",
+    subcategory: "00000000-0000-4000-9e28-000000000002",
+    city: "00000000-0000-4000-9e28-000000000003",
+    area: "00000000-0000-4000-9e28-000000000004",
+    primaryStore: "00000000-0000-4000-9e28-000000000005",
+    inactiveStore: "00000000-0000-4000-9e28-000000000006",
+    secondStore: "00000000-0000-4000-9e28-000000000007",
+    primaryBranch: "00000000-0000-4000-9e28-000000000008",
+    inactiveBranch: "00000000-0000-4000-9e28-000000000009",
+    secondBranch: "00000000-0000-4000-9e28-000000000010",
+    draftDeal: "00000000-0000-4000-9e28-000000000011",
+    pendingDeal: "00000000-0000-4000-9e28-000000000012",
+    activeDeal: "00000000-0000-4000-9e28-000000000013",
+    rejectedDeal: "00000000-0000-4000-9e28-000000000014",
+    futureDeal: "00000000-0000-4000-9e28-000000000015",
+    expiredDeal: "00000000-0000-4000-9e28-000000000016",
+    pausedDeal: "00000000-0000-4000-9e28-000000000017",
+    inactiveBranchDeal: "00000000-0000-4000-9e28-000000000018",
+    inactiveStoreDeal: "00000000-0000-4000-9e28-000000000019",
+    owner: "00000000-0000-4000-9e28-000000000020",
+    staff: "00000000-0000-4000-9e28-000000000021",
+    secondOwner: "00000000-0000-4000-9e28-000000000022",
+    superAdmin: "00000000-0000-4000-9e28-000000000023",
+    admin: "00000000-0000-4000-9e28-000000000024",
+    suspendedAdmin: "00000000-0000-4000-9e28-000000000025",
+    secondDeal: "00000000-0000-4000-9e28-000000000026",
   },
   emails: {
-    owner: 'merchant.owner.e2e-728@affario.local',
-    staff: 'merchant.staff.e2e-728@affario.local',
-    secondOwner: 'merchant.second.e2e-728@affario.local',
-    superAdmin: 'superadmin.e2e-728@affario.local',
-    admin: 'admin.e2e-728@affario.local',
-    suspendedAdmin: 'suspended.e2e-728@affario.local',
+    owner: "merchant.owner.e2e-728@affario.local",
+    staff: "merchant.staff.e2e-728@affario.local",
+    secondOwner: "merchant.second.e2e-728@affario.local",
+    superAdmin: "superadmin.e2e-728@affario.local",
+    admin: "admin.e2e-728@affario.local",
+    suspendedAdmin: "suspended.e2e-728@affario.local",
   },
 } as const;
 
@@ -84,6 +93,8 @@ const runtime = {
   userIds: new Set<string>(),
 };
 
+let e2ePhoneIndex = 0;
+
 type BaselineFingerprints = {
   subcategory: unknown;
   store: unknown;
@@ -91,12 +102,15 @@ type BaselineFingerprints = {
   deal: unknown;
 };
 
-function uniquePhoneSuffix(): string {
-  return randomUUID().replace(/[^0-9]/g, '').padEnd(4, '0').slice(0, 4);
-}
-
 function e2ePhone(): string {
-  return `${E2E.phonePrefix}${uniquePhoneSuffix()}`;
+  const phone = E2E.phones[e2ePhoneIndex];
+  e2ePhoneIndex += 1;
+  if (phone == null) {
+    throw new Error(
+      "E2E test requested more deterministic phone identities than configured.",
+    );
+  }
+  return phone;
 }
 
 function trackedDealIds(): string[] {
@@ -104,7 +118,12 @@ function trackedDealIds(): string[] {
 }
 
 function trackedBranchIds(): string[] {
-  return [E2E.ids.primaryBranch, E2E.ids.inactiveBranch, E2E.ids.secondBranch, ...runtime.branchIds];
+  return [
+    E2E.ids.primaryBranch,
+    E2E.ids.inactiveBranch,
+    E2E.ids.secondBranch,
+    ...runtime.branchIds,
+  ];
 }
 
 function resetRuntime(): void {
@@ -114,6 +133,7 @@ function resetRuntime(): void {
   runtime.otpChallengeIds.clear();
   runtime.storeRequestIds.clear();
   runtime.userIds.clear();
+  e2ePhoneIndex = 0;
 }
 
 async function captureBaselineFingerprints(prisma: PrismaService): Promise<BaselineFingerprints> {
@@ -342,17 +362,17 @@ async function ensureE2eIdentities(prisma: PrismaService): Promise<void> {
     update: {
       storeId: E2E.ids.secondStore,
       branchId: E2E.ids.secondBranch,
-      scope: 'branch',
+      scope: "branch",
       createdByMerchantUserId: E2E.ids.secondOwner,
-      title: 'Affario E2E second merchant draft offer',
+      title: "Affario E2E second merchant draft offer",
       categoryId: E2E.ids.category,
       subcategoryId: E2E.ids.subcategory,
-      discountType: 'percentage',
+      discountType: "percentage",
       discountValue: 15,
-      displayDiscountLabel: '15%',
-      startDate: new Date('2026-01-01'),
-      endDate: new Date('2030-12-31'),
-      status: 'draft',
+      displayDiscountLabel: "15%",
+      startDate: new Date("2026-01-01"),
+      endDate: new Date("2030-12-31"),
+      status: "draft",
       reviewedByAdminUserId: null,
       rejectionReason: null,
     },
@@ -360,114 +380,226 @@ async function ensureE2eIdentities(prisma: PrismaService): Promise<void> {
       id: E2E.ids.secondDeal,
       storeId: E2E.ids.secondStore,
       branchId: E2E.ids.secondBranch,
-      scope: 'branch',
+      scope: "branch",
       createdByMerchantUserId: E2E.ids.secondOwner,
-      title: 'Affario E2E second merchant draft offer',
+      title: "Affario E2E second merchant draft offer",
       categoryId: E2E.ids.category,
       subcategoryId: E2E.ids.subcategory,
-      discountType: 'percentage',
+      discountType: "percentage",
       discountValue: 15,
-      displayDiscountLabel: '15%',
-      startDate: new Date('2026-01-01'),
-      endDate: new Date('2030-12-31'),
-      status: 'draft',
+      displayDiscountLabel: "15%",
+      startDate: new Date("2026-01-01"),
+      endDate: new Date("2030-12-31"),
+      status: "draft",
     },
   });
 }
 
 async function removeLocalE2eFiles(imageUrls: string[]): Promise<void> {
   for (const imageUrl of imageUrls) {
-    if (!imageUrl.startsWith('/uploads/') || imageUrl.includes('..')) continue;
-    await unlink(join(process.cwd(), imageUrl.slice(1))).catch((error: unknown) => {
-      if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 'ENOENT') {
-        throw error;
-      }
-    });
+    if (!imageUrl.startsWith("/uploads/") || imageUrl.includes("..")) continue;
+    await unlink(join(process.cwd(), imageUrl.slice(1))).catch(
+      (error: unknown) => {
+        if (
+          typeof error !== "object" ||
+          error === null ||
+          !("code" in error) ||
+          error.code !== "ENOENT"
+        ) {
+          throw error;
+        }
+      },
+    );
   }
 }
 
 async function cleanupE2eFixtures(prisma: PrismaService): Promise<void> {
-  const storeIds = [E2E.ids.primaryStore, E2E.ids.inactiveStore, E2E.ids.secondStore];
+  const storeIds = [
+    E2E.ids.primaryStore,
+    E2E.ids.inactiveStore,
+    E2E.ids.secondStore,
+  ];
   const merchantUserIds = [E2E.ids.owner, E2E.ids.staff, E2E.ids.secondOwner];
-  const adminUserIds = [E2E.ids.superAdmin, E2E.ids.admin, E2E.ids.suspendedAdmin];
+  const adminUserIds = [
+    E2E.ids.superAdmin,
+    E2E.ids.admin,
+    E2E.ids.suspendedAdmin,
+  ];
   const staleUsers = await prisma.user.findMany({
-    where: { phone: { startsWith: E2E.phonePrefix } },
+    where: { phone: { in: [...E2E.phones] } },
     select: { id: true, phone: true },
   });
-  const userIds = [...new Set([...runtime.userIds, ...staleUsers.map((user) => user.id)])];
+  const userIds = [
+    ...new Set([...runtime.userIds, ...staleUsers.map((user) => user.id)]),
+  ];
   const staleDeals = await prisma.deal.findMany({
     where: { storeId: { in: storeIds } },
     select: { id: true },
   });
-  const dealIds = [...new Set([...trackedDealIds(), ...staleDeals.map((deal) => deal.id)])];
+  const dealIds = [
+    ...new Set([...trackedDealIds(), ...staleDeals.map((deal) => deal.id)]),
+  ];
   const staleBranches = await prisma.branch.findMany({
     where: { storeId: { in: storeIds } },
     select: { id: true },
   });
-  const branchIds = [...new Set([...trackedBranchIds(), ...staleBranches.map((branch) => branch.id)])];
+  const branchIds = [
+    ...new Set([
+      ...trackedBranchIds(),
+      ...staleBranches.map((branch) => branch.id),
+    ]),
+  ];
   const staleRequests = await prisma.storeRequest.findMany({
-    where: { normalizedStoreName: { startsWith: E2E.marker } },
+    where: { suggestedStoreName: E2E.storeRequestName },
     select: { id: true },
   });
-  const storeRequestIds = [...new Set([...runtime.storeRequestIds, ...staleRequests.map((request) => request.id)])];
+  const storeRequestIds = [
+    ...new Set([
+      ...runtime.storeRequestIds,
+      ...staleRequests.map((request) => request.id),
+    ]),
+  ];
   const media = await prisma.mediaAsset.findMany({
     where: { uploadedByMerchantUserId: { in: merchantUserIds } },
     select: { id: true, imageUrl: true },
   });
-  const mediaIds = [...new Set([...runtime.mediaIds, ...media.map((asset) => asset.id)])];
-  const entityIds = [...new Set([...storeIds, ...branchIds, ...dealIds, ...userIds, ...storeRequestIds, ...mediaIds])];
+  const mediaIds = [
+    ...new Set([...runtime.mediaIds, ...media.map((asset) => asset.id)]),
+  ];
+  const entityIds = [
+    ...new Set([
+      ...storeIds,
+      ...branchIds,
+      ...dealIds,
+      ...userIds,
+      ...storeRequestIds,
+      ...mediaIds,
+    ]),
+  ];
 
   await prisma.auditLog.deleteMany({
     where: {
       OR: [
-        { requestId: { startsWith: E2E.requestIdPrefix } },
         { adminUserId: { in: adminUserIds } },
         { entityId: { in: entityIds } },
       ],
     },
   });
-  await prisma.dealReviewNote.deleteMany({ where: { dealId: { in: dealIds } } });
+  await prisma.dealReviewNote.deleteMany({
+    where: { dealId: { in: dealIds } },
+  });
   await prisma.dealImage.deleteMany({ where: { dealId: { in: dealIds } } });
-  await prisma.favoriteDeal.deleteMany({ where: { OR: [{ userId: { in: userIds } }, { dealId: { in: dealIds } }] } });
-  await prisma.followedStore.deleteMany({ where: { OR: [{ userId: { in: userIds } }, { storeId: { in: storeIds } }] } });
-  await prisma.favoriteCategory.deleteMany({ where: { userId: { in: userIds } } });
-  await prisma.storeRequestSubmission.deleteMany({ where: { OR: [{ userId: { in: userIds } }, { storeRequestId: { in: storeRequestIds } }] } });
-  await prisma.storeRequestNote.deleteMany({ where: { storeRequestId: { in: storeRequestIds } } });
-  await prisma.storeRequest.deleteMany({ where: { id: { in: storeRequestIds } } });
+  await prisma.favoriteDeal.deleteMany({
+    where: { OR: [{ userId: { in: userIds } }, { dealId: { in: dealIds } }] },
+  });
+  await prisma.followedStore.deleteMany({
+    where: { OR: [{ userId: { in: userIds } }, { storeId: { in: storeIds } }] },
+  });
+  await prisma.favoriteCategory.deleteMany({
+    where: { userId: { in: userIds } },
+  });
+  await prisma.storeRequestSubmission.deleteMany({
+    where: {
+      OR: [
+        { userId: { in: userIds } },
+        { storeRequestId: { in: storeRequestIds } },
+      ],
+    },
+  });
+  await prisma.storeRequestNote.deleteMany({
+    where: { storeRequestId: { in: storeRequestIds } },
+  });
+  await prisma.storeRequest.deleteMany({
+    where: { id: { in: storeRequestIds } },
+  });
   await prisma.deal.deleteMany({ where: { id: { in: dealIds } } });
-  await prisma.store.updateMany({ where: { id: { in: storeIds } }, data: { logoImageId: null, coverImageId: null } });
+  await prisma.store.updateMany({
+    where: { id: { in: storeIds } },
+    data: { logoImageId: null, coverImageId: null },
+  });
   await removeLocalE2eFiles(media.map((asset) => asset.imageUrl));
   await prisma.mediaAsset.deleteMany({ where: { id: { in: mediaIds } } });
   await prisma.branch.deleteMany({ where: { id: { in: branchIds } } });
-  await prisma.merchantUserStore.deleteMany({ where: { OR: [{ merchantUserId: { in: merchantUserIds } }, { storeId: { in: storeIds } }] } });
+  await prisma.merchantUserStore.deleteMany({
+    where: {
+      OR: [
+        { merchantUserId: { in: merchantUserIds } },
+        { storeId: { in: storeIds } },
+      ],
+    },
+  });
   await prisma.store.deleteMany({ where: { id: { in: storeIds } } });
   await prisma.userSession.deleteMany({
     where: {
       OR: [
-        { principalType: 'user', principalId: { in: userIds } },
-        { principalType: 'merchant', principalId: { in: merchantUserIds } },
-        { principalType: 'admin', principalId: { in: adminUserIds } },
+        { principalType: "user", principalId: { in: userIds } },
+        { principalType: "merchant", principalId: { in: merchantUserIds } },
+        { principalType: "admin", principalId: { in: adminUserIds } },
       ],
     },
   });
-  await prisma.userOtpChallenge.deleteMany({ where: { phone: { startsWith: E2E.phonePrefix } } });
+  await prisma.userOtpChallenge.deleteMany({
+    where: { phone: { in: [...E2E.phones] } },
+  });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-  await prisma.merchantUser.deleteMany({ where: { id: { in: merchantUserIds } } });
+  await prisma.merchantUser.deleteMany({
+    where: { id: { in: merchantUserIds } },
+  });
   await prisma.adminUser.deleteMany({ where: { id: { in: adminUserIds } } });
-  await prisma.subcategory.deleteMany({ where: { id: E2E.ids.subcategory, slug: `${E2E.marker}-public-subcategory` } });
-  await prisma.category.deleteMany({ where: { id: E2E.ids.category, slug: `${E2E.marker}-restaurants` } });
-  await prisma.area.deleteMany({ where: { id: E2E.ids.area, cityId: E2E.ids.city } });
-  await prisma.city.deleteMany({ where: { id: E2E.ids.city, nameAr: 'طرابلس E2E' } });
-
+  await prisma.subcategory.deleteMany({
+    where: {
+      id: E2E.ids.subcategory,
+      slug: `${E2E.marker}-public-subcategory`,
+    },
+  });
+  await prisma.category.deleteMany({
+    where: { id: E2E.ids.category, slug: `${E2E.marker}-restaurants` },
+  });
+  await prisma.area.deleteMany({
+    where: { id: E2E.ids.area, cityId: E2E.ids.city },
+  });
+  await prisma.city.deleteMany({
+    where: { id: E2E.ids.city, nameAr: "طرابلس E2E" },
+  });
 }
 
-async function assertNoE2eResidue(prisma: PrismaService): Promise<void> {
-  const storeIds = [E2E.ids.primaryStore, E2E.ids.inactiveStore, E2E.ids.secondStore];
+async function e2eResidueCounts(
+  prisma: PrismaService,
+): Promise<Record<string, number>> {
+  const storeIds = [
+    E2E.ids.primaryStore,
+    E2E.ids.inactiveStore,
+    E2E.ids.secondStore,
+  ];
   const merchantUserIds = [E2E.ids.owner, E2E.ids.staff, E2E.ids.secondOwner];
-  const adminUserIds = [E2E.ids.superAdmin, E2E.ids.admin, E2E.ids.suspendedAdmin];
+  const adminUserIds = [
+    E2E.ids.superAdmin,
+    E2E.ids.admin,
+    E2E.ids.suspendedAdmin,
+  ];
   const dealIds = trackedDealIds();
   const branchIds = trackedBranchIds();
-  const [categories, subcategories, stores, branches, deals, dealImages, reviewNotes, assignments, sessions, users, merchants, admins, otpChallenges, media, requests, auditLogs] = await Promise.all([
+  const userIds = [...runtime.userIds];
+  const storeRequestIds = [...runtime.storeRequestIds];
+  const mediaIds = [...runtime.mediaIds];
+  const [
+    categories,
+    subcategories,
+    stores,
+    branches,
+    deals,
+    dealImages,
+    reviewNotes,
+    assignments,
+    sessions,
+    users,
+    merchants,
+    admins,
+    otpChallenges,
+    media,
+    requests,
+    auditLogs,
+  ] = await Promise.all([
     prisma.category.count({ where: { id: E2E.ids.category } }),
     prisma.subcategory.count({ where: { id: E2E.ids.subcategory } }),
     prisma.store.count({ where: { id: { in: storeIds } } }),
@@ -475,17 +607,82 @@ async function assertNoE2eResidue(prisma: PrismaService): Promise<void> {
     prisma.deal.count({ where: { id: { in: dealIds } } }),
     prisma.dealImage.count({ where: { dealId: { in: dealIds } } }),
     prisma.dealReviewNote.count({ where: { dealId: { in: dealIds } } }),
-    prisma.merchantUserStore.count({ where: { OR: [{ merchantUserId: { in: merchantUserIds } }, { storeId: { in: storeIds } }] } }),
-    prisma.userSession.count({ where: { OR: [{ principalType: 'merchant', principalId: { in: merchantUserIds } }, { principalType: 'admin', principalId: { in: adminUserIds } }, { principalType: 'user', principalId: { in: [...runtime.userIds] } }] } }),
-    prisma.user.count({ where: { phone: { startsWith: E2E.phonePrefix } } }),
+    prisma.merchantUserStore.count({
+      where: {
+        OR: [
+          { merchantUserId: { in: merchantUserIds } },
+          { storeId: { in: storeIds } },
+        ],
+      },
+    }),
+    prisma.userSession.count({
+      where: {
+        OR: [
+          { principalType: "merchant", principalId: { in: merchantUserIds } },
+          { principalType: "admin", principalId: { in: adminUserIds } },
+          { principalType: "user", principalId: { in: [...runtime.userIds] } },
+        ],
+      },
+    }),
+    prisma.user.count({ where: { phone: { in: [...E2E.phones] } } }),
     prisma.merchantUser.count({ where: { id: { in: merchantUserIds } } }),
     prisma.adminUser.count({ where: { id: { in: adminUserIds } } }),
-    prisma.userOtpChallenge.count({ where: { phone: { startsWith: E2E.phonePrefix } } }),
-    prisma.mediaAsset.count({ where: { OR: [{ id: { in: [...runtime.mediaIds] } }, { uploadedByMerchantUserId: { in: merchantUserIds } }] } }),
-    prisma.storeRequest.count({ where: { normalizedStoreName: { startsWith: E2E.marker } } }),
-    prisma.auditLog.count({ where: { requestId: { startsWith: E2E.requestIdPrefix } } }),
+    prisma.userOtpChallenge.count({
+      where: { phone: { in: [...E2E.phones] } },
+    }),
+    prisma.mediaAsset.count({
+      where: {
+        OR: [
+          { id: { in: [...runtime.mediaIds] } },
+          { uploadedByMerchantUserId: { in: merchantUserIds } },
+        ],
+      },
+    }),
+    prisma.storeRequest.count({
+      where: { suggestedStoreName: E2E.storeRequestName },
+    }),
+    prisma.auditLog.count({
+      where: {
+        OR: [
+          { adminUserId: { in: adminUserIds } },
+          {
+            entityId: {
+              in: [
+                ...storeIds,
+                ...branchIds,
+                ...dealIds,
+                ...userIds,
+                ...storeRequestIds,
+                ...mediaIds,
+              ],
+            },
+          },
+        ],
+      },
+    }),
   ]);
-  expect({ categories, subcategories, stores, branches, deals, dealImages, reviewNotes, assignments, sessions, users, merchants, admins, otpChallenges, media, requests, auditLogs }).toEqual({
+  return {
+    categories,
+    subcategories,
+    stores,
+    branches,
+    deals,
+    dealImages,
+    reviewNotes,
+    assignments,
+    sessions,
+    users,
+    merchants,
+    admins,
+    otpChallenges,
+    media,
+    requests,
+    auditLogs,
+  };
+}
+
+async function assertNoE2eResidue(prisma: PrismaService): Promise<void> {
+  expect(await e2eResidueCounts(prisma)).toEqual({
     categories: 0,
     subcategories: 0,
     stores: 0,
@@ -505,21 +702,22 @@ async function assertNoE2eResidue(prisma: PrismaService): Promise<void> {
   });
 }
 
-
-describe('App auth and smoke endpoints', () => {
+describe("App auth and smoke endpoints", () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let publishing: OfferPublishingService;
   let baselineFingerprints: BaselineFingerprints;
 
   beforeAll(async () => {
+    const databaseName = assertE2eDatabaseSafety();
+    console.info(`[e2e] isolated database: ${databaseName}`);
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
 
     app = moduleRef.createNestApplication();
     app.use((request: Request, _response: Response, next: NextFunction) => {
-      request.headers['x-request-id'] = `${E2E.requestIdPrefix}${randomUUID()}`;
+      request.headers["x-request-id"] = `${E2E.requestIdPrefix}${randomUUID()}`;
       next();
     });
     const config = app.get(ConfigService);
