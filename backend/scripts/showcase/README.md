@@ -1,31 +1,94 @@
-# Showcase scripts
+# Affario Showcase workflow
 
-These are local/demo utilities, not production deployment tools. The operational source of truth is the `.mjs` files. The adjacent `.ts` files are retained historical placeholders and are not executed by package scripts or this README.
+This directory contains the canonical, local-only Showcase workflow. It is for
+an isolated disposable PostgreSQL database only; production use is prohibited.
+The adjacent TypeScript files are historical placeholders, are not canonical,
+and must not be run or staged with this workflow.
 
-The frozen visual review reduced the package to four stores and eight offers. Rejected assets are retained for audit but are never loader inputs.
+## Ownership contract
 
-Only the media paths referenced by `showcase-data.mjs` are required for the active loader. Other `backend/showcase_media` files are optional archive and excluded from default staging. Originals in `design/demo_content/stores/*/originals/` and generated previews/contact sheets are not runtime inputs. The `.ts` Showcase files are inert historical placeholders and are excluded from default staging pending a later owner decision to remove or archive them.
+All Showcase-owned database records use fixed UUIDs beginning
+`00000000-0000-4000-9729-`. The sole Showcase merchant user has the fixed ID,
+email `showcase-owner@invalid.example`, and phone `+000000000001`. Its four
+merchant-store links, four stores, four branches, eight offers, eight deal
+images, and sixteen media assets all use fixed IDs exported from
+`showcase-data.mjs`. The fixture-only slug labels use the `showcase-` prefix.
 
-## Database safety
+The remover uses those exact IDs plus the fixed owner email and phone. It never
+selects records by display name, date, category, city, or status. Categories,
+the city, and areas are shared seed data and are never created or deleted.
 
-Every Showcase command that connects to PostgreSQL requires all of the following:
+Expected loaded counts are: 1 merchant user, 4 merchant-store links, 4 stores,
+4 branches, 8 offers, 8 deal images, and 16 media assets. Offer dates are
+calculated once at load time from the UTC execution date: they start yesterday
+and end after the documented per-offer offsets, keeping the sample offers
+active at load time.
 
-- `AFFARIO_SHOWCASE_DATABASE=true` or `1`;
-- a valid PostgreSQL `DATABASE_URL` whose database name contains `_showcase` or `_demo`;
-- no `NODE_ENV`, `APP_ENV`, or `DEPLOYMENT_ENV` indicating production, staging, prod, or live.
+## Required environment
 
-`affario_db`, `affario_e2e`, production, staging, and live database names are rejected. The guard never logs a connection string or credentials.
+Every database command requires both variables in the calling process:
 
-Copy `backend/.env.showcase.example` to the ignored `backend/.env.showcase` and supply local Showcase-only credentials. Environment variables take precedence; otherwise the scripts read `.env.showcase`, then `backend/.env`. A general `.env` is still rejected unless it explicitly satisfies the Showcase contract.
+```powershell
+$env:DATABASE_URL = 'postgresql://USER:PASSWORD@localhost:5432/affario_showcase'
+$env:AFFARIO_ALLOW_SHOWCASE_DATA = 'true'
+```
+
+The guard accepts only PostgreSQL URLs whose database name contains
+`_showcase` or `_demo`. It rejects malformed URLs, missing opt-in, production,
+staging, prod, live, primary, main, or real database names, production-like
+hosts, and production-like environment values. It displays only host, port,
+database name, and environment classification—never credentials.
 
 ## Commands
 
-- Filesystem-only verification, with no database connection: `node backend/scripts/showcase/verify-showcase.mjs`
-- Guarded loader dry run: `node backend/scripts/showcase/load-showcase.mjs`
-- Guarded database load: `node backend/scripts/showcase/load-showcase.mjs --execute`
-- Guarded database verification: `node backend/scripts/showcase/verify-showcase.mjs --database`
-- Non-destructive removal preview: `node backend/scripts/showcase/remove-showcase.mjs`
+Run from the repository root.
 
-`remove-showcase.mjs` remains dry-run only and rejects `--execute`; it has no database or file mutation path. Do not copy any Showcase command into production automation.
+1. Validate the approved local media package (no database, no network, no
+   writes):
 
-The loader and verifier use the repository's existing Node.js runtime and the existing `pg` dependency. Asset preparation additionally uses Python with Pillow.
+   ```powershell
+   python backend/scripts/showcase/prepare-showcase-media.py
+   ```
+
+2. Validate the canonical dataset and shared seed references without writes:
+
+   ```powershell
+   node backend/scripts/showcase/load-showcase.mjs
+   ```
+
+3. Load or update only the deterministic Showcase records. Rerunning this is
+   idempotent; it upserts fixed records and copies only the exact fixed
+   `showcase-<UUID>.webp` upload filenames.
+
+   ```powershell
+   node backend/scripts/showcase/load-showcase.mjs --execute
+   ```
+
+4. Verify the local media only, or verify the loaded database records and all
+   expected relationships:
+
+   ```powershell
+   node backend/scripts/showcase/verify-showcase.mjs
+   node backend/scripts/showcase/verify-showcase.mjs --database
+   ```
+
+5. Print the exact removal plan. This connects only after the safety guard and
+   makes no changes by default:
+
+   ```powershell
+   node backend/scripts/showcase/remove-showcase.mjs
+   ```
+
+6. Confirm removal. This deletes only the fixed ownership-contract IDs in
+   foreign-key-safe order, then only the exact corresponding local upload
+   filenames. It preserves shared locations/categories and unrelated data.
+
+   ```powershell
+   $env:AFFARIO_CONFIRM_REMOVE_SHOWCASE = 'true'
+   node backend/scripts/showcase/remove-showcase.mjs
+   ```
+
+Any failed validation exits non-zero. No script performs network access, media
+downloads, image generation, contact-sheet creation, or writes under
+`design/demo_content`. Runtime media is read from `backend/showcase_media`; the
+selected operational manifest is `design/demo_content/ASSET_VALIDATION.csv`.
