@@ -17,6 +17,68 @@ String? _firstString(Iterable<Object?> values) {
   return null;
 }
 
+class PublicArea {
+  const PublicArea({
+    required this.id,
+    required this.name,
+    this.activeOffersCount = 0,
+  });
+
+  factory PublicArea.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicArea(
+      id: _string(value['id']) ?? '',
+      name: _string(value['name']) ?? '',
+      activeOffersCount: _nonNegativeInt(value['activeOffersCount']),
+    );
+  }
+
+  final String id;
+  final String name;
+  final int activeOffersCount;
+}
+
+class PublicCity {
+  const PublicCity({
+    required this.id,
+    required this.name,
+    required this.areas,
+    this.activeOffersCount = 0,
+  });
+
+  factory PublicCity.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicCity(
+      id: _string(value['id']) ?? '',
+      name: _string(value['name']) ?? '',
+      activeOffersCount: _nonNegativeInt(value['activeOffersCount']),
+      areas: _list(value['areas'])
+          .map(PublicArea.fromJson)
+          .toList(growable: false),
+    );
+  }
+
+  final String id;
+  final String name;
+  final int activeOffersCount;
+  final List<PublicArea> areas;
+}
+
+class PublicLocationCatalog {
+  const PublicLocationCatalog({required this.cities});
+
+  factory PublicLocationCatalog.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicLocationCatalog(
+      cities: _list(value['cities'])
+          .map(PublicCity.fromJson)
+          .toList(growable: false),
+    );
+  }
+
+  final List<PublicCity> cities;
+}
+
 String? _firstImageUrl(Map<String, Object?> value) {
   final image = _map(value['image'] ?? value['primaryImage']);
   final media = _map(value['media'] ?? value['mediaAsset']);
@@ -63,6 +125,11 @@ String? _firstImageId(Map<String, Object?> value) {
 
 int _int(Object? value, [int fallback = 0]) =>
     value is num ? value.toInt() : int.tryParse('$value') ?? fallback;
+
+int _nonNegativeInt(Object? value) {
+  final parsed = _int(value);
+  return parsed < 0 ? 0 : parsed;
+}
 
 double? _double(Object? value) =>
     value is num ? value.toDouble() : double.tryParse('$value');
@@ -338,6 +405,7 @@ class Category {
     this.icon,
     this.sortOrder = 0,
     this.isActive = false,
+    this.activeOffersCount = 0,
   });
 
   factory Category.fromJson(Object? json) {
@@ -349,6 +417,7 @@ class Category {
       icon: _string(value['icon']),
       sortOrder: _int(value['sortOrder']),
       isActive: _bool(value['isActive']),
+      activeOffersCount: _int(value['activeOffersCount']),
     );
   }
 
@@ -358,6 +427,7 @@ class Category {
   final String? icon;
   final int sortOrder;
   final bool isActive;
+  final int activeOffersCount;
 }
 
 class PublicCategorySummary {
@@ -489,6 +559,55 @@ class Subcategory {
   final bool isActive;
 }
 
+class PublicFacetOption {
+  const PublicFacetOption({
+    required this.id,
+    required this.name,
+    required this.count,
+  });
+
+  factory PublicFacetOption.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicFacetOption(
+      id: _string(value['id']) ?? '',
+      name: _string(value['name']) ?? '',
+      count: _int(value['count']),
+    );
+  }
+
+  final String id;
+  final String name;
+  final int count;
+}
+
+class PublicFacets {
+  const PublicFacets({
+    this.categories = const [],
+    this.areas = const [],
+    this.categoriesTotal = 0,
+    this.areasTotal = 0,
+  });
+
+  factory PublicFacets.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicFacets(
+      categories: _list(value['categories'])
+          .map(PublicFacetOption.fromJson)
+          .toList(growable: false),
+      areas: _list(value['areas'])
+          .map(PublicFacetOption.fromJson)
+          .toList(growable: false),
+      categoriesTotal: _int(value['categoriesTotal']),
+      areasTotal: _int(value['areasTotal']),
+    );
+  }
+
+  final List<PublicFacetOption> categories;
+  final List<PublicFacetOption> areas;
+  final int categoriesTotal;
+  final int areasTotal;
+}
+
 class PageInfo {
   const PageInfo({
     this.page = 1,
@@ -514,7 +633,11 @@ class PageInfo {
 }
 
 class PaginatedResult<T> {
-  const PaginatedResult({required this.items, required this.pagination});
+  const PaginatedResult({
+    required this.items,
+    required this.pagination,
+    this.facets = const PublicFacets(),
+  });
 
   factory PaginatedResult.fromJson(
     Object? json,
@@ -524,9 +647,11 @@ class PaginatedResult<T> {
     return PaginatedResult<T>(
       items: _list(value['items']).map(itemParser).toList(growable: false),
       pagination: PageInfo.fromJson(value['pagination']),
+      facets: PublicFacets.fromJson(value['facets']),
     );
   }
 
   final List<T> items;
   final PageInfo pagination;
+  final PublicFacets facets;
 }

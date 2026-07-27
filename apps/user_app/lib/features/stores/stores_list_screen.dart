@@ -6,18 +6,23 @@ import '../../app/router/app_routes.dart';
 import '../../app/theme/app_colors.dart';
 import '../../core/api/public_api_service.dart';
 import '../../core/api/public_browsing_adapters.dart';
+import '../../core/api/public_api_models.dart';
 import '../../core/models/category_display_config.dart';
-import '../../core/models/search_intent.dart';
+import '../../core/search/unified_search.dart';
+import '../../core/search/pagination_state.dart';
 import '../../core/mock_data/mock_models.dart';
-import '../../core/utils/pilot_area_filter.dart';
+import '../../core/state/selected_city_state.dart';
 import '../../core/utils/refresh_throttle.dart';
 import '../../core/widgets/app_section_header.dart';
+import '../../core/widgets/scroll_to_top_button.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/favorite_action_button.dart';
 import '../../core/widgets/filter_pill.dart';
 import '../../core/widgets/share_options_sheet.dart';
 import '../../core/widgets/smart_chip.dart';
+import '../../core/widgets/smart_facet_picker_sheet.dart';
 import 'store_details_screen.dart';
+import '../search/search_result_total.dart';
 
 class StoresListScreen extends StatefulWidget {
   const StoresListScreen({super.key});
@@ -30,38 +35,94 @@ class _StoresListScreenState extends State<StoresListScreen> {
   final _api = PublicApiService();
   final _refreshThrottle = RefreshThrottle();
   final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
+  final _pagination = PaginationState<MockStore>(idOf: (store) => store.id);
+  final _locationState = SelectedCityState.instance;
 
   Timer? _searchDebounce;
-  bool _loading = true;
+  bool _showScrollToTop = false;
   String? _error;
   String? _categoryId;
   String? _categoryLabel;
   String? _areaLabel;
+  bool _hasActiveOffers = false;
+  bool _featured = false;
+  late String _locationKey;
   List<CategoryFilterOption> _categoryOptions = const [];
-  List<MockStore> _stores = const [];
+  PublicFacets _facets = const PublicFacets();
 
   @override
   void initState() {
     super.initState();
-    _loadStores();
+    _areaLabel = _locationState.area;
+    _locationKey = _currentLocationKey;
+    _locationState.addListener(_onSharedLocationChanged);
+    _scrollController.addListener(_onScroll);
+    _resetAndLoadStores();
   }
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _locationState.removeListener(_onSharedLocationChanged);
+    _scrollController.dispose();
     _searchController.dispose();
     _api.close();
     super.dispose();
   }
 
-  Future<void> _loadStores() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  void _onScroll() {
+    _updateScrollToTopVisibility();
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter <= 300)
+      _loadStores(nextPage: true);
+  }
+
+  void _updateScrollToTopVisibility() {
+    if (!_scrollController.hasClients) return;
+    final shouldShow = _scrollController.offset >= scrollToTopThreshold;
+    if (shouldShow == _showScrollToTop) return;
+    setState(() => _showScrollToTop = shouldShow);
+  }
+
+  void _animateToTop() {
+    if (!_scrollController.hasClients || _scrollController.offset <= 0) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  String get _currentLocationKey =>
+      '${_locationState.cityId ?? ''}|${_locationState.areaId ?? ''}';
+
+  void _onSharedLocationChanged() {
+    final key = _currentLocationKey;
+    if (_locationKey == key) return;
+    _locationKey = key;
+    setState(() => _areaLabel = _locationState.area);
+    _resetAndLoadStores();
+  }
+
+  Future<void> _resetAndLoadStores() async {
+    _pagination.reset();
+    await _loadStores();
+  }
+
+  Future<void> _loadStores({bool nextPage = false}) async {
+    final generation = _pagination.generation;
+    final initial = !nextPage;
+    if (!_pagination.begin(requestGeneration: generation, initial: initial))
+      return;
+    if (mounted)
+      setState(() {
+        if (initial) _error = null;
+      });
     try {
       await _ensureCategoryOptions();
-      final searchIntent = SearchIntent.parse(_activeSearchText ?? '');
+      final unifiedQuery = UnifiedSearchQuery.parse(_activeSearchText ?? '');
+      final searchIntent = unifiedQuery.intent;
       final categoryOption = _categoryId == null
           ? _categoryOptionFor(searchIntent.categoryConfig)
           : null;
@@ -69,59 +130,57 @@ class _StoresListScreenState extends State<StoresListScreen> {
       final effectiveCategoryLabel = _categoryLabel ?? categoryOption?.label;
       final categoryMapped =
           searchIntent.categoryConfig == null || categoryOption != null;
+      final request = UnifiedSearchRequestBuilder.build(
+        unifiedQuery,
+        categoryIntentMapped: categoryMapped,
+        catalog: _locationState.cities.isEmpty
+            ? null
+            : PublicLocationCatalog(cities: _locationState.cities),
+        sharedCityId: _locationState.cityId,
+        sharedAreaId: _locationState.areaId,
+      );
+      if (generation != _pagination.generation) return;
+      if (searchIntent.hasInvalidDiscountPercent) {
+        _pagination.complete(
+            requestGeneration: generation,
+            responsePage: 1,
+            responseTotal: 0,
+            responseItems: const []);
+        if (mounted) setState(() {});
+        return;
+      }
       final response = await _api.fetchStores(
-        q: searchIntent.hasStructuredSearch && categoryMapped
-            ? searchIntent.searchText
-            : _activeSearchText,
+        q: request.text,
         categoryId: effectiveCategoryId,
+        cityId: request.cityId,
+        areaId: request.areaId,
+        hasOfferMinDiscount: request.minDiscount,
+        hasActiveOffers: _hasActiveOffers ? true : null,
+        featured: _featured ? true : null,
+        page: nextPage ? _pagination.page + 1 : 1,
+        limit: _pagination.limit,
       );
       if (!mounted) return;
-      setState(() {
-        _stores = response.data.items
-            .map(storeSummaryToMock)
-            .where((store) => _areaLabel == null
-                ? true
-                : matchesPilotArea(store.area, _areaLabel!) ||
-                    matchesPilotArea(store.address, _areaLabel!))
-            .map((store) => effectiveCategoryLabel == null
-                ? store
-                : _storeWithCategoryLabel(store, effectiveCategoryLabel))
-            .toList(growable: false);
-        _loading = false;
-      });
+      final stores = response.data.items
+          .map(storeSummaryToMock)
+          .map((store) => effectiveCategoryLabel == null
+              ? store
+              : _storeWithCategoryLabel(store, effectiveCategoryLabel))
+          .toList(growable: false);
+      _facets = response.data.facets;
+      _pagination.complete(
+          requestGeneration: generation,
+          responsePage: response.data.pagination.page,
+          responseTotal: response.data.pagination.total,
+          responseItems: stores);
+      setState(() {});
     } catch (_) {
-      await _loadStoresFromHomeFallback();
-    }
-  }
-
-  Future<void> _loadStoresFromHomeFallback() async {
-    if (_activeSearchText != null ||
-        _categoryId != null ||
-        _areaLabel != null) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'تعذر تحميل المتاجر حالياً';
-        _loading = false;
-      });
+      _pagination.fail(requestGeneration: generation, error: _);
+      if (mounted && initial)
+        setState(() {
+          _error = 'تعذر تحميل المتاجر';
+        });
       return;
-    }
-
-    try {
-      final response = await _api.fetchHome();
-      if (!mounted) return;
-      setState(() {
-        _stores = response.data.stores
-            .map(storeSummaryToMock)
-            .toList(growable: false);
-        _loading = false;
-        _error = null;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'تعذر تحميل المتاجر حالياً';
-        _loading = false;
-      });
     }
   }
 
@@ -131,71 +190,89 @@ class _StoresListScreenState extends State<StoresListScreen> {
   }
 
   bool get _hasActiveSearch => _activeSearchText != null;
-  bool get _hasActiveFilters => _categoryId != null || _areaLabel != null;
+  bool get _hasActiveFilters =>
+      _categoryId != null ||
+      _areaLabel != null ||
+      _hasActiveOffers ||
+      _featured;
   bool get _hasActiveQueryIntent =>
-      SearchIntent.parse(_activeSearchText ?? '').hasStructuredSearch;
+      UnifiedSearchQuery.parse(_activeSearchText ?? '')
+          .intent
+          .hasStructuredSearch;
 
   void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 450), () {
       if (!mounted) return;
-      _loadStores();
+      _resetAndLoadStores();
     });
   }
 
   Future<void> _pickCategory() async {
-    try {
-      final response = await _api.fetchCategories();
-      final options = buildCategoryFilterOptions(response.data);
-      _categoryOptions = options;
-      if (!mounted) return;
-      await showModalBottomSheet<void>(
-        context: context,
-        builder: (context) => _CategoryPickerSheet(
-          title: 'اختر فئة المتجر',
-          options: options,
-          selectedCategoryId: _categoryId,
-          selectedCategoryLabel: _categoryLabel,
-          onSelect: (category) {
-            Navigator.of(context).pop();
-            setState(() {
-              _categoryId = category.categoryId;
-              _categoryLabel = category.label;
-            });
-            _loadStores();
-          },
-          onClear: () {
-            Navigator.of(context).pop();
-            setState(() {
-              _categoryId = null;
-              _categoryLabel = null;
-            });
-            _loadStores();
-          },
-        ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      _showMessage('تعذر تحميل الفئات، حاول لاحقاً');
+    final options = _facets.categories;
+    if (options.isEmpty) {
+      _showMessage('لا توجد فئات متاحة حالياً');
+      return;
     }
-  }
-
-  Future<void> _pickArea() async {
     await showModalBottomSheet<void>(
       context: context,
       isDismissible: true,
       enableDrag: true,
-      builder: (context) => _AreaPickerSheet(
-        selectedArea: _areaLabel,
-        onSelect: (area) {
+      builder: (context) => SmartFacetPickerSheet(
+        title: 'اختر فئة المتجر',
+        allLabel: 'كل الفئات',
+        allCount: _facets.categoriesTotal,
+        options: options,
+        selectedId: _categoryId,
+        icon: Icons.category_outlined,
+        onSelect: (category) {
           Navigator.of(context).pop();
-          setState(() => _areaLabel = area);
-          _loadStores();
+          setState(() {
+            _categoryId = category.id;
+            _categoryLabel = category.name;
+          });
+          _resetAndLoadStores();
         },
         onClear: () {
           Navigator.of(context).pop();
-          setState(() => _areaLabel = null);
-          _loadStores();
+          setState(() {
+            _categoryId = null;
+            _categoryLabel = null;
+          });
+          _resetAndLoadStores();
+        },
+      ),
+    );
+  }
+
+  Future<void> _pickArea() async {
+    final options = _facets.areas;
+    if (options.isEmpty) {
+      _showMessage('لا توجد مناطق متاحة ضمن المدينة الحالية');
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isDismissible: true,
+      enableDrag: true,
+      builder: (context) => SmartFacetPickerSheet(
+        title: 'اختر المنطقة',
+        allLabel: 'كل المناطق',
+        allCount: _facets.areasTotal,
+        options: options,
+        selectedId: _locationState.areaId,
+        icon: Icons.place_outlined,
+        onSelect: (area) {
+          Navigator.of(context).pop();
+          _locationState.setArea(
+            area.name,
+            id: area.id,
+            parentCityId: _locationState.cityId,
+          );
+        },
+        onClear: () {
+          Navigator.of(context).pop();
+          _locationState.setArea(null);
         },
       ),
     );
@@ -203,17 +280,19 @@ class _StoresListScreenState extends State<StoresListScreen> {
 
   void _clearSearch() {
     _searchController.clear();
-    _loadStores();
+    _resetAndLoadStores();
   }
 
-  void _clearFilters() {
-    _searchController.clear();
+  void _clearAreaForEmptyState() {
+    _locationState.setArea(null);
+  }
+
+  void _clearCategoryForEmptyState() {
     setState(() {
       _categoryId = null;
       _categoryLabel = null;
-      _areaLabel = null;
     });
-    _loadStores();
+    _resetAndLoadStores();
   }
 
   Future<void> _ensureCategoryOptions() async {
@@ -245,9 +324,12 @@ class _StoresListScreenState extends State<StoresListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return RefreshIndicator(
-      onRefresh: () => _refreshThrottle.run(_loadStores),
-      child: ListView(
+    return Stack(
+      children: [
+        RefreshIndicator(
+          onRefresh: () => _refreshThrottle.run(_resetAndLoadStores),
+          child: ListView(
+        controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 96),
         children: [
@@ -255,9 +337,10 @@ class _StoresListScreenState extends State<StoresListScreen> {
           const SizedBox(height: 12),
           TextField(
             controller: _searchController,
+            autofocus: true,
             textInputAction: TextInputAction.search,
             onChanged: _onSearchChanged,
-            onSubmitted: (_) => _loadStores(),
+            onSubmitted: (_) => _resetAndLoadStores(),
             decoration: InputDecoration(
               hintText: 'ابحث عن متجر',
               hintStyle: TextStyle(color: AppColors.muted.withAlpha(150)),
@@ -282,9 +365,23 @@ class _StoresListScreenState extends State<StoresListScreen> {
               children: [
                 SmartChip(label: 'قريب منك', onTap: _showDeferredFilter),
                 const SizedBox(width: 8),
-                SmartChip(label: 'لديه عروض', onTap: _showDeferredFilter),
+                SmartChip(
+                  label: 'لديه عروض',
+                  selected: _hasActiveOffers,
+                  onTap: () {
+                    setState(() => _hasActiveOffers = !_hasActiveOffers);
+                    _resetAndLoadStores();
+                  },
+                ),
                 const SizedBox(width: 8),
-                SmartChip(label: 'مميز', onTap: _showDeferredFilter),
+                SmartChip(
+                  label: 'مميز',
+                  selected: _featured,
+                  onTap: () {
+                    setState(() => _featured = !_featured);
+                    _resetAndLoadStores();
+                  },
+                ),
                 const SizedBox(width: 8),
                 SmartChip(label: 'الأكثر متابعة', onTap: _showDeferredFilter),
               ],
@@ -307,32 +404,28 @@ class _StoresListScreenState extends State<StoresListScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          if (_loading)
+          if (!_pagination.isInitialLoading && _error == null)
+            SearchResultTotal(count: _pagination.total, stores: true),
+          if (!_pagination.isInitialLoading && _error == null)
+            const SizedBox(height: 8),
+          if (_pagination.isInitialLoading)
             const _StoreStateMessage(message: 'جاري تحميل المتاجر...')
           else if (_error != null)
             _StoreStateMessage(message: _error!, onRetry: _loadStores)
-          else if (_stores.isEmpty)
+          else if (_pagination.items.isEmpty &&
+              (_hasActiveSearch || _hasActiveFilters || _hasActiveQueryIntent))
+            _filteredEmptyState()
+          else if (_pagination.items.isEmpty)
             EmptyState(
-              title: _hasActiveSearch || _hasActiveFilters
-                  ? _emptyFilteredTitle()
-                  : 'لا توجد متاجر حالياً',
-              message: _hasActiveSearch || _hasActiveFilters
-                  ? 'جرّب تغيير كلمة البحث أو إزالة الفلاتر'
-                  : 'تابع لاحقاً، سنعرض المتاجر المتاحة هنا.',
+              title: 'لا توجد متاجر حالياً',
+              message: 'تابع لاحقاً، سنعرض المتاجر المتاحة هنا.',
               icon: Icons.storefront_outlined,
-              actionLabel:
-                  _hasActiveSearch || _hasActiveFilters || _hasActiveQueryIntent
-                      ? 'إزالة الفلاتر'
-                      : 'اقتراح متجر',
-              onAction: _hasActiveSearch ||
-                      _hasActiveFilters ||
-                      _hasActiveQueryIntent
-                  ? _clearFilters
-                  : () =>
-                      Navigator.of(context).pushNamed(AppRoutes.requestStore),
+              actionLabel: 'اقتراح متجر',
+              onAction: () =>
+                  Navigator.of(context).pushNamed(AppRoutes.requestStore),
             )
           else
-            ..._stores.map(
+            ..._pagination.items.map(
               (store) => Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: _StoreListCard(
@@ -348,18 +441,87 @@ class _StoresListScreenState extends State<StoresListScreen> {
                 ),
               ),
             ),
+          if (_pagination.isLoadingMore)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Center(
+                  child: SizedBox(
+                      height: 22,
+                      width: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2))),
+            )
+          else if (_pagination.nextPageError != null)
+            Center(
+                child: TextButton(
+                    onPressed: () => _loadStores(nextPage: true),
+                    child: const Text('إعادة المحاولة'))),
         ],
-      ),
+          ),
+        ),
+        PositionedDirectional(
+          end: 18,
+          bottom: 18,
+          child: ScrollToTopButton(
+            visible: _showScrollToTop,
+            onPressed: _animateToTop,
+          ),
+        ),
+      ],
     );
   }
 
   String _emptyFilteredTitle() {
-    final intent = SearchIntent.parse(_activeSearchText ?? '');
+    final intent = UnifiedSearchQuery.parse(_activeSearchText ?? '').intent;
     final label =
         _categoryLabel ?? _categoryOptionFor(intent.categoryConfig)?.label;
     if (label != null) return 'لا توجد نتائج ضمن فئة $label حالياً';
     if (_areaLabel != null) return 'لا توجد متاجر في $_areaLabel حالياً';
     return 'لا توجد متاجر مطابقة حالياً';
+  }
+
+  Widget _filteredEmptyState() {
+    return Column(
+      children: [
+        EmptyState(
+          title: _emptyFilteredTitle(),
+          message: _areaLabel != null
+              ? 'جرّب البحث في كل مناطق المدينة أو إزالة فلتر الفئة.'
+              : 'جرّب تغيير كلمة البحث أو إزالة فلتر الفئة.',
+          icon: Icons.storefront_outlined,
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            if (_areaLabel != null)
+              FilledButton.tonalIcon(
+                onPressed: _clearAreaForEmptyState,
+                icon: const Icon(Icons.public_outlined),
+                label: const Text('البحث في كل مناطق المدينة'),
+              ),
+            if (_categoryId != null)
+              OutlinedButton.icon(
+                onPressed: _clearCategoryForEmptyState,
+                icon: const Icon(Icons.category_outlined),
+                label: const Text('إزالة فلتر الفئة'),
+              ),
+            OutlinedButton.icon(
+              onPressed: _pickArea,
+              icon: const Icon(Icons.place_outlined),
+              label: const Text('تغيير المنطقة'),
+            ),
+            TextButton.icon(
+              onPressed: () =>
+                  Navigator.of(context).pushNamed(AppRoutes.requestStore),
+              icon: const Icon(Icons.storefront_outlined),
+              label: const Text('اقتراح متجر'),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 }
 
@@ -381,102 +543,6 @@ MockStore _storeWithCategoryLabel(MockStore store, String label) {
     longitude: store.longitude,
     shareUrl: store.shareUrl,
   );
-}
-
-class _CategoryPickerSheet extends StatelessWidget {
-  const _CategoryPickerSheet({
-    required this.title,
-    required this.options,
-    required this.selectedCategoryId,
-    required this.selectedCategoryLabel,
-    required this.onSelect,
-    required this.onClear,
-  });
-
-  final String title;
-  final List<CategoryFilterOption> options;
-  final String? selectedCategoryId;
-  final String? selectedCategoryLabel;
-  final ValueChanged<CategoryFilterOption> onSelect;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(18),
-        shrinkWrap: true,
-        children: [
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
-          ),
-          const SizedBox(height: 10),
-          ListTile(
-            leading: const Icon(Icons.clear),
-            title: const Text('كل الفئات'),
-            selected: selectedCategoryId == null,
-            onTap: onClear,
-          ),
-          for (final category in options)
-            ListTile(
-              leading:
-                  Icon(category.config.icon, color: category.config.iconColor),
-              title: Text(category.label),
-              selected: selectedCategoryId == category.categoryId &&
-                  selectedCategoryLabel == category.label,
-              onTap: () => onSelect(category),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AreaPickerSheet extends StatelessWidget {
-  const _AreaPickerSheet({
-    required this.selectedArea,
-    required this.onSelect,
-    required this.onClear,
-  });
-
-  final String? selectedArea;
-  final ValueChanged<String> onSelect;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(18),
-        shrinkWrap: true,
-        children: [
-          Text(
-            'اختر المنطقة',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
-          ),
-          const SizedBox(height: 10),
-          ListTile(
-            leading: const Icon(Icons.clear),
-            title: const Text('كل المناطق'),
-            selected: selectedArea == null,
-            onTap: onClear,
-          ),
-          for (final area in pilotAreaFilterOptions)
-            ListTile(
-              leading: const Icon(Icons.place_outlined),
-              title: Text(area),
-              selected: selectedArea == area,
-              onTap: () => onSelect(area),
-            ),
-        ],
-      ),
-    );
-  }
 }
 
 class _StoreListCard extends StatelessWidget {

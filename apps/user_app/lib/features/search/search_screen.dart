@@ -2,20 +2,24 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../app/router/app_routes.dart';
 import '../../app/theme/app_colors.dart';
 import '../../core/api/public_api_service.dart';
 import '../../core/api/public_browsing_adapters.dart';
+import '../../core/api/public_api_models.dart';
 import '../../core/models/category_display_config.dart';
-import '../../core/models/search_intent.dart';
+import '../../core/search/unified_search.dart';
+import '../../core/search/pagination_state.dart';
 import '../../core/mock_data/mock_models.dart';
-import '../../core/utils/city_search_query.dart';
+import '../../core/state/selected_city_state.dart';
+import '../../core/utils/pilot_area_filter.dart';
 import '../../core/widgets/category_card.dart';
 import '../../core/widgets/deal_card.dart';
+import '../../core/widgets/scroll_to_top_button.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/store_card.dart';
 import '../deals/deal_details_sheet.dart';
 import '../stores/store_details_screen.dart';
+import 'search_result_heading.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -25,30 +29,225 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
+  final _locationState = SelectedCityState.instance;
   final _api = PublicApiService();
   final _searchController = TextEditingController();
+  final _searchFocusNode = FocusNode();
+  final _offersScrollController = ScrollController();
+  final _storesScrollController = ScrollController();
+  final _offersPagination = PaginationState<MockDeal>(idOf: (deal) => deal.id);
+  final _storesPagination =
+      PaginationState<MockStore>(idOf: (store) => store.id);
 
   Timer? _debounce;
-  bool _loading = false;
   String? _error;
   String _query = '';
-  List<MockDeal> _deals = const [];
-  List<MockStore> _stores = const [];
+  int _selectedResultTab = 0;
+  bool _showScrollToTop = false;
   List<MockCategory> _categories = const [];
   List<CategoryFilterOption> _categoryOptions = const [];
 
   @override
   void initState() {
     super.initState();
+    _offersScrollController.addListener(_onOffersScroll);
+    _storesScrollController.addListener(_onStoresScroll);
     _loadCategories();
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _searchFocusNode.dispose();
+    _offersScrollController.dispose();
+    _storesScrollController.dispose();
     _searchController.dispose();
     _api.close();
     super.dispose();
+  }
+
+  static const _prefetchThreshold = 600.0;
+
+  void _onOffersScroll() {
+    _handleScroll(_offersScrollController);
+    if (_offersScrollController.hasClients &&
+        _offersScrollController.position.extentAfter <= _prefetchThreshold &&
+        _query.isNotEmpty) {
+      _loadOffers(_query, nextPage: true);
+    }
+  }
+
+  void _onStoresScroll() {
+    _handleScroll(_storesScrollController);
+    if (_storesScrollController.hasClients &&
+        _storesScrollController.position.extentAfter <= _prefetchThreshold &&
+        _query.isNotEmpty) {
+      _loadStores(_query, nextPage: true);
+    }
+  }
+
+  void _handleScroll(ScrollController controller) {
+    if (!controller.hasClients || controller != _activeScrollController) return;
+    final shouldShow = controller.offset >= scrollToTopThreshold;
+    if (shouldShow == _showScrollToTop) return;
+    setState(() => _showScrollToTop = shouldShow);
+  }
+
+  ScrollController get _activeScrollController =>
+      _selectedResultTab == 0 ? _offersScrollController : _storesScrollController;
+
+  void _updateScrollToTopVisibility() {
+    final controller = _activeScrollController;
+    if (!controller.hasClients) return;
+    final shouldShow = controller.offset >= scrollToTopThreshold;
+    if (shouldShow == _showScrollToTop) return;
+    setState(() => _showScrollToTop = shouldShow);
+  }
+
+  void _animateToTop() {
+    final controller = _activeScrollController;
+    if (!controller.hasClients || controller.offset <= 0) return;
+    controller.animateTo(
+      0,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _startSearch(String value) {
+    final query = value.trim();
+    _offersPagination.reset();
+    _storesPagination.reset();
+    final activeController = _selectedResultTab == 0
+        ? _offersScrollController
+        : _storesScrollController;
+    if (activeController.hasClients) activeController.jumpTo(0);
+    setState(() {
+      _query = query;
+      _error = null;
+    });
+    if (!UnifiedSearchQuery.parse(query).isMeaningful) return;
+    _loadOffers(query);
+    _loadStores(query);
+  }
+
+  Future<void> _loadOffers(String value, {bool nextPage = false}) async {
+    final generation = _offersPagination.generation;
+    if (!_offersPagination.begin(
+        requestGeneration: generation, initial: !nextPage)) return;
+    if (mounted) setState(() {});
+    final unifiedQuery = UnifiedSearchQuery.parse(value);
+    final intent = unifiedQuery.intent;
+    final categoryOption = _categoryOptionFor(intent.categoryConfig);
+    final request = UnifiedSearchRequestBuilder.build(unifiedQuery,
+        categoryIntentMapped:
+            intent.categoryConfig == null || categoryOption != null,
+        catalog: _locationState.cities.isEmpty
+            ? null
+            : PublicLocationCatalog(cities: _locationState.cities),
+        sharedCityId: _locationState.cityId,
+        sharedAreaId: _locationState.areaId);
+    if (intent.hasInvalidDiscountPercent) {
+      _offersPagination.complete(
+          requestGeneration: generation,
+          responsePage: 1,
+          responseTotal: 0,
+          responseItems: const []);
+      if (mounted) setState(() {});
+      return;
+    }
+    try {
+      final response = await _api.fetchOffers(
+          q: request.text,
+          categoryId: categoryOption?.categoryId,
+          cityId: request.cityId,
+          areaId: request.areaId,
+          minDiscount: request.minDiscount,
+          page: nextPage ? _offersPagination.page + 1 : 1,
+          limit: _offersPagination.limit);
+      final label = categoryOption?.label;
+      final effectiveArea = unifiedQuery.area;
+      final items = unifiedQuery.cityQuery
+          .filterDeals(
+              response.data.items.map(offerToMock).toList(growable: false))
+          .where((deal) =>
+              effectiveArea == null ||
+              matchesPilotArea(deal.area, effectiveArea) ||
+              matchesPilotArea(deal.locationAddress, effectiveArea))
+          .map((deal) =>
+              label == null ? deal : _dealWithCategoryLabel(deal, label))
+          .toList(growable: false);
+      _offersPagination.complete(
+          requestGeneration: generation,
+          responsePage: response.data.pagination.page,
+          responseTotal: response.data.pagination.total,
+          responseItems: items);
+      if (mounted) setState(() {});
+    } catch (error) {
+      _offersPagination.fail(requestGeneration: generation, error: error);
+      if (mounted && !nextPage)
+        setState(() => _error = 'تعذر تحميل النتائج');
+    }
+  }
+
+  Future<void> _loadStores(String value, {bool nextPage = false}) async {
+    final generation = _storesPagination.generation;
+    if (!_storesPagination.begin(
+        requestGeneration: generation, initial: !nextPage)) return;
+    if (mounted) setState(() {});
+    final unifiedQuery = UnifiedSearchQuery.parse(value);
+    final intent = unifiedQuery.intent;
+    final categoryOption = _categoryOptionFor(intent.categoryConfig);
+    final request = UnifiedSearchRequestBuilder.build(unifiedQuery,
+        categoryIntentMapped:
+            intent.categoryConfig == null || categoryOption != null,
+        catalog: _locationState.cities.isEmpty
+            ? null
+            : PublicLocationCatalog(cities: _locationState.cities),
+        sharedCityId: _locationState.cityId,
+        sharedAreaId: _locationState.areaId);
+    if (intent.hasInvalidDiscountPercent) {
+      _storesPagination.complete(
+          requestGeneration: generation,
+          responsePage: 1,
+          responseTotal: 0,
+          responseItems: const []);
+      if (mounted) setState(() {});
+      return;
+    }
+    try {
+      final response = await _api.fetchStores(
+          q: request.text,
+          categoryId: categoryOption?.categoryId,
+          cityId: request.cityId,
+          areaId: request.areaId,
+          hasOfferMinDiscount: request.minDiscount,
+          page: nextPage ? _storesPagination.page + 1 : 1,
+          limit: _storesPagination.limit);
+      final label = categoryOption?.label;
+      final effectiveArea = unifiedQuery.area;
+      final items = unifiedQuery.cityQuery
+          .filterStores(response.data.items
+              .map(storeSummaryToMock)
+              .map((store) =>
+                  label == null ? store : _storeWithCategoryLabel(store, label))
+              .toList(growable: false))
+          .where((store) =>
+              effectiveArea == null ||
+              matchesPilotArea(store.area, effectiveArea) ||
+              matchesPilotArea(store.address, effectiveArea))
+          .toList(growable: false);
+      _storesPagination.complete(
+          requestGeneration: generation,
+          responsePage: response.data.pagination.page,
+          responseTotal: response.data.pagination.total,
+          responseItems: items);
+      if (mounted) setState(() {});
+    } catch (error) {
+      _storesPagination.fail(requestGeneration: generation, error: error);
+      if (mounted && !nextPage)
+        setState(() => _error = 'تعذر تحميل النتائج');
+    }
   }
 
   Future<void> _loadCategories() async {
@@ -73,90 +272,17 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  Future<void> _search(String value) async {
-    final query = value.trim();
-    final cityQuery = CitySearchQuery.parse(query);
-    final searchIntent = SearchIntent.parse(cityQuery.searchText ?? '');
-    final categoryOption = _categoryOptionFor(searchIntent.categoryConfig);
-    final effectiveCategoryLabel = categoryOption?.label;
-    final categoryMapped =
-        searchIntent.categoryConfig == null || categoryOption != null;
-    setState(() {
-      _query = query;
-      _error = null;
-    });
-
-    if (!_isMeaningfulSearch(cityQuery.searchText ?? '') &&
-        cityQuery.city == null &&
-        !searchIntent.hasStructuredSearch) {
-      setState(() {
-        _loading = false;
-        _deals = const [];
-        _stores = const [];
-      });
-      return;
-    }
-
-    setState(() => _loading = true);
-    try {
-      final offersResponse = await _api.fetchOffers(
-        q: searchIntent.hasStructuredSearch && categoryMapped
-            ? searchIntent.searchText
-            : cityQuery.searchText,
-        categoryId: categoryOption?.categoryId,
-        limit: 20,
-      );
-      final storesResponse = await _api.fetchStores(
-        q: searchIntent.hasStructuredSearch && categoryMapped
-            ? searchIntent.searchText
-            : cityQuery.searchText,
-        categoryId: categoryOption?.categoryId,
-        limit: 20,
-      );
-      if (!mounted) return;
-      setState(() {
-        _deals = searchIntent.filterDealsByDiscount(
-          cityQuery
-              .filterDeals(
-                offersResponse.data.items
-                    .map(offerToMock)
-                    .toList(growable: false),
-              )
-              .map((deal) => effectiveCategoryLabel == null
-                  ? deal
-                  : _dealWithCategoryLabel(deal, effectiveCategoryLabel))
-              .toList(growable: false),
-        );
-        _stores = cityQuery.filterStores(
-          storesResponse.data.items
-              .map(storeSummaryToMock)
-              .map((store) => effectiveCategoryLabel == null
-                  ? store
-                  : _storeWithCategoryLabel(store, effectiveCategoryLabel))
-              .toList(growable: false),
-        );
-        _loading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'تعذر تحميل نتائج البحث حالياً';
-        _loading = false;
-      });
-    }
-  }
-
   void _onSearchChanged(String value) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 450), () {
       if (!mounted) return;
-      _search(value);
+      _startSearch(value);
     });
   }
 
   void _clearSearch() {
     _searchController.clear();
-    _search('');
+    _startSearch('');
   }
 
   bool _isMeaningfulSearch(String value) {
@@ -180,81 +306,136 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final hasQuery = _isMeaningfulSearch(_query.trim());
-    final parsedQuery = CitySearchQuery.parse(_query.trim());
-    final hasCityOnlyQuery =
-        parsedQuery.city != null && _query.trim().isNotEmpty;
-    final hasResults = _deals.isNotEmpty || _stores.isNotEmpty;
+    final hasQuery = _isMeaningfulSearch(_query.trim()) ||
+        (UnifiedSearchQuery.parse(_query).cityQuery.city != null &&
+            _query.trim().isNotEmpty);
 
     return Scaffold(
       appBar: AppBar(title: const Text('البحث')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 18, 18, 96),
-        children: [
-          TextField(
-            controller: _searchController,
-            autofocus: false,
-            textInputAction: TextInputAction.search,
-            onChanged: _onSearchChanged,
-            onSubmitted: _search,
-            decoration: InputDecoration(
-              hintText: 'ابحث عن عرض أو متجر',
-              hintStyle: TextStyle(color: AppColors.muted.withAlpha(150)),
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _searchController.text.isEmpty
-                  ? null
-                  : IconButton(
-                      onPressed: _clearSearch,
-                      icon: const Icon(Icons.close),
-                      tooltip: 'مسح البحث',
-                    ),
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
+      body: DefaultTabController(
+        length: 2,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+              child: TextField(
+                controller: _searchController,
+                focusNode: _searchFocusNode,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                onChanged: _onSearchChanged,
+                onSubmitted: _startSearch,
+                decoration: InputDecoration(
+                  hintText: 'ابحث عن عرض أو متجر',
+                  hintStyle: TextStyle(color: AppColors.muted.withAlpha(150)),
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _searchController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          onPressed: _clearSearch,
+                          icon: const Icon(Icons.close),
+                          tooltip: 'مسح البحث',
+                        ),
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 18),
-          if (!hasQuery && !hasCityOnlyQuery)
-            _PreSearch(
-              categories: _categories,
-              onSuggestionTap: (value) {
-                _searchController.text = value;
-                _search(value);
-              },
-              onCategoryTap: (category) {
-                _searchController.text = category.name;
-                _search(category.name);
-              },
-            )
-          else if (_loading)
-            const _SearchStateMessage(message: 'جاري البحث...')
-          else if (_error != null)
-            EmptyState(
-              title: _error!,
-              message: 'تأكد من اتصال التطبيق بالخادم ثم أعد المحاولة.',
-              icon: Icons.wifi_off_outlined,
-              actionLabel: 'إعادة المحاولة',
-              onAction: () => _search(_searchController.text),
-            )
-          else if (!hasResults)
-            EmptyState(
-              title: 'لا توجد نتائج مطابقة حالياً',
-              message: 'جرّب تغيير كلمة البحث أو إزالة الفلاتر',
-              icon: Icons.search_off,
-              actionLabel: 'عرض الكل',
-              onAction: _clearSearch,
-              secondaryActionLabel: 'اقتراح متجر',
-              onSecondaryAction: () =>
-                  Navigator.of(context).pushNamed(AppRoutes.requestStore),
-            )
-          else
-            _SearchResults(deals: _deals, stores: _stores),
-        ],
+            if (!hasQuery)
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 96),
+                  children: [
+                    _PreSearch(
+                      categories: _categories,
+                      onSuggestionTap: (value) {
+                        _searchController.text = value;
+                        _startSearch(value);
+                      },
+                      onCategoryTap: (category) {
+                        _searchController.text = category.name;
+                        _startSearch(category.name);
+                      },
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+              Material(
+                color: Colors.white,
+                child: TabBar(
+                  onTap: (index) {
+                    setState(() => _selectedResultTab = index);
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => _updateScrollToTopVisibility(),
+                    );
+                  },
+                  tabs: [
+                    Tab(
+                        text:
+                            '${SearchResultLabels.offers} (${_offersPagination.total})'),
+                    Tab(
+                        text:
+                            '${SearchResultLabels.stores} (${_storesPagination.total})'),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Stack(
+                  children: [
+                    _SearchResultTabs(
+                  offersController: _offersScrollController,
+                  storesController: _storesScrollController,
+                  deals: _offersPagination.items,
+                  stores: _storesPagination.items,
+                  offersLoading: _offersPagination.isInitialLoading,
+                  storesLoading: _storesPagination.isInitialLoading,
+                  error: _error,
+                  offersLoadingMore: _offersPagination.isLoadingMore,
+                  storesLoadingMore: _storesPagination.isLoadingMore,
+                  offersRetry: _offersPagination.nextPageError == null
+                      ? null
+                      : () => _loadOffers(_query, nextPage: true),
+                  storesRetry: _storesPagination.nextPageError == null
+                      ? null
+                      : () => _loadStores(_query, nextPage: true),
+                  onRetry: () => _startSearch(_searchController.text),
+                      onClear: _clearSearch,
+                    ),
+                    PositionedDirectional(
+                      end: 18,
+                      bottom: 18,
+                      child: ScrollToTopButton(
+                        visible: _showScrollToTop,
+                        onPressed: _animateToTop,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
+}
+
+List<MockStore> storesMatchingDeals(
+  List<MockStore> stores,
+  List<MockDeal> deals,
+) {
+  final matchingStoreIds = deals
+      .map((deal) => deal.storeId)
+      .whereType<String>()
+      .where((id) => id.isNotEmpty)
+      .toSet();
+  return stores
+      .where((store) => matchingStoreIds.contains(store.id))
+      .toList(growable: false);
 }
 
 MockDeal _dealWithCategoryLabel(MockDeal deal, String label) {
@@ -267,6 +448,7 @@ MockDeal _dealWithCategoryLabel(MockDeal deal, String label) {
     discountLabel: deal.discountLabel,
     endsIn: deal.endsIn,
     availabilityNote: deal.availabilityNote,
+    discountPercent: deal.discountPercent,
     imageUrl: deal.imageUrl,
     storeId: deal.storeId,
     categoryId: deal.categoryId,
@@ -408,68 +590,160 @@ class _SuggestionSection extends StatelessWidget {
   }
 }
 
-class _SearchResults extends StatelessWidget {
-  const _SearchResults({
+class _SearchResultTabs extends StatelessWidget {
+  const _SearchResultTabs({
+    required this.offersController,
+    required this.storesController,
     required this.deals,
     required this.stores,
+    required this.offersLoading,
+    required this.storesLoading,
+    required this.error,
+    required this.offersLoadingMore,
+    required this.storesLoadingMore,
+    required this.offersRetry,
+    required this.storesRetry,
+    required this.onRetry,
+    required this.onClear,
   });
 
+  final ScrollController offersController;
+  final ScrollController storesController;
   final List<MockDeal> deals;
   final List<MockStore> stores;
+  final bool offersLoading;
+  final bool storesLoading;
+  final String? error;
+  final bool offersLoadingMore;
+  final bool storesLoadingMore;
+  final VoidCallback? offersRetry;
+  final VoidCallback? storesRetry;
+  final VoidCallback onRetry;
+  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return TabBarView(
+      physics: const NeverScrollableScrollPhysics(),
       children: [
-        Text(
-          'عروض',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w900,
-              ),
+        _SearchResultList<MockDeal>(
+          controller: offersController,
+          items: deals,
+          initialLoading: offersLoading,
+          error: error,
+          loadingMore: offersLoadingMore,
+          retryMore: offersRetry,
+          onRetry: onRetry,
+          onClear: onClear,
+          emptyMessage: 'لا توجد عروض مطابقة',
+          itemBuilder: (context, deal) => DealCard(
+            deal: deal,
+            onTap: () =>
+                showPublicDealDetailsSheet(context, deal.id, initialDeal: deal),
+          ),
         ),
-        const SizedBox(height: 10),
-        if (deals.isEmpty)
-          const _SearchStateMessage(message: 'لا توجد عروض مطابقة')
-        else
-          for (final deal in deals)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: DealCard(
-                deal: deal,
-                onTap: () => showPublicDealDetailsSheet(
-                  context,
-                  deal.id,
-                  initialDeal: deal,
-                ),
+        _SearchResultList<MockStore>(
+          controller: storesController,
+          items: stores,
+          initialLoading: storesLoading,
+          error: error,
+          loadingMore: storesLoadingMore,
+          retryMore: storesRetry,
+          onRetry: onRetry,
+          onClear: onClear,
+          emptyMessage: 'لا توجد متاجر مطابقة',
+          itemBuilder: (context, store) => StoreCard(
+            store: store,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (context) => StoreDetailsScreen(store: store),
               ),
             ),
-        const SizedBox(height: 12),
-        Text(
-          'متاجر',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w900,
-              ),
+          ),
         ),
-        const SizedBox(height: 10),
-        if (stores.isEmpty)
-          const _SearchStateMessage(message: 'لا توجد متاجر مطابقة')
-        else
-          for (final store in stores)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: StoreCard(
-                store: store,
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (context) => StoreDetailsScreen(store: store),
-                    ),
-                  );
-                },
-              ),
-            ),
       ],
+    );
+  }
+}
+
+class _SearchResultList<T> extends StatelessWidget {
+  const _SearchResultList({
+    required this.controller,
+    required this.items,
+    required this.initialLoading,
+    required this.error,
+    required this.loadingMore,
+    required this.retryMore,
+    required this.onRetry,
+    required this.onClear,
+    required this.emptyMessage,
+    required this.itemBuilder,
+  });
+
+  final ScrollController controller;
+  final List<T> items;
+  final bool initialLoading;
+  final String? error;
+  final bool loadingMore;
+  final VoidCallback? retryMore;
+  final VoidCallback onRetry;
+  final VoidCallback onClear;
+  final String emptyMessage;
+  final Widget Function(BuildContext context, T item) itemBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    if (initialLoading)
+      return const _SearchStateMessage(message: 'جاري البحث...');
+    if (error != null && items.isEmpty) {
+      return EmptyState(
+        title: error!,
+        message: 'تأكد من اتصال التطبيق بالخادم ثم أعد المحاولة.',
+        icon: Icons.wifi_off_outlined,
+        actionLabel: 'إعادة المحاولة',
+        onAction: onRetry,
+      );
+    }
+    if (items.isEmpty) {
+      return EmptyState(
+        title: emptyMessage,
+        message: 'جرّب تغيير كلمة البحث أو إزالة الفلاتر',
+        icon: Icons.search_off,
+        actionLabel: 'عرض الكل',
+        onAction: onClear,
+      );
+    }
+    return ListView.builder(
+      controller: controller,
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 96),
+      itemCount: items.length + 1,
+      itemBuilder: (context, index) {
+        if (index < items.length) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: itemBuilder(context, items[index]),
+          );
+        }
+        if (loadingMore) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(12),
+              child: SizedBox(
+                  height: 22,
+                  width: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
+            ),
+          );
+        }
+        if (retryMore != null) {
+          return Center(
+              child:
+                  TextButton(
+                      onPressed: retryMore,
+                      child: const Text('إعادة المحاولة')));
+        }
+        return const SizedBox.shrink();
+      },
     );
   }
 }

@@ -17,8 +17,12 @@ class HomeDealCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final discountLabel = deal.discountLabel.trim();
-    final hasDiscountLabel = discountLabel.isNotEmpty;
+    final location = deal.area.trim();
+    final hasLocation = location.isNotEmpty && location != 'الموقع غير محدد';
+
+    final expiryLabel = _compactExpiryLabel(deal.endsIn);
+    final isUrgentExpiry =
+        expiryLabel == '\u0627\u0644\u064a\u0648\u0645' || expiryLabel == '\u063a\u062f\u064b\u0627';
 
     return Container(
       decoration: BoxDecoration(
@@ -45,58 +49,33 @@ class HomeDealCard extends StatelessWidget {
               children: [
                 _HomeDealImage(
                   dealId: deal.id,
-                  discountLabel: discountLabel,
+                  discountLabel: deal.discountLabel,
                   imageUrl: deal.imageUrl,
                 ),
-                const SizedBox(height: 7),
+                const SizedBox(height: 6),
                 Text(
                   deal.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         color: AppColors.ink,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w900,
-                        height: 1.15,
-                      ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  deal.storeName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.blue,
-                        fontWeight: FontWeight.w800,
-                        height: 1.1,
+                        height: 1.18,
                       ),
                 ),
                 const SizedBox(height: 5),
-                if (hasDiscountLabel)
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: AppColors.red.withAlpha(12),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      'خصم $discountLabel',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: AppColors.red,
-                            fontWeight: FontWeight.w900,
-                            height: 1,
-                          ),
-                    ),
-                  )
-                else
-                  const SizedBox(height: 16),
+                _StoreLocationLine(
+                  storeName: deal.storeName,
+                  location: hasLocation ? location : null,
+                ),
+                const SizedBox(height: 6),
                 const Spacer(),
                 _MetaRow(
                   icon: Icons.schedule,
-                  label: deal.endsIn,
-                  color: AppColors.red,
+                  label: expiryLabel,
+                  color: isUrgentExpiry ? AppColors.red : AppColors.muted,
+                  fontSize: 11.5,
                 ),
               ],
             ),
@@ -126,7 +105,7 @@ class _HomeDealImage extends StatelessWidget {
     return Stack(
       children: [
         Container(
-          height: 84,
+          height: 88,
           width: double.infinity,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
@@ -161,7 +140,7 @@ class _HomeDealImage extends StatelessWidget {
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w900,
-                  fontSize: 11,
+                  fontSize: 12,
                 ),
               ),
             ),
@@ -180,38 +159,121 @@ class _HomeDealImage extends StatelessWidget {
   }
 }
 
+class _StoreLocationLine extends StatelessWidget {
+  const _StoreLocationLine({
+    required this.storeName,
+    this.location,
+  });
+
+  final String storeName;
+  final String? location;
+
+  @override
+  Widget build(BuildContext context) {
+    final locationText = location?.trim();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          storeName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppColors.blue,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                height: 1.15,
+              ),
+        ),
+        if (locationText != null && locationText.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.place_outlined,
+                size: 13,
+                color: AppColors.muted,
+              ),
+              const SizedBox(width: 2),
+              Expanded(
+                child: Text(
+                  locationText,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  softWrap: true,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.muted,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
+                      ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 class _MetaRow extends StatelessWidget {
   const _MetaRow({
     required this.icon,
     required this.label,
     required this.color,
+    required this.fontSize,
   });
 
   final IconData icon;
   final String label;
   final Color color;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 13, color: color),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w800,
-                  height: 1,
-                ),
-          ),
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              textDirection: TextDirection.rtl,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: color,
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.w800,
+                    height: 1.1,
+                  ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
+}
+
+String _compactExpiryLabel(String label) {
+  final value = label.trim();
+  if (value.contains('\u0627\u0644\u064a\u0648\u0645')) return '\u0627\u0644\u064a\u0648\u0645';
+  if (value.contains('\u063a\u062f\u0627\u064b')) return '\u063a\u062f\u064b\u0627';
+  if (value.contains('\u064a\u0648\u0645\u064a\u0646')) return '\u064a\u0648\u0645\u0627\u0646';
+
+  final days = int.tryParse(RegExp(r'[0-9]+').firstMatch(value)?.group(0) ?? '');
+  if (days == null) return value;
+  if (days <= 0) return '\u0627\u0644\u064a\u0648\u0645';
+  if (days == 1) return '\u063a\u062f\u064b\u0627';
+  if (days == 2) return '\u064a\u0648\u0645\u0627\u0646';
+  return '$days \u0623\u064a\u0627\u0645';
 }
 
 class _DealImageFallback extends StatelessWidget {

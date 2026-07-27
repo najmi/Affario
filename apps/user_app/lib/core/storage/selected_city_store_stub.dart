@@ -11,4 +11,11 @@ class _StubSelectedCityStore implements SelectedCityStore {
 
   @override
   Future<void> writeSelectedCity(String city) async {}
+
+  @override
+  Future<SelectedLocationPreference?> readSelectedLocation() async => null;
+
+  @override
+  Future<void> writeSelectedLocation(
+      SelectedLocationPreference preference) async {}
 }

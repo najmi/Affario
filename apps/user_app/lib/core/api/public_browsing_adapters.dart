@@ -22,7 +22,7 @@ MockDeal offerToMock(PublicOffer offer) {
       fallback: '\u0645\u062a\u062c\u0631 Affario',
     ),
     category: approvedCategoryLabelFromRaw(offer.category?.nameAr),
-    area: safeLocationText(offer.branch?.address),
+    area: compactLocationText(offer.branch?.address),
     discountLabel: offer.displayDiscountLabel ??
         (offer.discountValue == null ? '' : '${offer.discountValue!.round()}%'),
     endsIn: _endsIn(offer.endDate),
@@ -31,6 +31,8 @@ MockDeal offerToMock(PublicOffer offer) {
       fallback:
           '\u064a\u0631\u062c\u0649 \u0627\u0644\u062a\u0623\u0643\u062f \u0645\u0646 \u062a\u0648\u0641\u0631 \u0627\u0644\u0639\u0631\u0636 \u0642\u0628\u0644 \u0627\u0644\u0632\u064a\u0627\u0631\u0629.',
     ),
+    discountPercent:
+        offer.discountType == 'percentage' ? offer.discountValue : null,
     imageUrl: ImageUrlHelper.resolve(offer.imageUrl),
     storeId: offer.store?.id,
     categoryId: offer.category?.id,
@@ -78,6 +80,64 @@ MockStore storeToMock(PublicStore store) {
     longitude: store.longitude,
     shareUrl: '/stores/${store.id}',
   );
+}
+
+String compactLocationText(String? value) {
+  final text = safeLocationText(value);
+  if (text == 'الموقع غير محدد') return text;
+
+  final parts = text
+      .split(RegExp(r'[،,/\\|\n\r]+'))
+      .map((part) => part.trim())
+      .where((part) => part.isNotEmpty)
+      .toList(growable: false);
+
+  if (parts.isEmpty) return text;
+
+  // Addresses commonly arrive as: street, area, city.
+  // Prefer the most useful compact neighborhood segment rather than
+  // a generic street description such as "شارع رئيسي".
+  const genericParts = {
+    'شارع رئيسي',
+    'الشارع الرئيسي',
+    'طريق رئيسي',
+    'الطريق الرئيسي',
+    'شارع',
+    'طريق',
+  };
+
+  final usefulParts = parts
+      .where((part) => !genericParts.contains(part))
+      .toList(growable: false);
+  if (usefulParts.isEmpty) return parts.last;
+
+  // Common address shapes:
+  // street, area, city  -> choose area
+  // area, city          -> choose area
+  // city / area         -> keep both in a compact readable form
+  if (usefulParts.length >= 3) {
+    return usefulParts[usefulParts.length - 2];
+  }
+  if (usefulParts.length == 2) {
+    final first = usefulParts.first;
+    final second = usefulParts.last;
+    final knownCities = {
+      'طرابلس',
+      'بنغازي',
+      'مصراتة',
+      'الزاوية',
+      'سبها',
+      'زليتن',
+      'الخمس',
+      'البيضاء',
+      'درنة',
+      'طبرق',
+    };
+    if (knownCities.contains(first)) return '$first / $second';
+    if (knownCities.contains(second)) return '$second / $first';
+    return first;
+  }
+  return usefulParts.first;
 }
 
 String safeLocationText(String? value) {

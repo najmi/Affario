@@ -6,97 +6,248 @@ import '../../app/router/app_routes.dart';
 import '../../app/theme/app_colors.dart';
 import '../../core/api/public_api_service.dart';
 import '../../core/api/public_browsing_adapters.dart';
+import '../../core/api/public_api_models.dart';
 import '../../core/models/category_display_config.dart';
-import '../../core/models/search_intent.dart';
+import '../../core/search/unified_search.dart';
+import '../../core/search/pagination_state.dart';
 import '../../core/mock_data/mock_models.dart';
-import '../../core/utils/city_search_query.dart';
-import '../../core/utils/pilot_area_filter.dart';
+import '../../core/state/selected_city_state.dart';
 import '../../core/utils/refresh_throttle.dart';
 import '../../core/widgets/app_section_header.dart';
 import '../../core/widgets/deal_card.dart';
+import '../../core/widgets/scroll_to_top_button.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/filter_pill.dart';
 import '../../core/widgets/smart_chip.dart';
+import '../../core/widgets/smart_facet_picker_sheet.dart';
 import 'deal_details_sheet.dart';
+import '../search/search_result_total.dart';
 
 class DealsListScreen extends StatefulWidget {
-  const DealsListScreen({super.key});
+  const DealsListScreen({
+    super.key,
+    this.initialSort = 'latest',
+    this.initialCategoryId,
+    this.initialCategoryLabel,
+  });
+
+  final String initialSort;
+  final String? initialCategoryId;
+  final String? initialCategoryLabel;
 
   @override
-  State<DealsListScreen> createState() => _DealsListScreenState();
+  State<DealsListScreen> createState() => DealsListScreenState();
 }
 
-class _DealsListScreenState extends State<DealsListScreen> {
+class DealsListScreenState extends State<DealsListScreen> {
   final _api = PublicApiService();
   final _refreshThrottle = RefreshThrottle();
   final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
+  final _pagination = PaginationState<MockDeal>(idOf: (deal) => deal.id);
+  final _locationState = SelectedCityState.instance;
 
   Timer? _searchDebounce;
-  bool _loading = true;
+  bool _showScrollToTop = false;
   String? _error;
-  String _sort = 'latest';
+  late String _sort;
+  bool _createdToday = false;
+  bool _endingToday = false;
+  DateTime? _dayStartUtc;
+  DateTime? _dayEndUtc;
   String? _categoryId;
   String? _categoryLabel;
   String? _areaLabel;
+  late String _locationKey;
   List<CategoryFilterOption> _categoryOptions = const [];
-  List<MockDeal> _deals = const [];
+  PublicFacets _facets = const PublicFacets();
 
   @override
   void initState() {
     super.initState();
-    _loadDeals();
+    _sort = widget.initialSort;
+    _categoryId = widget.initialCategoryId;
+    _categoryLabel = widget.initialCategoryLabel;
+    _areaLabel = _locationState.area;
+    _locationKey = _currentLocationKey;
+    _locationState.addListener(_onSharedLocationChanged);
+    _scrollController.addListener(_onScroll);
+    _resetAndLoadDeals();
   }
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _locationState.removeListener(_onSharedLocationChanged);
+    _scrollController.dispose();
     _searchController.dispose();
     _api.close();
     super.dispose();
   }
 
-  Future<void> _loadDeals() async {
+  void _onScroll() {
+    _updateScrollToTopVisibility();
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter <= 300)
+      _loadDeals(nextPage: true);
+  }
+
+  void _updateScrollToTopVisibility() {
+    if (!_scrollController.hasClients) return;
+    final shouldShow = _scrollController.offset >= scrollToTopThreshold;
+    if (shouldShow == _showScrollToTop) return;
+    setState(() => _showScrollToTop = shouldShow);
+  }
+
+  void _animateToTop() {
+    if (!_scrollController.hasClients || _scrollController.offset <= 0) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void applyHomeFilter({
+    String? categoryId,
+    String? categoryLabel,
+    String? sort,
+    bool? createdToday,
+    bool? endingToday,
+    bool preserveCategory = false,
+  }) {
+    final area = _locationState.area;
+    final requestedCategoryId = preserveCategory ? _categoryId : categoryId;
+    final requestedCategoryLabel =
+        preserveCategory ? _categoryLabel : categoryLabel;
+    final requestedSort = sort ?? _sort;
+    final requestedCreatedToday =
+        createdToday ?? (endingToday == null ? _createdToday : false);
+    final requestedEndingToday =
+        endingToday ?? (createdToday == null ? _endingToday : false);
+    final refreshDayBounds = createdToday != null || endingToday != null;
+    final requestedDayBounds = requestedCreatedToday || requestedEndingToday
+        ? refreshDayBounds || _dayStartUtc == null || _dayEndUtc == null
+            ? _currentDeviceDayBoundsUtc()
+            : [_dayStartUtc!, _dayEndUtc!]
+        : null;
+    if (_categoryId == requestedCategoryId &&
+        _categoryLabel == requestedCategoryLabel &&
+        _areaLabel == area &&
+        _sort == requestedSort &&
+        _createdToday == requestedCreatedToday &&
+        _endingToday == requestedEndingToday &&
+        sort == null &&
+        createdToday == null &&
+        endingToday == null) {
+      return;
+    }
     setState(() {
-      _loading = true;
-      _error = null;
+      _categoryId = requestedCategoryId;
+      _categoryLabel = requestedCategoryLabel;
+      _areaLabel = area;
+      _sort = requestedSort;
+      _createdToday = requestedCreatedToday;
+      _endingToday = requestedEndingToday;
+      _dayStartUtc = requestedDayBounds?[0];
+      _dayEndUtc = requestedDayBounds?[1];
     });
+    _scrollToTop();
+    _resetAndLoadDeals();
+  }
+
+  String get _currentLocationKey =>
+      '${_locationState.cityId ?? ''}|${_locationState.areaId ?? ''}';
+
+  void _onSharedLocationChanged() {
+    final key = _currentLocationKey;
+    if (_locationKey == key) return;
+    _locationKey = key;
+    setState(() => _areaLabel = _locationState.area);
+    _scrollToTop();
+    _resetAndLoadDeals();
+  }
+
+  void _scrollToTop() {
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+  }
+
+  Future<void> _resetAndLoadDeals() async {
+    _pagination.reset();
+    await _loadDeals();
+  }
+
+  Future<void> _loadDeals({bool nextPage = false}) async {
+    final generation = _pagination.generation;
+    final initial = !nextPage;
+    if (!_pagination.begin(requestGeneration: generation, initial: initial))
+      return;
+    if (mounted)
+      setState(() {
+        if (initial) _error = null;
+      });
     try {
       await _ensureCategoryOptions();
-      final cityQuery = CitySearchQuery.parse(_searchController.text);
-      final searchIntent = SearchIntent.parse(cityQuery.searchText ?? '');
+      final unifiedQuery = UnifiedSearchQuery.parse(_searchController.text);
+      final searchIntent = unifiedQuery.intent;
       final categoryOption = _categoryId == null
           ? _categoryOptionFor(searchIntent.categoryConfig)
           : null;
       final effectiveCategoryId = _categoryId ?? categoryOption?.categoryId;
       final effectiveCategoryLabel = _categoryLabel ?? categoryOption?.label;
+      final request = UnifiedSearchRequestBuilder.build(
+        unifiedQuery,
+        categoryIntentMapped:
+            searchIntent.categoryConfig == null || categoryOption != null,
+        catalog: _locationState.cities.isEmpty
+            ? null
+            : PublicLocationCatalog(cities: _locationState.cities),
+        sharedCityId: _locationState.cityId,
+        sharedAreaId: _locationState.areaId,
+      );
+      if (generation != _pagination.generation) return;
+      if (searchIntent.hasInvalidDiscountPercent) {
+        _pagination.complete(
+            requestGeneration: generation,
+            responsePage: 1,
+            responseTotal: 0,
+            responseItems: const []);
+        if (mounted) setState(() {});
+        return;
+      }
       final response = await _api.fetchOffers(
-        q: _searchQueryText(cityQuery, searchIntent, categoryOption),
+        q: request.text,
         categoryId: effectiveCategoryId,
-        limit: 30,
+        cityId: request.cityId,
+        areaId: request.areaId,
+        minDiscount: request.minDiscount,
+        createdToday: _createdToday ? true : null,
+        endingToday: _endingToday ? true : null,
+        dayStartUtc: _dayStartUtc,
+        dayEndUtc: _dayEndUtc,
+        page: nextPage ? _pagination.page + 1 : 1,
+        limit: _pagination.limit,
         sort: _sort,
       );
       if (!mounted) return;
-      setState(() {
-        _deals = cityQuery
-            .filterDeals(
-                response.data.items.map(offerToMock).toList(growable: false))
-            .where((deal) => _areaLabel == null
-                ? true
-                : matchesPilotArea(deal.area, _areaLabel!) ||
-                    matchesPilotArea(deal.locationAddress, _areaLabel!))
-            .map((deal) => effectiveCategoryLabel == null
-                ? deal
-                : _dealWithCategoryLabel(deal, effectiveCategoryLabel))
-            .toList(growable: false);
-        _deals =
-            searchIntent.filterDealsByDiscount(_deals).toList(growable: false);
-        _loading = false;
-      });
+      final deals = response.data.items
+          .map(offerToMock)
+          .map((deal) => effectiveCategoryLabel == null
+              ? deal
+              : _dealWithCategoryLabel(deal, effectiveCategoryLabel))
+          .toList(growable: false);
+      _facets = response.data.facets;
+      _pagination.complete(
+          requestGeneration: generation,
+          responsePage: response.data.pagination.page,
+          responseTotal: response.data.pagination.total,
+          responseItems: deals);
+      setState(() {});
     } catch (_) {
-      if (!mounted) return;
+      _pagination.fail(requestGeneration: generation, error: _);
+      if (!mounted || !initial) return;
       setState(() {
         _error = 'تعذر تحميل العروض حالياً';
-        _loading = false;
       });
     }
   }
@@ -114,79 +265,100 @@ class _DealsListScreenState extends State<DealsListScreen> {
   }
 
   bool get _hasActiveSearch => _activeSearchText != null;
-  bool get _hasActiveFilters => _categoryId != null || _areaLabel != null;
+  bool get _hasActiveFilters =>
+      _categoryId != null || _areaLabel != null;
   bool get _hasActiveQueryIntent {
-    final cityQuery = CitySearchQuery.parse(_searchController.text);
-    return SearchIntent.parse(cityQuery.searchText ?? '').hasStructuredSearch;
+    return UnifiedSearchQuery.parse(_searchController.text)
+        .intent
+        .hasStructuredSearch;
   }
 
   void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 450), () {
       if (!mounted) return;
-      _loadDeals();
+      _resetAndLoadDeals();
     });
   }
 
   void _setSort(String sort) {
     if (_sort == sort) return;
     setState(() => _sort = sort);
-    _loadDeals();
+    _resetAndLoadDeals();
+  }
+
+  List<DateTime> _currentDeviceDayBoundsUtc() {
+    final now = DateTime.now();
+    final localStart = DateTime(now.year, now.month, now.day);
+    final localEnd = localStart.add(const Duration(days: 1));
+    return [localStart.toUtc(), localEnd.toUtc()];
   }
 
   Future<void> _pickCategory() async {
-    try {
-      final response = await _api.fetchCategories();
-      final options = buildCategoryFilterOptions(response.data);
-      _categoryOptions = options;
-      if (!mounted) return;
-      await showModalBottomSheet<void>(
-        context: context,
-        builder: (context) => _CategoryPickerSheet(
-          title: 'اختر الفئة',
-          options: options,
-          selectedCategoryId: _categoryId,
-          selectedCategoryLabel: _categoryLabel,
-          onSelect: (category) {
-            Navigator.of(context).pop();
-            setState(() {
-              _categoryId = category.categoryId;
-              _categoryLabel = category.label;
-            });
-            _loadDeals();
-          },
-          onClear: () {
-            Navigator.of(context).pop();
-            setState(() {
-              _categoryId = null;
-              _categoryLabel = null;
-            });
-            _loadDeals();
-          },
-        ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      _showMessage('تعذر تحميل الفئات، حاول لاحقاً');
+    final options = _facets.categories;
+    if (options.isEmpty) {
+      _showMessage('لا توجد فئات متاحة حالياً');
+      return;
     }
-  }
-
-  Future<void> _pickArea() async {
     await showModalBottomSheet<void>(
       context: context,
       isDismissible: true,
       enableDrag: true,
-      builder: (context) => _AreaPickerSheet(
-        selectedArea: _areaLabel,
-        onSelect: (area) {
+      builder: (context) => SmartFacetPickerSheet(
+        title: 'اختر الفئة',
+        allLabel: 'كل الفئات',
+        allCount: _facets.categoriesTotal,
+        options: options,
+        selectedId: _categoryId,
+        icon: Icons.category_outlined,
+        onSelect: (category) {
           Navigator.of(context).pop();
-          setState(() => _areaLabel = area);
-          _loadDeals();
+          setState(() {
+            _categoryId = category.id;
+            _categoryLabel = category.name;
+          });
+          _resetAndLoadDeals();
         },
         onClear: () {
           Navigator.of(context).pop();
-          setState(() => _areaLabel = null);
-          _loadDeals();
+          setState(() {
+            _categoryId = null;
+            _categoryLabel = null;
+          });
+          _resetAndLoadDeals();
+        },
+      ),
+    );
+  }
+
+  Future<void> _pickArea() async {
+    final options = _facets.areas;
+    if (options.isEmpty) {
+      _showMessage('لا توجد مناطق متاحة ضمن المدينة الحالية');
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isDismissible: true,
+      enableDrag: true,
+      builder: (context) => SmartFacetPickerSheet(
+        title: 'اختر المنطقة',
+        allLabel: 'كل المناطق',
+        allCount: _facets.areasTotal,
+        options: options,
+        selectedId: _locationState.areaId,
+        icon: Icons.place_outlined,
+        onSelect: (area) {
+          Navigator.of(context).pop();
+          _locationState.setArea(
+            area.name,
+            id: area.id,
+            parentCityId: _locationState.cityId,
+          );
+        },
+        onClear: () {
+          Navigator.of(context).pop();
+          _locationState.setArea(null);
         },
       ),
     );
@@ -194,17 +366,19 @@ class _DealsListScreenState extends State<DealsListScreen> {
 
   void _clearSearch() {
     _searchController.clear();
-    _loadDeals();
+    _resetAndLoadDeals();
   }
 
-  void _clearFilters() {
-    _searchController.clear();
+  void _clearAreaForEmptyState() {
+    _locationState.setArea(null);
+  }
+
+  void _clearCategoryForEmptyState() {
     setState(() {
       _categoryId = null;
       _categoryLabel = null;
-      _areaLabel = null;
     });
-    _loadDeals();
+    _resetAndLoadDeals();
   }
 
   Future<void> _ensureCategoryOptions() async {
@@ -225,22 +399,6 @@ class _DealsListScreenState extends State<DealsListScreen> {
     return null;
   }
 
-  String? _searchQueryText(
-    CitySearchQuery cityQuery,
-    SearchIntent intent,
-    CategoryFilterOption? categoryOption,
-  ) {
-    if (_activeSearchText == null && !intent.hasStructuredSearch) return null;
-    final categoryMapped =
-        intent.categoryConfig == null || categoryOption != null;
-    if (intent.hasStructuredSearch && categoryMapped) return intent.searchText;
-    return cityQuery.searchText;
-  }
-
-  void _showDeferredFilter() {
-    _showMessage('سيتم تفعيل هذا الفلتر لاحقاً');
-  }
-
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
@@ -248,9 +406,12 @@ class _DealsListScreenState extends State<DealsListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return RefreshIndicator(
-      onRefresh: () => _refreshThrottle.run(_loadDeals),
-      child: ListView(
+    return Stack(
+      children: [
+        RefreshIndicator(
+          onRefresh: () => _refreshThrottle.run(_resetAndLoadDeals),
+          child: ListView(
+        controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 96),
         children: [
@@ -258,9 +419,10 @@ class _DealsListScreenState extends State<DealsListScreen> {
           const SizedBox(height: 12),
           TextField(
             controller: _searchController,
+            autofocus: true,
             textInputAction: TextInputAction.search,
             onChanged: _onSearchChanged,
-            onSubmitted: (_) => _loadDeals(),
+            onSubmitted: (_) => _resetAndLoadDeals(),
             decoration: InputDecoration(
               hintText: 'ابحث عن عرض أو منتج',
               hintStyle: TextStyle(color: AppColors.muted.withAlpha(150)),
@@ -279,6 +441,14 @@ class _DealsListScreenState extends State<DealsListScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          Text(
+            'ترتيب حسب',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: AppColors.blueDark,
+                  fontWeight: FontWeight.w900,
+                ),
+          ),
+          const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -290,18 +460,34 @@ class _DealsListScreenState extends State<DealsListScreen> {
                 ),
                 const SizedBox(width: 8),
                 SmartChip(
-                  label: 'ينتهي قريباً',
+                  label: 'الأقرب انتهاءً',
                   selected: _sort == 'ending_soon',
                   onTap: () => _setSort('ending_soon'),
                 ),
                 const SizedBox(width: 8),
-                SmartChip(label: 'الأعلى خصماً', onTap: _showDeferredFilter),
+                SmartChip(
+                  label: 'الأعلى خصماً',
+                  selected: _sort == 'highest_discount',
+                  onTap: () => _setSort('highest_discount'),
+                ),
                 const SizedBox(width: 8),
-                SmartChip(label: 'قريب منك', onTap: _showDeferredFilter),
+                SmartChip(
+                  label: 'الأكثر شيوعاً',
+                  selected: _sort == 'popular',
+                  onTap: () => _setSort('popular'),
+                ),
               ],
             ),
           ),
           const SizedBox(height: 12),
+          Text(
+            'تصفية',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: AppColors.blueDark,
+                  fontWeight: FontWeight.w900,
+                ),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               FilterPill(
@@ -318,7 +504,11 @@ class _DealsListScreenState extends State<DealsListScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          if (_loading)
+          if (!_pagination.isInitialLoading && _error == null)
+            SearchResultTotal(count: _pagination.total, stores: false),
+          if (!_pagination.isInitialLoading && _error == null)
+            const SizedBox(height: 8),
+          if (_pagination.isInitialLoading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 28),
               child: Center(child: Text('جاري تحميل العروض...')),
@@ -331,29 +521,22 @@ class _DealsListScreenState extends State<DealsListScreen> {
               actionLabel: 'إعادة المحاولة',
               onAction: _loadDeals,
             )
-          else if (_deals.isEmpty)
+          else if (_pagination.items.isEmpty &&
+              (_hasActiveSearch || _hasActiveFilters || _hasActiveQueryIntent))
+            _filteredEmptyState()
+          else if (_pagination.items.isEmpty)
             EmptyState(
-              title: _hasActiveSearch || _hasActiveFilters
-                  ? _emptyFilteredTitle()
-                  : 'لا توجد عروض حالياً',
-              message: _hasActiveSearch || _hasActiveFilters
-                  ? 'جرّب تغيير كلمة البحث أو إزالة الفلاتر'
-                  : 'جرّب تحديث العروض أو العودة لاحقاً.',
+              title: 'لا توجد عروض حالياً',
+              message: 'جرّب تحديث العروض أو العودة لاحقاً.',
               icon: Icons.local_offer_outlined,
-              actionLabel:
-                  _hasActiveSearch || _hasActiveFilters || _hasActiveQueryIntent
-                      ? 'إزالة الفلاتر'
-                      : 'إعادة التحميل',
-              onAction:
-                  _hasActiveSearch || _hasActiveFilters || _hasActiveQueryIntent
-                      ? _clearFilters
-                      : _loadDeals,
+              actionLabel: 'إعادة التحميل',
+              onAction: _loadDeals,
               secondaryActionLabel: 'اقتراح متجر',
               onSecondaryAction: () =>
                   Navigator.of(context).pushNamed(AppRoutes.requestStore),
             )
           else
-            ..._deals.map(
+            ..._pagination.items.map(
               (deal) => Padding(
                 padding: const EdgeInsets.only(bottom: 14),
                 child: DealCard(
@@ -366,14 +549,37 @@ class _DealsListScreenState extends State<DealsListScreen> {
                 ),
               ),
             ),
+          if (_pagination.isLoadingMore)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Center(
+                  child: SizedBox(
+                      height: 22,
+                      width: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2))),
+            )
+          else if (_pagination.nextPageError != null)
+            Center(
+                child: TextButton(
+                    onPressed: () => _loadDeals(nextPage: true),
+                    child: const Text('إعادة المحاولة'))),
         ],
-      ),
+          ),
+        ),
+        PositionedDirectional(
+          end: 18,
+          bottom: 18,
+          child: ScrollToTopButton(
+            visible: _showScrollToTop,
+            onPressed: _animateToTop,
+          ),
+        ),
+      ],
     );
   }
 
   String _emptyFilteredTitle() {
-    final cityQuery = CitySearchQuery.parse(_searchController.text);
-    final intent = SearchIntent.parse(cityQuery.searchText ?? '');
+    final intent = UnifiedSearchQuery.parse(_searchController.text).intent;
     if (intent.minimumDiscountPercent != null) {
       return 'لا توجد عروض بخصم ${intent.minimumDiscountPercent}% أو أكثر حالياً';
     }
@@ -382,6 +588,45 @@ class _DealsListScreenState extends State<DealsListScreen> {
     if (label != null) return 'لا توجد نتائج ضمن فئة $label حالياً';
     if (_areaLabel != null) return 'لا توجد عروض في $_areaLabel حالياً';
     return 'لا توجد عروض مطابقة حالياً';
+  }
+
+  Widget _filteredEmptyState() {
+    return Column(
+      children: [
+        EmptyState(
+          title: _emptyFilteredTitle(),
+          message: _areaLabel != null
+              ? 'جرّب عرض النتائج في كل مناطق المدينة أو إزالة فلتر الفئة.'
+              : 'جرّب تغيير كلمة البحث أو إزالة فلتر الفئة.',
+          icon: Icons.local_offer_outlined,
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            if (_areaLabel != null)
+              FilledButton.tonalIcon(
+                onPressed: _clearAreaForEmptyState,
+                icon: const Icon(Icons.public_outlined),
+                label: const Text('عرض النتائج في كل مناطق المدينة'),
+              ),
+            if (_categoryId != null)
+              OutlinedButton.icon(
+                onPressed: _clearCategoryForEmptyState,
+                icon: const Icon(Icons.category_outlined),
+                label: const Text('إزالة فلتر الفئة'),
+              ),
+            OutlinedButton.icon(
+              onPressed: _pickArea,
+              icon: const Icon(Icons.place_outlined),
+              label: const Text('تغيير المنطقة'),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 }
 
@@ -395,6 +640,7 @@ MockDeal _dealWithCategoryLabel(MockDeal deal, String label) {
     discountLabel: deal.discountLabel,
     endsIn: deal.endsIn,
     availabilityNote: deal.availabilityNote,
+    discountPercent: deal.discountPercent,
     imageUrl: deal.imageUrl,
     storeId: deal.storeId,
     categoryId: deal.categoryId,
@@ -404,100 +650,4 @@ MockDeal _dealWithCategoryLabel(MockDeal deal, String label) {
     latitude: deal.latitude,
     longitude: deal.longitude,
   );
-}
-
-class _CategoryPickerSheet extends StatelessWidget {
-  const _CategoryPickerSheet({
-    required this.title,
-    required this.options,
-    required this.selectedCategoryId,
-    required this.selectedCategoryLabel,
-    required this.onSelect,
-    required this.onClear,
-  });
-
-  final String title;
-  final List<CategoryFilterOption> options;
-  final String? selectedCategoryId;
-  final String? selectedCategoryLabel;
-  final ValueChanged<CategoryFilterOption> onSelect;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(18),
-        shrinkWrap: true,
-        children: [
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
-          ),
-          const SizedBox(height: 10),
-          ListTile(
-            leading: const Icon(Icons.clear),
-            title: const Text('كل الفئات'),
-            selected: selectedCategoryId == null,
-            onTap: onClear,
-          ),
-          for (final category in options)
-            ListTile(
-              leading:
-                  Icon(category.config.icon, color: category.config.iconColor),
-              title: Text(category.label),
-              selected: selectedCategoryId == category.categoryId &&
-                  selectedCategoryLabel == category.label,
-              onTap: () => onSelect(category),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AreaPickerSheet extends StatelessWidget {
-  const _AreaPickerSheet({
-    required this.selectedArea,
-    required this.onSelect,
-    required this.onClear,
-  });
-
-  final String? selectedArea;
-  final ValueChanged<String> onSelect;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(18),
-        shrinkWrap: true,
-        children: [
-          Text(
-            'اختر المنطقة',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
-          ),
-          const SizedBox(height: 10),
-          ListTile(
-            leading: const Icon(Icons.clear),
-            title: const Text('كل المناطق'),
-            selected: selectedArea == null,
-            onTap: onClear,
-          ),
-          for (final area in pilotAreaFilterOptions)
-            ListTile(
-              leading: const Icon(Icons.place_outlined),
-              title: Text(area),
-              selected: selectedArea == area,
-              onTap: () => onSelect(area),
-            ),
-        ],
-      ),
-    );
-  }
 }

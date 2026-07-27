@@ -4,12 +4,14 @@ class MockCategory {
     required this.name,
     required this.icon,
     required this.colorValue,
+    this.activeOffersCount,
   });
 
   final String? id;
   final String name;
   final String icon;
   final int colorValue;
+  final int? activeOffersCount;
 }
 
 class MockArea {
@@ -68,6 +70,7 @@ class MockDeal {
     required this.discountLabel,
     required this.endsIn,
     required this.availabilityNote,
+    this.discountPercent,
     this.imageUrl,
     this.storeId,
     this.categoryId,
@@ -76,6 +79,8 @@ class MockDeal {
     this.locationAddress,
     this.latitude,
     this.longitude,
+    this.storePhone,
+    this.storeWhatsApp,
   });
 
   final String id;
@@ -86,6 +91,7 @@ class MockDeal {
   final String discountLabel;
   final String endsIn;
   final String availabilityNote;
+  final double? discountPercent;
   final String? imageUrl;
   final String? storeId;
   final String? categoryId;
@@ -94,4 +100,6 @@ class MockDeal {
   final String? locationAddress;
   final double? latitude;
   final double? longitude;
+  final String? storePhone;
+  final String? storeWhatsApp;
 }

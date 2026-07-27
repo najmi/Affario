@@ -4,10 +4,13 @@ import '../../app/theme/app_colors.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/public_api_service.dart';
 import '../../core/api/public_browsing_adapters.dart';
+import '../../core/api/public_api_models.dart' show PublicStore;
 import '../../core/mock_data/mock_models.dart';
 import '../../core/widgets/affario_network_image.dart';
 import '../../core/widgets/favorite_action_button.dart';
 import '../../core/widgets/share_options_sheet.dart';
+import '../../core/utils/external_action_helper.dart';
+import '../stores/store_details_screen.dart';
 
 void showDealDetailsSheet(BuildContext context, MockDeal deal) {
   showModalBottomSheet<void>(
@@ -70,7 +73,16 @@ class _PublicDealDetailsLoaderState extends State<_PublicDealDetailsLoader> {
 
   Future<MockDeal> _load() async {
     final response = await _api.fetchOfferDetail(widget.offerId);
-    return offerToMock(response.data);
+    final deal = offerToMock(response.data);
+    final storeId = response.data.store?.id;
+    if (storeId == null || storeId.isEmpty) return deal;
+
+    try {
+      final storeResponse = await _api.fetchStoreDetail(storeId);
+      return _dealWithStoreContact(deal, storeResponse.data);
+    } on ApiException {
+      return deal;
+    }
   }
 
   @override
@@ -109,6 +121,23 @@ class DealDetailsSheet extends StatefulWidget {
 }
 
 class _DealDetailsSheetState extends State<DealDetailsSheet> {
+  Future<void> _openStore() async {
+    final storeId = widget.deal.storeId;
+    if (storeId == null || storeId.isEmpty) return;
+    final api = PublicApiService();
+    try {
+      final response = await api.fetchStoreDetail(storeId);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => StoreDetailsScreen(store: storeToMock(response.data)),
+        ),
+      );
+    } finally {
+      api.close();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final deal = widget.deal;
@@ -150,12 +179,27 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                       ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  deal.storeName,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: AppColors.blue,
-                        fontWeight: FontWeight.w900,
-                      ),
+                InkWell(
+                  onTap: deal.storeId == null ? null : _openStore,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          deal.storeName,
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    color: AppColors.blue,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.chevron_left, color: AppColors.blue),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Wrap(
@@ -235,28 +279,32 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                     _ActionButton(
                       icon: Icons.chat_outlined,
                       label: '\u0648\u0627\u062a\u0633\u0627\u0628',
-                      // TODO: Open WhatsApp deep link when native/link integration exists.
-                      onPressed: () => _showMockAction(
+                      onPressed: () => ExternalActionHelper.openWhatsApp(
                         context,
-                        '\u0648\u0627\u062a\u0633\u0627\u0628 \u063a\u064a\u0631 \u0645\u062a\u0648\u0641\u0631 \u0644\u0647\u0630\u0627 \u0627\u0644\u0639\u0631\u0636 \u062d\u0627\u0644\u064a\u0627\u064b',
+                        whatsapp: deal.storeWhatsApp,
+                        fallbackPhone: deal.storePhone,
+                        message:
+                            '\u0645\u0631\u062d\u0628\u0627\u064b\u060c \u0623\u0631\u064a\u062f \u0627\u0644\u0627\u0633\u062a\u0641\u0633\u0627\u0631 \u0639\u0646 \u0639\u0631\u0636 ${deal.title} \u0645\u0646 ${deal.storeName} \u0639\u0644\u0649 Affario',
                       ),
                     ),
                     _ActionButton(
                       icon: Icons.call_outlined,
                       label: '\u0627\u062a\u0635\u0627\u0644',
-                      // TODO: Open phone dialer when native/link integration exists.
-                      onPressed: () => _showMockAction(
+                      onPressed: () => ExternalActionHelper.openPhone(
                         context,
-                        '\u0631\u0642\u0645 \u0627\u0644\u0647\u0627\u062a\u0641 \u063a\u064a\u0631 \u0645\u062a\u0648\u0641\u0631 \u062d\u0627\u0644\u064a\u0627\u064b',
+                        phone: deal.storePhone,
                       ),
                     ),
                     _ActionButton(
                       icon: Icons.place_outlined,
                       label: '\u0627\u0644\u0645\u0648\u0642\u0639',
-                      // TODO: Open maps/directions when location integration exists.
-                      onPressed: () => _showMockAction(
+                      onPressed: () => ExternalActionHelper.openMap(
                         context,
-                        '\u0645\u0648\u0642\u0639 \u0627\u0644\u0639\u0631\u0636 \u063a\u064a\u0631 \u0645\u062a\u0648\u0641\u0631 \u062d\u0627\u0644\u064a\u0627\u064b',
+                        latitude: deal.latitude,
+                        longitude: deal.longitude,
+                        address: deal.locationAddress,
+                        missingMessage:
+                            '\u0645\u0648\u0642\u0639 \u0627\u0644\u0645\u062a\u062c\u0631 \u063a\u064a\u0631 \u0645\u062a\u0648\u0641\u0631 \u062d\u0627\u0644\u064a\u0627\u064b',
                       ),
                     ),
                     _ActionButton(
@@ -297,6 +345,29 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
       ),
     );
   }
+}
+
+MockDeal _dealWithStoreContact(MockDeal deal, PublicStore store) {
+  return MockDeal(
+    id: deal.id,
+    title: deal.title,
+    storeName: deal.storeName,
+    category: deal.category,
+    area: store.address?.trim().isNotEmpty == true ? store.address! : deal.area,
+    discountLabel: deal.discountLabel,
+    endsIn: deal.endsIn,
+    availabilityNote: deal.availabilityNote,
+    imageUrl: deal.imageUrl,
+    storeId: deal.storeId,
+    categoryId: deal.categoryId,
+    shareUrl: deal.shareUrl,
+    deepLink: deal.deepLink,
+    locationAddress: store.address,
+    latitude: store.latitude,
+    longitude: store.longitude,
+    storePhone: store.phone,
+    storeWhatsApp: store.whatsapp,
+  );
 }
 
 void _showMockAction(BuildContext context, String message) {

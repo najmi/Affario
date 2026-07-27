@@ -9,6 +9,7 @@ class CategoryDisplayConfig {
     required this.icon,
     required this.backgroundColor,
     required this.iconColor,
+    this.backendSlug,
     this.aliases = const [],
   });
 
@@ -17,6 +18,7 @@ class CategoryDisplayConfig {
   final IconData icon;
   final Color backgroundColor;
   final Color iconColor;
+  final String? backendSlug;
   final List<String> aliases;
 }
 
@@ -60,7 +62,18 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.local_cafe_outlined,
     backgroundColor: _bluePastel,
     iconColor: _navy,
-    aliases: ['coffee', 'cafe', 'cafes', 'قهوة', 'كافيه', 'كوفي'],
+    backendSlug: 'cafes',
+    aliases: [
+      'coffee',
+      'cafe',
+      'cafes',
+      'قهوة',
+      'قهوه',
+      'كافيه',
+      'كافيهات',
+      'كافية',
+      'كوفي',
+    ],
   ),
   CategoryDisplayConfig(
     key: 'restaurants',
@@ -68,6 +81,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.restaurant_menu_outlined,
     backgroundColor: _redPastel,
     iconColor: _red,
+    backendSlug: 'restaurants',
     aliases: ['restaurant', 'restaurants', 'food', 'أكل', 'اكل', 'مطعم'],
   ),
   CategoryDisplayConfig(
@@ -76,6 +90,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.shopping_basket_outlined,
     backgroundColor: _greenPastel,
     iconColor: _green,
+    backendSlug: 'daily-shopping',
     aliases: [
       'daily',
       'cart',
@@ -96,6 +111,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.local_pharmacy_outlined,
     backgroundColor: _bluePastel,
     iconColor: _blue,
+    backendSlug: 'health-pharmacy',
     aliases: [
       'health',
       'pharmacy',
@@ -113,6 +129,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.spa_outlined,
     backgroundColor: _redPastel,
     iconColor: _red,
+    backendSlug: 'beauty-care',
     aliases: ['beauty', 'care', 'جمال', 'عناية', 'صالون', 'مكياج', 'عطور'],
   ),
   CategoryDisplayConfig(
@@ -121,6 +138,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.cake_outlined,
     backgroundColor: _yellowPastel,
     iconColor: _gold,
+    backendSlug: 'bakery-sweets',
     aliases: [
       'bakery',
       'sweets',
@@ -137,10 +155,17 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.checkroom_outlined,
     backgroundColor: _purplePastel,
     iconColor: _purple,
+    backendSlug: 'fashion',
     aliases: [
       'clothes',
       'fashion',
       'ملابس',
+      'أزياء',
+      'ازياء',
+      'موضة',
+      'حقائب',
+      'اكسسوارات',
+      'إكسسوارات',
       'أناقة',
       'اناقه',
       'أحذية',
@@ -154,6 +179,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.headphones_outlined,
     backgroundColor: _bluePastel,
     iconColor: _navy,
+    backendSlug: 'electronics',
     aliases: [
       'electronics',
       'الكترونيات',
@@ -170,6 +196,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.devices_outlined,
     backgroundColor: _bluePastel,
     iconColor: _blue,
+    backendSlug: 'mobile-computer',
     aliases: [
       'mobile',
       'computer',
@@ -187,6 +214,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.kitchen_outlined,
     backgroundColor: _greenPastel,
     iconColor: _green,
+    backendSlug: 'home-appliances',
     aliases: [
       'appliances',
       'أجهزة منزلية',
@@ -203,6 +231,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.chair_outlined,
     backgroundColor: _yellowPastel,
     iconColor: _gold,
+    backendSlug: 'home',
     aliases: ['home', 'بيت', 'منزل', 'أثاث', 'اثاث', 'ديكور', 'مفروشات'],
   ),
   CategoryDisplayConfig(
@@ -211,6 +240,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.support_agent_outlined,
     backgroundColor: _bluePastel,
     iconColor: _navy,
+    backendSlug: 'services',
     aliases: ['service', 'services', 'خدمة', 'خدمات'],
   ),
   CategoryDisplayConfig(
@@ -219,6 +249,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.directions_car_outlined,
     backgroundColor: _bluePastel,
     iconColor: _blue,
+    backendSlug: 'cars',
     aliases: [
       'car',
       'auto',
@@ -236,6 +267,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.fitness_center_outlined,
     backgroundColor: _greenPastel,
     iconColor: _green,
+    backendSlug: 'fitness',
     aliases: ['رياضة', 'لياقة', 'sport', 'fitness', 'gym', 'جيم', 'نادي'],
   ),
   CategoryDisplayConfig(
@@ -244,6 +276,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.local_activity_outlined,
     backgroundColor: _redPastel,
     iconColor: _red,
+    backendSlug: 'entertainment',
     aliases: [
       'ترفيه',
       'تجارب',
@@ -260,6 +293,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.school_outlined,
     backgroundColor: _bluePastel,
     iconColor: _navy,
+    backendSlug: 'education',
     aliases: ['تعليم', 'دورات', 'courses', 'كورس', 'مدرسة', 'تدريب'],
   ),
   CategoryDisplayConfig(
@@ -268,6 +302,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     icon: Icons.pets_outlined,
     backgroundColor: _greenPastel,
     iconColor: _green,
+    backendSlug: 'pets',
     aliases: ['حيوانات', 'أليفة', 'اليفة', 'pets', 'قطط', 'كلاب'],
   ),
 ];
@@ -335,11 +370,17 @@ String? matchingBackendCategoryId(
   CategoryDisplayConfig config,
   List<Category> categories,
 ) {
-  for (final category in categories) {
-    if (_categoryMatchesConfigExactly(category, config)) return category.id;
+  final backendSlug = config.backendSlug;
+  if (backendSlug != null) {
+    final normalizedSlug = normalizeCategoryText(backendSlug);
+    for (final category in categories) {
+      if (normalizeCategoryText(category.slug ?? '') == normalizedSlug) {
+        return category.id;
+      }
+    }
   }
   for (final category in categories) {
-    if (categoryMatchesConfig(category, config)) return category.id;
+    if (_categoryMatchesConfigExactly(category, config)) return category.id;
   }
   return null;
 }
@@ -369,64 +410,6 @@ bool _categoryMatchesConfigExactly(
     }
   }
   return false;
-}
-
-bool categoryMatchesConfig(Category category, CategoryDisplayConfig config) {
-  final values = [
-    category.nameAr,
-    category.slug,
-    category.icon,
-  ]
-      .whereType<String>()
-      .map(normalizeCategoryText)
-      .where((value) => value.isNotEmpty);
-
-  final aliases = [
-    config.label,
-    config.key,
-    ...config.aliases,
-    ..._backendBucketAliasesForKey(config.key),
-  ].map(normalizeCategoryText).where((value) => value.isNotEmpty).toList();
-
-  for (final value in values) {
-    for (final alias in aliases) {
-      if (value.contains(alias) || alias.contains(value)) return true;
-    }
-  }
-  return false;
-}
-
-List<String> _backendBucketAliasesForKey(String key) {
-  const food = ['مطاعم ومقاهي', 'restaurants-cafes', 'food'];
-  const shopping = ['تسوق', 'shopping', 'retail'];
-  const services = ['ترفيه وخدمات', 'services', 'entertainment-services'];
-
-  if (const {'cafes', 'restaurants', 'bakery_sweets'}.contains(key)) {
-    return food;
-  }
-  if (const {
-    'daily_shopping',
-    'health_pharmacy',
-    'beauty_care',
-    'fashion',
-    'electronics',
-    'mobile_computer',
-    'home_appliances',
-    'home',
-  }.contains(key)) {
-    return shopping;
-  }
-  if (const {
-    'services',
-    'cars',
-    'fitness',
-    'entertainment',
-    'education',
-    'pets',
-  }.contains(key)) {
-    return services;
-  }
-  return const [];
 }
 
 List<CategoryFilterOption> buildCategoryFilterOptions(

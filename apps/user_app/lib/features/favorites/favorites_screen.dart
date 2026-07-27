@@ -16,7 +16,9 @@ import '../stores/store_details_screen.dart';
 import 'favorites_controller.dart';
 
 class FavoritesScreen extends StatefulWidget {
-  const FavoritesScreen({super.key});
+  const FavoritesScreen({super.key, this.onOpenOffersTab});
+
+  final VoidCallback? onOpenOffersTab;
 
   @override
   State<FavoritesScreen> createState() => _FavoritesScreenState();
@@ -43,7 +45,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         final controller = FavoritesController.instance;
 
         if (!session.isAuthenticated) {
-          return const _GuestFavorites();
+          return _GuestFavorites(onOpenOffersTab: widget.onOpenOffersTab);
         }
 
         if (controller.loading) {
@@ -86,15 +88,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                   icon: Icons.favorite_border,
                   actionLabel:
                       '\u062a\u0635\u0641\u062d \u0627\u0644\u0639\u0631\u0648\u0636',
-                  onAction: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          '\u0627\u0641\u062a\u062d \u062a\u0628\u0648\u064a\u0628 \u0627\u0644\u0639\u0631\u0648\u0636 \u0645\u0646 \u0627\u0644\u0623\u0633\u0641\u0644',
-                        ),
-                      ),
-                    );
-                  },
+                  onAction: widget.onOpenOffersTab,
                 ),
               ] else ...[
                 if (controller.error != null) ...[
@@ -186,7 +180,9 @@ class _FavoritesScaffold extends StatelessWidget {
 }
 
 class _GuestFavorites extends StatelessWidget {
-  const _GuestFavorites();
+  const _GuestFavorites({this.onOpenOffersTab});
+
+  final VoidCallback? onOpenOffersTab;
 
   @override
   Widget build(BuildContext context) {
@@ -203,15 +199,7 @@ class _GuestFavorites extends StatelessWidget {
           onAction: () => Navigator.of(context).pushNamed(AppRoutes.login),
           secondaryActionLabel:
               '\u062a\u0635\u0641\u062d \u0627\u0644\u0639\u0631\u0648\u0636',
-          onSecondaryAction: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  '\u0627\u0641\u062a\u062d \u062a\u0628\u0648\u064a\u0628 \u0627\u0644\u0639\u0631\u0648\u0636 \u0645\u0646 \u0627\u0644\u0623\u0633\u0641\u0644',
-                ),
-              ),
-            );
-          },
+          onSecondaryAction: onOpenOffersTab,
         ),
       ],
     );

@@ -54,24 +54,49 @@ class CategoryCard extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Container(
-                  width: compact ? 48 : 56,
-                  height: compact ? 48 : 56,
-                  decoration: BoxDecoration(
-                    color: visual.backgroundColor,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    visual.icon,
-                    color: visual.iconColor,
-                    size: compact ? 25 : 30,
-                  ),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: compact ? 48 : 56,
+                      height: compact ? 48 : 56,
+                      decoration: BoxDecoration(
+                        color: visual.backgroundColor,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(visual.icon,
+                          color: visual.iconColor, size: compact ? 25 : 30),
+                    ),
+                    if (category.activeOffersCount != null)
+                      PositionedDirectional(
+                        top: -5,
+                        end: -8,
+                        child: Container(
+                          constraints:
+                              const BoxConstraints(minWidth: 20, minHeight: 20),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 5, vertical: 2),
+                          decoration: BoxDecoration(
+                              color: visual.iconColor,
+                              borderRadius: BorderRadius.circular(999),
+                              border:
+                                  Border.all(color: Colors.white, width: 2)),
+                          child: Text('${category.activeOffersCount}',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1)),
+                        ),
+                      ),
+                  ],
                 ),
                 SizedBox(height: compact ? 7 : 10),
                 Flexible(
                   child: Text(
                     category.name,
-                    maxLines: compact ? 2 : 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     textScaler: MediaQuery.textScalerOf(context)

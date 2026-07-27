@@ -17,27 +17,69 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _currentIndex = 2;
+  final _offersKey = GlobalKey<DealsListScreenState>();
 
-  final _screens = const [
-    MenuScreen(),
-    FavoritesScreen(),
-    HomeScreen(),
-    StoresListScreen(),
-    DealsListScreen(),
-  ];
+  late final List<Widget> _screens;
 
   @override
   void initState() {
     super.initState();
+    _screens = [
+      const MenuScreen(),
+      FavoritesScreen(onOpenOffersTab: _showOffersTab),
+      HomeScreen(
+        onOpenOffers: _openOffersTab,
+        onOpenOffersTab: _showOffersTab,
+        onOpenFavoritesTab: _showFavoritesTab,
+      ),
+      const StoresListScreen(),
+      DealsListScreen(key: _offersKey),
+    ];
     AuthSession.instance.restore().then((_) {
       FavoritesController.instance.ensureLoaded();
     });
   }
 
+  void _openOffersTab({
+    String? categoryId,
+    String? categoryLabel,
+    String? sort,
+    bool? createdToday,
+    bool? endingToday,
+    bool? categoryWasSpecified,
+  }) {
+    _showOffersTab();
+    _offersKey.currentState?.applyHomeFilter(
+      categoryId: categoryId,
+      categoryLabel: categoryLabel,
+      sort: sort,
+      createdToday: createdToday,
+      endingToday: endingToday,
+      preserveCategory:
+          categoryWasSpecified != true &&
+          (sort != null || createdToday != null || endingToday != null) &&
+          categoryId == null &&
+          categoryLabel == null,
+    );
+  }
+
+  void _showOffersTab() {
+    setState(() => _currentIndex = 4);
+  }
+
+  void _showFavoritesTab() {
+    setState(() => _currentIndex = 1);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(child: _screens[_currentIndex]),
+      body: SafeArea(
+        child: IndexedStack(
+          index: _currentIndex,
+          children: _screens,
+        ),
+      ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
         onTap: (index) => setState(() => _currentIndex = index),

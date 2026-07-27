@@ -15,10 +15,14 @@ class _RequestStoreScreenState extends State<RequestStoreScreen> {
   final _storeNameController = TextEditingController();
   final _notesController = TextEditingController();
 
-  String _selectedCity = _cities.first;
-  String _selectedArea = _tripoliAreas.first;
-  String _selectedCategory = _suggestStoreCategories.first;
+  String? _selectedCity;
+  String? _selectedArea;
+  String? _selectedCategory;
   bool _submitted = false;
+  String? _storeNameError;
+  String? _cityError;
+  String? _areaError;
+  String? _categoryError;
 
   @override
   void dispose() {
@@ -34,23 +38,46 @@ class _RequestStoreScreenState extends State<RequestStoreScreen> {
     if (value == null || value == _selectedCity) return;
     setState(() {
       _selectedCity = value;
-      _selectedArea =
-          (_selectedCity == _tripoli ? _tripoliAreas : _otherCityAreas).first;
+      _selectedArea = null;
+      _cityError = null;
+      _areaError = null;
     });
   }
 
   void _submit() {
-    setState(() => _submitted = true);
+    final storeName = _storeNameController.text.trim();
+    setState(() {
+      _storeNameError = storeName.isEmpty
+          ? '\u064a\u0631\u062c\u0649 \u0625\u062f\u062e\u0627\u0644 \u0627\u0633\u0645 \u0627\u0644\u0645\u062a\u062c\u0631'
+          : null;
+      _cityError = _selectedCity == null ? 'يرجى اختيار المدينة' : null;
+      _areaError = _selectedArea == null ||
+              _selectedArea == _tripoliAreas.first ||
+              _selectedArea == _otherCityAreas.first
+          ? 'يرجى اختيار المنطقة'
+          : null;
+      _categoryError = _selectedCategory == null ? 'يرجى اختيار الفئة' : null;
+      if (_storeNameError == null &&
+          _cityError == null &&
+          _areaError == null &&
+          _categoryError == null) {
+        _submitted = true;
+      }
+    });
   }
 
   void _resetForm() {
     setState(() {
       _submitted = false;
+      _storeNameError = null;
+      _cityError = null;
+      _areaError = null;
+      _categoryError = null;
       _storeNameController.clear();
       _notesController.clear();
-      _selectedCity = _cities.first;
-      _selectedArea = _tripoliAreas.first;
-      _selectedCategory = _suggestStoreCategories.first;
+      _selectedCity = null;
+      _selectedArea = null;
+      _selectedCategory = null;
     });
   }
 
@@ -85,12 +112,19 @@ class _RequestStoreScreenState extends State<RequestStoreScreen> {
               controller: _storeNameController,
               label: 'اسم المتجر *',
               hint: 'مثال: متجر Affario التجريبي',
+              errorText: _storeNameError,
+              onChanged: (_) {
+                if (_storeNameError != null) {
+                  setState(() => _storeNameError = null);
+                }
+              },
             ),
             _DropdownField(
               label: 'المدينة *',
               value: _selectedCity,
               items: _cities,
               onChanged: _onCityChanged,
+              errorText: _cityError,
             ),
             _DropdownField(
               label: 'المنطقة *',
@@ -98,8 +132,12 @@ class _RequestStoreScreenState extends State<RequestStoreScreen> {
               items: _availableAreas,
               onChanged: (value) {
                 if (value == null) return;
-                setState(() => _selectedArea = value);
+                setState(() {
+                  _selectedArea = value;
+                  _areaError = null;
+                });
               },
+              errorText: _areaError,
             ),
             _DropdownField(
               label: 'الفئة *',
@@ -107,8 +145,12 @@ class _RequestStoreScreenState extends State<RequestStoreScreen> {
               items: _suggestStoreCategories,
               onChanged: (value) {
                 if (value == null) return;
-                setState(() => _selectedCategory = value);
+                setState(() {
+                  _selectedCategory = value;
+                  _categoryError = null;
+                });
               },
+              errorText: _categoryError,
             ),
             _TextInputField(
               controller: _notesController,
@@ -137,12 +179,14 @@ class _DropdownField extends StatelessWidget {
     required this.value,
     required this.items,
     required this.onChanged,
+    this.errorText,
   });
 
   final String label;
-  final String value;
+  final String? value;
   final List<String> items;
   final ValueChanged<String?> onChanged;
+  final String? errorText;
 
   @override
   Widget build(BuildContext context) {
@@ -165,6 +209,7 @@ class _DropdownField extends StatelessWidget {
         onChanged: onChanged,
         decoration: InputDecoration(
           labelText: label,
+          errorText: errorText,
           filled: true,
           fillColor: Colors.white,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
@@ -180,12 +225,16 @@ class _TextInputField extends StatelessWidget {
     required this.label,
     this.hint,
     this.maxLines = 1,
+    this.errorText,
+    this.onChanged,
   });
 
   final TextEditingController controller;
   final String label;
   final String? hint;
   final int maxLines;
+  final String? errorText;
+  final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -193,10 +242,12 @@ class _TextInputField extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: controller,
+        onChanged: onChanged,
         maxLines: maxLines,
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
+          errorText: errorText,
           filled: true,
           fillColor: Colors.white,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),

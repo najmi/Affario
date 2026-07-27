@@ -40,7 +40,6 @@ class _OtpScreenState extends State<OtpScreen> {
   int _resendSecondsRemaining = _resendCooldownSeconds;
   Timer? _resendTimer;
   String? _error;
-  String? _developmentOtp;
   OtpScreenArgs? _args;
 
   bool get _canResend =>
@@ -56,7 +55,6 @@ class _OtpScreenState extends State<OtpScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _args ??= ModalRoute.of(context)?.settings.arguments as OtpScreenArgs?;
-    _developmentOtp ??= _args?.developmentOtp;
     if (!_countdownStarted && _args != null) {
       _countdownStarted = true;
       _startResendCountdown(notifyImmediately: false);
@@ -146,11 +144,10 @@ class _OtpScreenState extends State<OtpScreen> {
       _error = null;
     });
     try {
-      final response = await _api.requestOtp(phone: args.phone);
+      await _api.requestOtp(phone: args.phone);
       if (!mounted) {
         return;
       }
-      setState(() => _developmentOtp = response.data.developmentOtp);
       _startResendCountdown();
     } catch (error) {
       if (mounted) {
@@ -191,26 +188,9 @@ class _OtpScreenState extends State<OtpScreen> {
                 ? '\u062a\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0637\u0644\u0628 \u0627\u0644\u062a\u062d\u0642\u0642'
                 : '\u0623\u0631\u0633\u0644\u0646\u0627 \u0631\u0645\u0632\u0627\u064b \u0625\u0644\u0649 \u0631\u0642\u0645\u0643 ${args.phone}',
           ),
-          if (_developmentOtp != null && _developmentOtp!.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.gold.withAlpha(35),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.gold.withAlpha(90)),
-              ),
-              child: Text(
-                '\u0631\u0645\u0632 \u0627\u0644\u062a\u0637\u0648\u064a\u0631: $_developmentOtp',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.blueDark,
-                    ),
-              ),
-            ),
-          ],
           const SizedBox(height: 18),
           TextField(
+            key: const ValueKey('otp-code-input'),
             controller: _codeController,
             enabled: !_loading,
             keyboardType: TextInputType.number,

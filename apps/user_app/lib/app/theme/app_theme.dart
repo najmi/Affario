@@ -20,6 +20,26 @@ class AppTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: Colors.white,
       fontFamily: 'Arial',
+      textTheme: const TextTheme(
+        headlineLarge:
+            TextStyle(fontSize: 28, fontWeight: FontWeight.w900, height: 1.15),
+        headlineMedium:
+            TextStyle(fontSize: 24, fontWeight: FontWeight.w900, height: 1.15),
+        headlineSmall:
+            TextStyle(fontSize: 22, fontWeight: FontWeight.w900, height: 1.2),
+        titleLarge:
+            TextStyle(fontSize: 20, fontWeight: FontWeight.w900, height: 1.2),
+        titleMedium:
+            TextStyle(fontSize: 17, fontWeight: FontWeight.w800, height: 1.25),
+        titleSmall:
+            TextStyle(fontSize: 15, fontWeight: FontWeight.w800, height: 1.25),
+        bodyLarge: TextStyle(fontSize: 16, height: 1.45),
+        bodyMedium: TextStyle(fontSize: 14, height: 1.4),
+        bodySmall: TextStyle(fontSize: 12.5, height: 1.35),
+        labelLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+        labelMedium: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+        labelSmall: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+      ),
       appBarTheme: const AppBarTheme(
         centerTitle: true,
         elevation: 0,
@@ -32,6 +52,10 @@ class AppTheme {
         unselectedItemColor: AppColors.muted,
         backgroundColor: Colors.white,
         elevation: 12,
+        selectedLabelStyle:
+            TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+        unselectedLabelStyle:
+            TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
       ),
       cardTheme: CardThemeData(
         color: Colors.white,

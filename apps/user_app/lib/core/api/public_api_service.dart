@@ -6,11 +6,18 @@ class PublicApiService {
 
   final ApiClient _client;
 
-  Future<ApiEnvelope<PublicHomeResponse>> fetchHome() {
+  Future<ApiEnvelope<PublicHomeResponse>> fetchHome(
+      {String? cityId, String? areaId}) {
     return _client.get(
       '/public/home',
+      queryParameters: {'cityId': cityId, 'areaId': areaId},
       parser: PublicHomeResponse.fromJson,
     );
+  }
+
+  Future<ApiEnvelope<PublicLocationCatalog>> fetchLocations() {
+    return _client.get('/public/locations',
+        parser: PublicLocationCatalog.fromJson);
   }
 
   Future<ApiEnvelope<PaginatedResult<PublicOffer>>> fetchOffers({
@@ -21,6 +28,11 @@ class PublicApiService {
     String? cityId,
     String? areaId,
     String? branchId,
+    int? minDiscount,
+    bool? createdToday,
+    bool? endingToday,
+    DateTime? dayStartUtc,
+    DateTime? dayEndUtc,
     int? page,
     int? limit,
     String? sort,
@@ -37,6 +49,15 @@ class PublicApiService {
         'cityId': cityId,
         'areaId': areaId,
         'branchId': branchId,
+        'minDiscount': minDiscount,
+        if (createdToday != null) 'createdToday': createdToday,
+        if (endingToday != null) 'endingToday': endingToday,
+        if ((createdToday == true || endingToday == true) &&
+            dayStartUtc != null)
+          'dayStartUtc': dayStartUtc.toUtc().toIso8601String(),
+        if ((createdToday == true || endingToday == true) &&
+            dayEndUtc != null)
+          'dayEndUtc': dayEndUtc.toUtc().toIso8601String(),
         'page': page,
         'limit': limit,
         'sort': sort,
@@ -57,6 +78,9 @@ class PublicApiService {
     String? categoryId,
     String? cityId,
     String? areaId,
+    int? hasOfferMinDiscount,
+    bool? hasActiveOffers,
+    bool? featured,
     int? page,
     int? limit,
   }) {
@@ -69,6 +93,9 @@ class PublicApiService {
         'categoryId': categoryId,
         'cityId': cityId,
         'areaId': areaId,
+        'hasOfferMinDiscount': hasOfferMinDiscount,
+        'hasActiveOffers': hasActiveOffers,
+        'featured': featured,
         'page': page,
         'limit': limit,
       },
