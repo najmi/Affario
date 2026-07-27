@@ -1,101 +1,88 @@
-# Affario Current Working Context
+# Affario current working context
 
-## Project Name and Spelling
+## Identity and architecture
 
-The product name is **Affario** (double “f”). Do not use “Afario”.
+Affario is a Libya-focused, Tripoli-first deals-discovery platform. It is
+Arabic-first and RTL, supports guest public browsing, and is not an e-commerce
+checkout platform.
 
-## Current Branch
+The system consists of a Flutter User App, a Next.js Merchant Panel, a NestJS
+Backend, PostgreSQL with Prisma, public APIs, role-aware authentication, and
+local-only Showcase tooling.
 
-`sprint-7.26-merchant-functional-corrections`
+## Release-readiness baseline
 
-## Sprint 7.26
+- Branch: `sprint-7.28-full-platform-release-readiness`
+- Baseline: `cdf5574`
+- Latest logical commits:
+  - `cdf5574 feat(showcase): implement guarded demo workflow and media`
+  - `e037c38 feat(user-app): complete public browsing experience and branding`
+  - `f262213 test: expand public API e2e coverage`
+  - `1bdbe08 feat: enhance public API filters and validation`
+  - `e43b61c test: isolate e2e fixtures and guard showcase databases`
 
-Merchant functional corrections add owner-only store-profile updates and reuse existing store logo/cover media linking. Draft workflow status takes precedence over date-derived expiry in Merchant Panel grouping. Branch phone is optional; when supplied it must match the existing Libyan mobile validation pattern.
+## Implemented scope
 
-Final Sprint 7.26 refinements: branch phone and WhatsApp, plus store phone and WhatsApp, have separate optional inline validation; store profile is read-only until edit is selected and supports save/cancel with Arabic success feedback; store logo and cover provide saved and immediate-file previews; branch creation is opened through “إضافة فرع جديد”; category remains read-only and admin-controlled. Final verification passed: backend build, backend unit tests (4 suites/7 tests), backend E2E (1 suite/12 tests), Merchant Panel build, text-corruption scan, and `git diff --check`.
+### User App
 
-The store profile resolves its fixed category ID through existing reference data for human-readable display. Temporary logo and cover previews use object URLs and clean them up safely.
+Public Home, Offers, Stores, unified Arabic search (normalization, aliases, and
+percentage intent), city/area selection, truthful filters, pagination, stale
+response protection, favorites, offer/store details, sharing, Suggest Store,
+OTP screens, stable primary navigation, scroll-to-top, empty/loading/error/retry
+states, educational banners, and Affario launcher/web branding are implemented.
 
-The branch contact fields now keep independent phone and WhatsApp validation errors. Store reads and profile saves include both persisted logo and cover URLs; partial media updates change only explicitly supplied fields.
+Guest discovery remains public. Login is requested only for protected actions.
+No claim is made that proximity, personalization, production authentication, or
+unimplemented recommendations are complete. Popular ordering uses persisted
+signals where available; it is not personalization.
 
-Saved Merchant Panel store-media URLs must be rendered through `resolveImageUrl` from `src/lib/api.ts` so relative backend `/uploads/...` paths use the configured API host while blob previews remain local.
+### Merchant Panel
 
-Store media previews use compact logo sizing and a wider cover preview, both with `object-fit: contain` and mobile stacking.
+Login, dashboard, store profile, branch management, offer listing and sorting,
+draft creation/editing, submit-for-review, owner/staff roles, status feedback,
+and mobile-density polish are present. Staff remains read-only where the UI and
+API enforce it. Image-upload UI is deferred. Branch removal is non-destructive
+(deactivate/reactivate), not physical deletion.
 
-## Stable Restore Point
+### Backend and Showcase
 
-`affario-stable-pre-merchant-visual-polish-2026-07-11`
+Public filters/validation, role/auth context, OTP isolation, deterministic E2E
+fixtures, and public endpoint coverage are implemented. The current grouped
+release adds no schema or migration.
 
-## Post-Polish Stable Tag Rule
+The canonical Showcase workflow is:
 
-Do not create `affario-stable-post-merchant-visual-polish-2026-07-11` until full acceptance is complete, including a full backend E2E pass and explicit user approval.
+- `backend/scripts/showcase/showcase-database-safety.mjs`
+- `backend/scripts/showcase/showcase-data.mjs`
+- `backend/scripts/showcase/load-showcase.mjs`
+- `backend/scripts/showcase/verify-showcase.mjs`
+- `backend/scripts/showcase/remove-showcase.mjs`
+- `backend/scripts/showcase/prepare-showcase-media.py`
+- `backend/scripts/showcase/README.md`
 
-## Recent Completed Fixes
+It validates local media, uses a deterministic ownership contract, requires
+`DATABASE_URL` plus `AFFARIO_ALLOW_SHOWCASE_DATA=true`, defaults removal to a
+dry run, and requires `AFFARIO_CONFIRM_REMOVE_SHOWCASE=true` to delete only
+Showcase-owned records. No disposable Showcase database was configured, so its
+load/verify/remove lifecycle has not run.
 
-- Merchant Panel visual polish checkpoint completed.
-- Mobile overflow, status contrast, and filter-count polish completed.
-- Store-image upload audit: backend media support is partial; Merchant Panel upload UI is a future sprint.
-- Branch-delete audit: the endpoint is soft disable; do not add destructive deletion.
-- Offer-image clarity was restored; do not use `object-fit: cover` where it causes cropping or blur.
-- Merchant offer `updatedAt` sorting maintenance fixed.
-- Discount-type transition and display consistency fixed.
-- Merchant mobile card density improved.
+## Latest recorded verification
 
-## Old Issues That Must Not Return
+These are recorded results, not a live Staging deployment:
 
-- Blurry or cropped offer images.
-- Mobile horizontal overflow.
-- Poor filter-count or status-badge contrast.
-- Stale discount values or incorrect sorting.
-- Destructive branch deletion.
-- Arabic text corruption.
-- Accidental User App, Admin Panel, or backend product changes during Merchant Panel UI work.
-- Package, schema, or migration changes without explicit approval.
+- Group 3: User App analyze/test/build checks passed in the recorded closure.
+- Group 4: Backend build passed; unit tests passed (49); E2E passed (12).
+- Group 4: Showcase Node syntax, Python syntax, and local media validation
+  passed. The text-corruption maintenance checks passed in their recorded runs.
 
-## Important Product Decisions
+## Decisions and next step
 
-The Merchant sidebar currently contains only:
+Release blockers: owner approval and Staging environment/configuration review.
+Owner decisions: disposable Showcase lifecycle validation, stable-tag decision,
+and post-polish device QA. Future work: production media upload, smarter search
+and no-results recovery, proximity after real permission/location support, and
+a full-platform security audit.
 
-- الرئيسية
-- بيانات المتجر
-- تسجيل الخروج
-
-Do not add Merchant Panel pages unless explicitly requested. Merchant category is fixed. Do not add category filters or brand search to the Merchant Panel now. Branch deletion is not implemented: use deactivate/reactivate only. Store-image upload UI is a future sprint. Do not use the Affario logo as a store fallback.
-
-## Current Remaining Blocker
-
-Full backend E2E must be deterministically verified. The historical state-sensitive failures were the public-home seeded fixture and OTP rate-limit isolation. Sprint 7.25 Fix 6 provides isolated fixtures and must retain a clean full-suite pass.
-
-## Testing Rules
-
-From `backend`:
-
-```powershell
-npm.cmd run build
-npm.cmd run test
-npm.cmd run test:e2e
-```
-
-From `apps/merchant_panel`:
-
-```powershell
-npm.cmd run build
-```
-
-From the project root:
-
-```powershell
-node scripts/check-panel-text-corruption.js
-```
-
-## Git Safety Rules
-
-- Work on the specified branch unless instructed otherwise.
-- Check `git status` before changes.
-- Do not commit automatically.
-- Do not merge, tag, or push.
-- Create the post-polish stable tag only after explicit user approval.
-
-## Starting a Future Codex Chat
-
-“Before doing anything, read `docs/AFFARIO_CURRENT_WORKING_CONTEXT.md` and report current git branch, git status, and latest commits. Do not modify files until instructed.”
+After Group 5 acceptance: run the final repository audit, review the working
+tree, decide the stable tag, then proceed to Staging only with explicit owner
+approval. Staging has not begun.

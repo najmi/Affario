@@ -10,6 +10,7 @@
 .env.development
 .env.production
 .env.test
+.env.e2e
 .env.*.local
 
 # Keep environment templates
@@ -122,6 +123,8 @@ desktop.ini
 
 # Test and tooling caches
 .pytest_cache/
+__pycache__/
+*.pyc
 .cache/
 **/.cache/
 .nyc_output/
@@ -131,6 +134,10 @@ test-results/
 # Prisma local temporary files
 backend/prisma/*.db
 backend/prisma/*.db-journal
+
+# Local-only Showcase configuration and execution scratch space
+backend/.env.showcase
+backend/showcase-output/
 
 # OneDrive conflict files
 *-conflicted copy*
