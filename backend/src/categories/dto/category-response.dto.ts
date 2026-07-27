@@ -18,6 +18,9 @@ export class CategoryResponseDto {
 
   @ApiProperty()
   isActive!: boolean;
+
+  @ApiProperty()
+  activeOffersCount!: number;
 }
 
 export class SubcategoryResponseDto {

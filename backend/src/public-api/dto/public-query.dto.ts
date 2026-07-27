@@ -1,5 +1,7 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
+  IsDateString,
   IsIn,
   IsInt,
   IsNumber,
@@ -60,8 +62,45 @@ export class PublicOffersQueryDto extends PublicLocationQueryDto {
   branchId?: string;
 
   @IsOptional()
-  @IsIn(['latest', 'ending_soon', 'popular'])
-  sort: 'latest' | 'ending_soon' | 'popular' = 'latest';
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(100)
+  minDiscount?: number;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === 'true' || value === true
+      ? true
+      : value === 'false' || value === false
+        ? false
+        : value,
+  )
+  @IsBoolean()
+  createdToday?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === 'true' || value === true
+      ? true
+      : value === 'false' || value === false
+        ? false
+        : value,
+  )
+  @IsBoolean()
+  endingToday?: boolean;
+
+  @IsOptional()
+  @IsDateString()
+  dayStartUtc?: string;
+
+  @IsOptional()
+  @IsDateString()
+  dayEndUtc?: string;
+
+  @IsOptional()
+  @IsIn(['latest', 'ending_soon', 'popular', 'highest_discount'])
+  sort: 'latest' | 'ending_soon' | 'popular' | 'highest_discount' = 'latest';
 
   @IsOptional()
   @Type(() => Number)
@@ -87,6 +126,35 @@ export class PublicStoresQueryDto extends PublicLocationQueryDto {
   @IsOptional()
   @IsUUID()
   categoryId?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(100)
+  hasOfferMinDiscount?: number;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === 'true' || value === true
+      ? true
+      : value === 'false' || value === false
+        ? false
+        : value,
+  )
+  @IsBoolean()
+  hasActiveOffers?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === 'true' || value === true
+      ? true
+      : value === 'false' || value === false
+        ? false
+        : value,
+  )
+  @IsBoolean()
+  featured?: boolean;
 
   @IsOptional()
   @Type(() => Number)

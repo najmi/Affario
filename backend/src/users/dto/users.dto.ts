@@ -1,4 +1,5 @@
 import {
+  IsNotEmpty,
   IsOptional,
   IsString,
   IsUrl,
@@ -6,6 +7,7 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { libyanPhonePattern } from '../../user-auth/dto/user-auth.dto';
 
 export class UpdateUserProfileDto {
@@ -24,20 +26,22 @@ export class UpdateUserProfileDto {
 }
 
 export class SuggestStoreDto {
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsString()
+  @IsNotEmpty()
   @MaxLength(120)
   storeName!: string;
 
   @IsUUID()
   cityId!: string;
 
-  @IsOptional()
   @IsUUID()
-  areaId?: string;
+  areaId!: string;
 
-  @IsOptional()
   @IsUUID()
-  categoryId?: string;
+  categoryId!: string;
 
   @IsOptional()
   @IsString()

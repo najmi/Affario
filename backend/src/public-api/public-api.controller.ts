@@ -1,5 +1,5 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query, Req } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../common/decorators/public.decorator';
 import { RequestWithContext } from '../common/types/request-with-context';
 import {
@@ -18,6 +18,12 @@ export class PublicApiController {
   @Get('home')
   async home(@Query() query: PublicLocationQueryDto, @Req() request: RequestWithContext) {
     return this.envelope(await this.publicApi.home(query), request);
+  }
+
+  @Get('locations')
+  @ApiOperation({ summary: 'List active public cities and their areas' })
+  async locations(@Req() request: RequestWithContext) {
+    return this.envelope(await this.publicApi.locations(), request);
   }
 
   @Get('offers')

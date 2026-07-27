@@ -38,6 +38,7 @@ describe('CategoriesService', () => {
         icon: 'utensils',
         sortOrder: 1,
         isActive: true,
+        activeOffersCount: 0,
       },
     ]);
   });

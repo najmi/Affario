@@ -6,7 +6,9 @@ import { CategoryResponseDto, SubcategoryResponseDto } from './dto/category-resp
 export class CategoriesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listCategories(): Promise<CategoryResponseDto[]> {
+  async listCategories(
+    activeOffersCounts: Readonly<Record<string, number>> = {},
+  ): Promise<CategoryResponseDto[]> {
     const categories = await this.prisma.category.findMany({
       where: { status: 'active' },
       orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
@@ -19,6 +21,7 @@ export class CategoriesService {
       icon: category.icon,
       sortOrder: category.sortOrder,
       isActive: category.status === 'active',
+      activeOffersCount: activeOffersCounts[category.id] ?? 0,
     }));
   }
 

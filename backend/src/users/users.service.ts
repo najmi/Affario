@@ -160,11 +160,15 @@ export class UsersService {
   async suggestStore(user: AuthPrincipal, body: SuggestStoreDto, context: RequestContext) {
     this.assertUser(user);
     this.abuse.assertStoreSuggestionAllowed(user.id);
+    const storeName = body.storeName.trim();
+    if (!storeName) {
+      throw new BadRequestException();
+    }
     if (!body.address && !body.notes) {
       throw new BadRequestException();
     }
     await this.assertSuggestionReferences(body);
-    const normalizedStoreName = body.storeName.trim().toLowerCase().replace(/\s+/g, ' ');
+    const normalizedStoreName = storeName.toLowerCase().replace(/\s+/g, ' ');
     const existing = await this.prisma.storeRequest.findFirst({
       where: {
         normalizedStoreName,
@@ -180,7 +184,7 @@ export class UsersService {
         })
       : await this.prisma.storeRequest.create({
           data: {
-            suggestedStoreName: body.storeName.trim(),
+            suggestedStoreName: storeName,
             normalizedStoreName,
             categoryId: body.categoryId,
             cityId: body.cityId,
@@ -253,14 +257,15 @@ export class UsersService {
   }
 
   private async assertSuggestionReferences(body: SuggestStoreDto): Promise<void> {
-    await this.assertCityArea(body.cityId, body.areaId ?? null);
-    if (body.categoryId) {
-      const category = await this.prisma.category.findFirst({
-        where: { id: body.categoryId, status: 'active' },
-      });
-      if (!category) {
-        throw new BadRequestException();
-      }
+    if (!body.areaId?.trim() || !body.categoryId?.trim()) {
+      throw new BadRequestException();
+    }
+    await this.assertCityArea(body.cityId, body.areaId);
+    const category = await this.prisma.category.findFirst({
+      where: { id: body.categoryId, status: 'active' },
+    });
+    if (!category) {
+      throw new BadRequestException();
     }
   }
 
@@ -273,7 +278,7 @@ export class UsersService {
       ? await this.prisma.area.findFirst({
           where: { id: areaId, cityId, status: 'active' },
         })
-      : true;
+      : null;
     if (!city || !area) {
       throw new BadRequestException();
     }
