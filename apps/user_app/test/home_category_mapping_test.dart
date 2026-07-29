@@ -107,4 +107,24 @@ void main() {
     expect(cityCafe.activeOffersCount, 1);
     expect(areaCafe.activeOffersCount, 4);
   });
+
+  test('primary category consumers preserve Backend order for full and subset lists', () {
+    final categories = [
+      const Category(id: 'cafe', nameAr: 'Cafe', slug: 'cafes'),
+      const Category(id: 'restaurant', nameAr: 'Restaurant', slug: 'restaurants'),
+      const Category(id: 'daily', nameAr: 'Daily', slug: 'daily-shopping'),
+      const Category(id: 'health', nameAr: 'Health', slug: 'health-pharmacy'),
+    ];
+
+    final fullOrder = buildCategoryFilterOptions(categories)
+        .map((option) => option.categoryId)
+        .toList();
+    final storesSubset = buildCategoryFilterOptions([
+      categories[1],
+      categories[3],
+    ]).map((option) => option.categoryId).toList();
+
+    expect(fullOrder, ['cafe', 'restaurant', 'daily', 'health']);
+    expect(storesSubset, ['restaurant', 'health']);
+  });
 }

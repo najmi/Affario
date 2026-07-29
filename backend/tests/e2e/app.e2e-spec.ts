@@ -71,6 +71,14 @@ const E2E = {
     facetInactiveBranchDeal: "00000000-0000-4000-9e28-000000000035",
     facetStoreBranchAreaA: "00000000-0000-4000-9e28-000000000036",
     facetStoreBranchAreaB: "00000000-0000-4000-9e28-000000000037",
+    canonicalAreaCity: "00000000-0000-4000-9e28-000000000038",
+    canonicalArea: "00000000-0000-4000-9e28-000000000039",
+    canonicalCafeStore: "00000000-0000-4000-9e28-000000000040",
+    canonicalRestaurantStore: "00000000-0000-4000-9e28-000000000041",
+    canonicalCafeBranch: "00000000-0000-4000-9e28-000000000042",
+    canonicalRestaurantBranch: "00000000-0000-4000-9e28-000000000043",
+    canonicalCafeDeal: "00000000-0000-4000-9e28-000000000044",
+    canonicalRestaurantDeal: "00000000-0000-4000-9e28-000000000045",
   },
   emails: {
     owner: "merchant.owner.e2e-728@affario.local",
@@ -96,6 +104,8 @@ const fixedDealIds = [
   E2E.ids.facetDuplicateDeal,
   E2E.ids.facetMultiAreaDeal,
   E2E.ids.facetInactiveBranchDeal,
+  E2E.ids.canonicalCafeDeal,
+  E2E.ids.canonicalRestaurantDeal,
 ] as const;
 
 const runtime = {
@@ -141,6 +151,8 @@ function trackedBranchIds(): string[] {
     E2E.ids.facetInactiveBranchAreaC,
     E2E.ids.facetStoreBranchAreaA,
     E2E.ids.facetStoreBranchAreaB,
+    E2E.ids.canonicalCafeBranch,
+    E2E.ids.canonicalRestaurantBranch,
     ...runtime.branchIds,
   ];
 }
@@ -222,6 +234,9 @@ async function captureBaselineFingerprints(
 }
 
 async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
+  const canonicalCafeCategoryId = "00000000-0000-4000-8002-000000000001";
+  const canonicalRestaurantCategoryId =
+    "00000000-0000-4000-8002-000000000005";
   const categoryId = E2E.ids.category;
   const subcategoryId = E2E.ids.subcategory;
   const cityId = E2E.ids.city;
@@ -230,6 +245,15 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
   const inactiveStoreId = E2E.ids.inactiveStore;
   const branchId = E2E.ids.primaryBranch;
   const inactiveBranchId = E2E.ids.inactiveBranch;
+
+  await Promise.all([
+    prisma.category.findUniqueOrThrow({
+      where: { id: canonicalCafeCategoryId },
+    }),
+    prisma.category.findUniqueOrThrow({
+      where: { id: canonicalRestaurantCategoryId },
+    }),
+  ]);
 
   await prisma.category.upsert({
     where: { id: categoryId },
@@ -288,6 +312,36 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
       status: "active",
     },
   });
+  await prisma.city.upsert({
+    where: { id: E2E.ids.canonicalAreaCity },
+    update: {
+      nameAr: "Canonical Area E2E City",
+      sortOrder: 2,
+      status: "active",
+    },
+    create: {
+      id: E2E.ids.canonicalAreaCity,
+      nameAr: "Canonical Area E2E City",
+      sortOrder: 2,
+      status: "active",
+    },
+  });
+  await prisma.area.upsert({
+    where: { id: E2E.ids.canonicalArea },
+    update: {
+      cityId: E2E.ids.canonicalAreaCity,
+      nameAr: "Canonical Area E2E",
+      sortOrder: 1,
+      status: "active",
+    },
+    create: {
+      id: E2E.ids.canonicalArea,
+      cityId: E2E.ids.canonicalAreaCity,
+      nameAr: "Canonical Area E2E",
+      sortOrder: 1,
+      status: "active",
+    },
+  });
   await prisma.area.upsert({
     where: { id: E2E.ids.facetAreaB },
     update: { cityId, nameAr: "Facet Area B", sortOrder: 2, status: "active" },
@@ -318,6 +372,50 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
       areaId,
       status: "active",
       isFeatured: true,
+    },
+  });
+  await prisma.store.upsert({
+    where: { id: E2E.ids.canonicalCafeStore },
+    update: {
+      nameAr: "Canonical Cafe E2E Store",
+      normalizedName: `${E2E.marker}-canonical-cafe-store`,
+      categoryId: canonicalCafeCategoryId,
+      cityId: E2E.ids.canonicalAreaCity,
+      areaId: E2E.ids.canonicalArea,
+      status: "active",
+      isFeatured: false,
+    },
+    create: {
+      id: E2E.ids.canonicalCafeStore,
+      nameAr: "Canonical Cafe E2E Store",
+      normalizedName: `${E2E.marker}-canonical-cafe-store`,
+      categoryId: canonicalCafeCategoryId,
+      cityId: E2E.ids.canonicalAreaCity,
+      areaId: E2E.ids.canonicalArea,
+      status: "active",
+      isFeatured: false,
+    },
+  });
+  await prisma.store.upsert({
+    where: { id: E2E.ids.canonicalRestaurantStore },
+    update: {
+      nameAr: "Canonical Restaurant E2E Store",
+      normalizedName: `${E2E.marker}-canonical-restaurant-store`,
+      categoryId: canonicalRestaurantCategoryId,
+      cityId: E2E.ids.canonicalAreaCity,
+      areaId: E2E.ids.canonicalArea,
+      status: "active",
+      isFeatured: false,
+    },
+    create: {
+      id: E2E.ids.canonicalRestaurantStore,
+      nameAr: "Canonical Restaurant E2E Store",
+      normalizedName: `${E2E.marker}-canonical-restaurant-store`,
+      categoryId: canonicalRestaurantCategoryId,
+      cityId: E2E.ids.canonicalAreaCity,
+      areaId: E2E.ids.canonicalArea,
+      status: "active",
+      isFeatured: false,
     },
   });
   await prisma.store.upsert({
@@ -370,6 +468,42 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
       name: "Affario E2E Primary Branch",
       cityId,
       areaId,
+      status: "active",
+    },
+  });
+  await prisma.branch.upsert({
+    where: { id: E2E.ids.canonicalCafeBranch },
+    update: {
+      storeId: E2E.ids.canonicalCafeStore,
+      name: "Canonical Cafe E2E Branch",
+      cityId: E2E.ids.canonicalAreaCity,
+      areaId: E2E.ids.canonicalArea,
+      status: "active",
+    },
+    create: {
+      id: E2E.ids.canonicalCafeBranch,
+      storeId: E2E.ids.canonicalCafeStore,
+      name: "Canonical Cafe E2E Branch",
+      cityId: E2E.ids.canonicalAreaCity,
+      areaId: E2E.ids.canonicalArea,
+      status: "active",
+    },
+  });
+  await prisma.branch.upsert({
+    where: { id: E2E.ids.canonicalRestaurantBranch },
+    update: {
+      storeId: E2E.ids.canonicalRestaurantStore,
+      name: "Canonical Restaurant E2E Branch",
+      cityId: E2E.ids.canonicalAreaCity,
+      areaId: E2E.ids.canonicalArea,
+      status: "active",
+    },
+    create: {
+      id: E2E.ids.canonicalRestaurantBranch,
+      storeId: E2E.ids.canonicalRestaurantStore,
+      name: "Canonical Restaurant E2E Branch",
+      cityId: E2E.ids.canonicalAreaCity,
+      areaId: E2E.ids.canonicalArea,
       status: "active",
     },
   });
@@ -499,6 +633,28 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
       endDate: activeEnd,
       branchId: E2E.ids.facetInactiveBranchAreaC,
     },
+    {
+      id: E2E.ids.canonicalCafeDeal,
+      title: "Canonical Cafe E2E Offer",
+      categoryId: canonicalCafeCategoryId,
+      subcategoryId: null,
+      storeId: E2E.ids.canonicalCafeStore,
+      branchId: E2E.ids.canonicalCafeBranch,
+      status: "active",
+      startDate: activeStart,
+      endDate: activeEnd,
+    },
+    {
+      id: E2E.ids.canonicalRestaurantDeal,
+      title: "Canonical Restaurant E2E Offer",
+      categoryId: canonicalRestaurantCategoryId,
+      subcategoryId: null,
+      storeId: E2E.ids.canonicalRestaurantStore,
+      branchId: E2E.ids.canonicalRestaurantBranch,
+      status: "active",
+      startDate: activeStart,
+      endDate: activeEnd,
+    },
   ];
   const fixtureCreatedAt = new Date();
 
@@ -513,8 +669,9 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
           ? "Affario E2E active offer"
           : `Affario E2E public fixture ${fixture.id.slice(-3)}`),
       description: "Affario public API fixture",
-      categoryId,
-      subcategoryId,
+      categoryId: fixture.categoryId ?? categoryId,
+      subcategoryId:
+        fixture.categoryId == null ? subcategoryId : fixture.subcategoryId,
       discountType: "percentage",
       discountValue: 20,
       displayDiscountLabel: "20%",
@@ -731,6 +888,8 @@ async function cleanupE2eFixtures(prisma: PrismaService): Promise<void> {
     E2E.ids.inactiveStore,
     E2E.ids.secondStore,
     E2E.ids.facetStore,
+    E2E.ids.canonicalCafeStore,
+    E2E.ids.canonicalRestaurantStore,
   ];
   const merchantUserIds = [E2E.ids.owner, E2E.ids.staff, E2E.ids.secondOwner];
   const adminUserIds = [
@@ -872,8 +1031,17 @@ async function cleanupE2eFixtures(prisma: PrismaService): Promise<void> {
   await prisma.area.deleteMany({
     where: { id: { in: [E2E.ids.area, E2E.ids.facetAreaB, E2E.ids.facetAreaC] }, cityId: E2E.ids.city },
   });
+  await prisma.area.deleteMany({
+    where: {
+      id: E2E.ids.canonicalArea,
+      cityId: E2E.ids.canonicalAreaCity,
+    },
+  });
   await prisma.city.deleteMany({
     where: { id: E2E.ids.city, nameAr: "طرابلس E2E" },
+  });
+  await prisma.city.deleteMany({
+    where: { id: E2E.ids.canonicalAreaCity, nameAr: "Canonical Area E2E City" },
   });
 }
 
@@ -885,6 +1053,8 @@ async function e2eResidueCounts(
     E2E.ids.inactiveStore,
     E2E.ids.secondStore,
     E2E.ids.facetStore,
+    E2E.ids.canonicalCafeStore,
+    E2E.ids.canonicalRestaurantStore,
   ];
   const merchantUserIds = [E2E.ids.owner, E2E.ids.staff, E2E.ids.secondOwner];
   const adminUserIds = [
@@ -900,6 +1070,8 @@ async function e2eResidueCounts(
   const [
     categories,
     subcategories,
+    cities,
+    areas,
     stores,
     branches,
     deals,
@@ -917,6 +1089,21 @@ async function e2eResidueCounts(
   ] = await Promise.all([
     prisma.category.count({ where: { id: E2E.ids.category } }),
     prisma.subcategory.count({ where: { id: E2E.ids.subcategory } }),
+    prisma.city.count({
+      where: { id: { in: [E2E.ids.city, E2E.ids.canonicalAreaCity] } },
+    }),
+    prisma.area.count({
+      where: {
+        id: {
+          in: [
+            E2E.ids.area,
+            E2E.ids.facetAreaB,
+            E2E.ids.facetAreaC,
+            E2E.ids.canonicalArea,
+          ],
+        },
+      },
+    }),
     prisma.store.count({ where: { id: { in: storeIds } } }),
     prisma.branch.count({ where: { id: { in: branchIds } } }),
     prisma.deal.count({ where: { id: { in: dealIds } } }),
@@ -980,6 +1167,8 @@ async function e2eResidueCounts(
   return {
     categories,
     subcategories,
+    cities,
+    areas,
     stores,
     branches,
     deals,
@@ -1001,6 +1190,8 @@ async function assertNoE2eResidue(prisma: PrismaService): Promise<void> {
   expect(await e2eResidueCounts(prisma)).toEqual({
     categories: 0,
     subcategories: 0,
+    cities: 0,
+    areas: 0,
     stores: 0,
     branches: 0,
     deals: 0,
@@ -1436,6 +1627,83 @@ describe("App auth and smoke endpoints", () => {
       .get("/public/offers")
       .query({ subcategoryId: E2E.ids.subcategory })
       .expect(400);
+  });
+
+  it("keeps canonical Cafe and Restaurant counts aligned in one isolated area", async () => {
+    const server = app.getHttpServer();
+    const canonicalCafeCategoryId = "00000000-0000-4000-8002-000000000001";
+    const canonicalRestaurantCategoryId =
+      "00000000-0000-4000-8002-000000000005";
+    const location = {
+      cityId: E2E.ids.canonicalAreaCity,
+      areaId: E2E.ids.canonicalArea,
+    };
+
+    const home = await request(server)
+      .get("/public/home")
+      .query(location)
+      .expect(200);
+    expect(home.body.success).toBe(true);
+    expect(home.body.data.latestOffers).toHaveLength(2);
+    const categoryCount = (categoryId: string): number => {
+      const category = home.body.data.categories.find(
+        (item: { id: string }) => item.id === categoryId,
+      );
+      expect(category).toBeDefined();
+      return category.activeOffersCount;
+    };
+    const homeCafeCount = categoryCount(canonicalCafeCategoryId);
+    const homeRestaurantCount = categoryCount(canonicalRestaurantCategoryId);
+    expect(homeCafeCount).toBe(1);
+    expect(homeRestaurantCount).toBe(1);
+    expect(homeCafeCount + homeRestaurantCount).toBe(2);
+
+    const taxonomy = await request(server).get("/categories").expect(200);
+    const canonicalCategoryIds = taxonomy.body.data
+      .map((category: { id: string }) => category.id)
+      .filter((id: string) =>
+        [canonicalCafeCategoryId, canonicalRestaurantCategoryId].includes(id),
+      );
+
+    const offers = await request(server)
+      .get("/public/offers")
+      .query(location)
+      .expect(200);
+    expect(offers.body.data.pagination.total).toBe(2);
+    expect(
+      offers.body.data.facets.categories
+        .filter((category: { id: string; count: number }) => category.count > 0)
+        .map((category: { id: string }) => category.id),
+    ).toEqual(canonicalCategoryIds);
+
+    const stores = await request(server)
+      .get("/public/stores")
+      .query(location)
+      .expect(200);
+    expect(
+      stores.body.data.facets.categories
+        .filter((category: { id: string; count: number }) => category.count > 0)
+        .map((category: { id: string }) => category.id),
+    ).toEqual(canonicalCategoryIds);
+
+    const cafeOffers = await request(server)
+      .get("/public/offers")
+      .query({ ...location, categoryId: canonicalCafeCategoryId })
+      .expect(200);
+    expect(cafeOffers.body.data.pagination.total).toBe(1);
+
+    const restaurantOffers = await request(server)
+      .get("/public/offers")
+      .query({ ...location, categoryId: canonicalRestaurantCategoryId })
+      .expect(200);
+    expect(restaurantOffers.body.data.pagination.total).toBe(1);
+
+    expect(home.body.data.latestOffers).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: E2E.ids.canonicalCafeDeal }),
+        expect.objectContaining({ id: E2E.ids.canonicalRestaurantDeal }),
+      ]),
+    );
   });
 
   it("supports user OTP identity, profile, favorites, suggestions, refresh, and logout", async () => {

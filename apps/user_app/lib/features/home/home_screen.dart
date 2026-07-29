@@ -576,18 +576,18 @@ List<_HomeCategoryItem> _buildHomeCategoryItems(
       totalOffersCount,
     ),
   ];
-  for (final config in affarioCategoryVisuals.skip(1)) {
-    final item =
-        _homeCategoryItemForConfig(config, backendCategories, totalOffersCount);
-    if (item.backendCategoryId != null &&
-        (item.category.activeOffersCount ?? 0) > 0) {
-      items.add(item);
-    } else if (backendCategories.isNotEmpty && item.backendCategoryId == null) {
-      assert(() {
-        debugPrint('Missing Home category mapping for ${config.key}');
-        return true;
-      }());
-    }
+  for (final option in buildCategoryFilterOptions(backendCategories)) {
+    final backendCategory = backendCategories.firstWhere(
+      (category) => category.id == option.categoryId,
+    );
+    if (backendCategory.activeOffersCount <= 0) continue;
+    items.add(
+      _homeCategoryItemForConfig(
+        option.config,
+        backendCategories,
+        totalOffersCount,
+      ),
+    );
   }
   return items;
 }

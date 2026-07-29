@@ -7,8 +7,8 @@ marked passed without a disposable database.
 | Area | Scenario / expected result | Automation | Manual | Criticality |
 | --- | --- | --- | --- | --- |
 | User App launch/navigation | Launches; five primary tabs, back and active-tab scroll behavior remain stable | Automated | Yes | High |
-| Home/banners/categories | Home loads; banner action/order and category mapping remain correct | Automated | Yes | High |
-| Offers/Stores | Filters, truthful totals, pagination, empty/error/retry and load-more preserve state | Automated | Yes | High |
+| Home/banners/categories | Home loads; banner action/order and Backend-owned category order/mapping remain correct | Automated | Yes | High |
+| Offers/Stores | Filters, truthful totals, canonical category facet order, pagination, empty/error/retry and load-more preserve state | Automated | Yes | High |
 | Search | Arabic normalization/aliases, percentage intent, separate tabs and pagination work | Automated | Yes | High |
 | Location | City/area selection filters results without a false proximity claim | Automated | Yes | High |
 | Details/favorites/share | Detail state, favorite prompt/state, share-sheet dismissal and Suggest Store work | Partial | Yes | Medium |

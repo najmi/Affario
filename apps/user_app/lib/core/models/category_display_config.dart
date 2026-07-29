@@ -416,13 +416,21 @@ List<CategoryFilterOption> buildCategoryFilterOptions(
     List<Category> categories) {
   final options = <CategoryFilterOption>[];
   final usedCategoryIds = <String>{};
-  for (final config in affarioCategoryVisuals.skip(1)) {
-    final categoryId = matchingBackendCategoryId(config, categories);
-    if (categoryId == null || categoryId.isEmpty) continue;
-    if (!usedCategoryIds.add(categoryId)) continue;
+  for (final category in categories) {
+    if (category.id.isEmpty || !usedCategoryIds.add(category.id)) continue;
+    final config = affarioCategoryVisuals
+        .skip(1)
+        .cast<CategoryDisplayConfig?>()
+        .firstWhere(
+          (candidate) =>
+              candidate != null &&
+              matchingBackendCategoryId(candidate, categories) == category.id,
+          orElse: () => null,
+        );
+    if (config == null) continue;
     options.add(
       CategoryFilterOption(
-        categoryId: categoryId,
+        categoryId: category.id,
         label: config.label,
         config: config,
       ),

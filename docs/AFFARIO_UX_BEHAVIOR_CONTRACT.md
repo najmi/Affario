@@ -27,6 +27,10 @@ items; effective filter changes reset pagination.
   supported. Offer and Store results remain separate tabs.
 - Only supported filters are active; selected filters are visible and clearing
   them is predictable. Counts must not be inferred from a loaded page.
+- Primary category ordering is Backend-owned: Home, Offers, Stores, Search,
+  and other taxonomy consumers preserve canonical relative order while allowing
+  context-specific subsets. Flutter visual metadata never determines category
+  order, and facet counts do not reorder categories.
 - City and area labels are truthful and persist as designed. There is no
   “near me” claim without reliable location capability.
 - Do not fabricate popularity, proximity, urgency, or counts. Popular ordering

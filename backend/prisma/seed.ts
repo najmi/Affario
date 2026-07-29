@@ -124,21 +124,6 @@ async function main(): Promise<void> {
     },
   });
 
-  const categories = [
-    ['00000000-0000-4000-8002-000000000001', 'مطاعم ومقاهي', 'restaurants-cafes', 'utensils', 1],
-    ['00000000-0000-4000-8002-000000000002', 'تسوق', 'shopping', 'shopping-bag', 2],
-    ['00000000-0000-4000-8002-000000000003', 'جمال وعناية', 'beauty-care', 'sparkles', 3],
-    ['00000000-0000-4000-8002-000000000004', 'ترفيه وخدمات', 'entertainment-services', 'ticket', 4],
-  ] as const;
-
-  for (const [id, nameAr, slug, icon, sortOrder] of categories) {
-    await prisma.category.upsert({
-      where: { id },
-      update: { nameAr, slug, icon, sortOrder, status: 'active' },
-      create: { id, nameAr, slug, icon, sortOrder, status: 'active' },
-    });
-  }
-
   const approvedPilotCategories = [
     ['00000000-0000-4000-8002-000000000001', 'مقاهي', 'cafes', 'coffee', 1],
     ['00000000-0000-4000-8002-000000000002', 'تسوق يومي', 'daily-shopping', 'shopping-basket', 3],

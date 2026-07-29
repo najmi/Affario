@@ -256,13 +256,12 @@ class _SearchScreenState extends State<SearchScreen> {
       if (!mounted) return;
       setState(() {
         _categoryOptions = buildCategoryFilterOptions(response.data);
-        _categories = affarioCategoryVisuals
-            .skip(1)
+        _categories = _categoryOptions
             .map(
-              (config) => MockCategory(
-                name: config.label,
-                icon: config.key,
-                colorValue: config.iconColor.toARGB32(),
+              (option) => MockCategory(
+                name: option.label,
+                icon: option.config.key,
+                colorValue: option.config.iconColor.toARGB32(),
               ),
             )
             .toList(growable: false);

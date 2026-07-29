@@ -34,13 +34,8 @@ class _SmartFacetPickerSheetState extends State<SmartFacetPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final available = widget.options.where((item) => item.count > 0).toList()
-      ..sort((a, b) {
-        final byCount = b.count.compareTo(a.count);
-        return byCount != 0 ? byCount : a.name.compareTo(b.name);
-      });
-    final unavailable = widget.options.where((item) => item.count == 0).toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
+    final available = widget.options.where((item) => item.count > 0).toList();
+    final unavailable = widget.options.where((item) => item.count == 0).toList();
     final visible = [
       ...available,
       if (_showUnavailable) ...unavailable,
