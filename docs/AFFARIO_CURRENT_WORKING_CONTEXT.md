@@ -13,8 +13,10 @@ local-only Showcase tooling.
 ## Release-readiness baseline
 
 - Branch: `sprint-7.28-full-platform-release-readiness`
-- Baseline: `cdf5574`
+- Baseline: `Pending focused release-fix commit`
 - Latest logical commits:
+  - `aa1365d docs(design): add showcase media provenance records`
+  - `0b219ce docs: finalize release readiness and UX governance`
   - `cdf5574 feat(showcase): implement guarded demo workflow and media`
   - `e037c38 feat(user-app): complete public browsing experience and branding`
   - `f262213 test: expand public API e2e coverage`
@@ -74,6 +76,13 @@ These are recorded results, not a live Staging deployment:
 - Group 4: Backend build passed; unit tests passed (49); E2E passed (12).
 - Group 4: Showcase Node syntax, Python syntax, and local media validation
   passed. The text-corruption maintenance checks passed in their recorded runs.
+- Focused release fix: stale E2E-owned audit logs are removed by the exact
+  E2E request-id prefix during preflight and final cleanup. Two consecutive
+  E2E runs passed (12 each) with zero final residue.
+- Focused release fix: 1,129 generated Flutter cache files were removed from
+  tracking. User App tests passed (44); analyzer has zero errors/warnings and
+  two pre-existing deprecation infos. Fourteen pre-existing source formatting
+  differences remain documented as format debt.
 
 ## Decisions and next step
 
@@ -83,6 +92,6 @@ and post-polish device QA. Future work: production media upload, smarter search
 and no-results recovery, proximity after real permission/location support, and
 a full-platform security audit.
 
-After Group 5 acceptance: run the final repository audit, review the working
-tree, decide the stable tag, then proceed to Staging only with explicit owner
-approval. Staging has not begun.
+The focused release fixes are pending the focused release-fix commit. The
+Showcase lifecycle remains unexecuted without a disposable Showcase database.
+Staging has not begun and no stable tag has been created.

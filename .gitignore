@@ -41,6 +41,7 @@ coverage/
 # Flutter / Dart generated files
 .dart_tool/
 **/.dart_tool/
+apps/user_app/.local_app_data/
 .flutter-plugins
 .flutter-plugins-dependencies
 .packages

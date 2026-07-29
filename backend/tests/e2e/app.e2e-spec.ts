@@ -795,6 +795,7 @@ async function cleanupE2eFixtures(prisma: PrismaService): Promise<void> {
       OR: [
         { adminUserId: { in: adminUserIds } },
         { entityId: { in: entityIds } },
+        { requestId: { startsWith: E2E.requestIdPrefix } },
       ],
     },
   });
@@ -883,6 +884,7 @@ async function e2eResidueCounts(
     E2E.ids.primaryStore,
     E2E.ids.inactiveStore,
     E2E.ids.secondStore,
+    E2E.ids.facetStore,
   ];
   const merchantUserIds = [E2E.ids.owner, E2E.ids.staff, E2E.ids.secondOwner];
   const adminUserIds = [
@@ -970,6 +972,7 @@ async function e2eResidueCounts(
               ],
             },
           },
+          { requestId: { startsWith: E2E.requestIdPrefix } },
         ],
       },
     }),
@@ -1051,6 +1054,7 @@ describe("App auth and smoke endpoints", () => {
       `[e2e] preflight residue: ${JSON.stringify(await e2eResidueCounts(prisma))}`,
     );
     await cleanupE2eFixtures(prisma);
+    await assertNoE2eResidue(prisma);
     console.info(
       `[e2e] post-preflight residue: ${JSON.stringify(await e2eResidueCounts(prisma))}`,
     );

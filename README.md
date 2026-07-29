@@ -43,19 +43,19 @@ approved references with required states and variants.
 
 ## Monorepo layout
 
-- `apps/user_app` - Flutter user mobile app placeholder.
-- `apps/merchant_panel` - Merchant web panel placeholder.
-- `apps/admin_panel` - Super admin web panel placeholder.
-- `backend` - Backend REST API workspace.
+- `apps/user_app` - Flutter User App for public Arabic RTL offer discovery.
+- `apps/merchant_panel` - Next.js Merchant Panel for store and offer operations.
+- `apps/admin_panel` - Super admin web panel workspace.
+- `backend` - NestJS REST API workspace, Prisma data access, and guarded Showcase tooling.
 - `database` - Database schema, migrations, seed data, and diagrams.
 - `api` - OpenAPI drafts and request examples.
-- `docs` - Product, UX, data, API, QA, operations, and planning docs.
+- `docs` - Product, UX, data, API, QA, operations, release-readiness, and staging docs.
 - `design` - Approved UI references, wireframes, assets, and components.
 - `qa` - Manual QA, UAT, screenshots, and bug report workspace.
 - `operations` - Content operations, merchant onboarding, and support material.
 - `prompts` - Codex, design, and QA prompts.
 - `scripts` - Utility scripts for local development and maintenance.
-- `infrastructure` - Deployment, environment, and CI/CD placeholders.
+- `infrastructure` - Deployment, environment, and CI/CD planning material.
 
 ## Local development status
 

@@ -4,14 +4,17 @@ Application workspaces live here.
 
 ## Workspaces
 
-- `user_app` - Flutter mobile app for users.
-- `merchant_panel` - Merchant-facing web panel.
-- `admin_panel` - Internal super admin web panel.
+- `user_app` - Flutter mobile User App for public Arabic RTL offer discovery.
+- `merchant_panel` - Next.js Merchant-facing web panel.
+- `admin_panel` - Internal super admin web panel workspace.
 
 ## Current status
 
-These are placeholders only. Do not implement business features until the
-relevant docs have been reviewed and the next sprint task is explicit.
+The User App and Merchant Panel business features are implemented. Their
+current scope, verification evidence, and release constraints are governed by
+the repository documentation, especially
+[`../docs/AFFARIO_CURRENT_WORKING_CONTEXT.md`](../docs/AFFARIO_CURRENT_WORKING_CONTEXT.md)
+and [`../docs/AFFARIO_STAGING_MANIFEST_2026-07.md`](../docs/AFFARIO_STAGING_MANIFEST_2026-07.md).
 
 ## Implementation notes
 

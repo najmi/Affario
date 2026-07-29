@@ -2,8 +2,8 @@
 
 This directory contains the canonical, local-only Showcase workflow. It is for
 an isolated disposable PostgreSQL database only; production use is prohibited.
-The adjacent TypeScript files are historical placeholders, are not canonical,
-and must not be run or staged with this workflow.
+The `.mjs` scripts are the sole canonical implementation. Historical TypeScript
+placeholders were removed and must not be recreated for this workflow.
 
 ## Ownership contract
 
