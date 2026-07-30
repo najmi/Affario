@@ -4,24 +4,25 @@
 
 - Project: Affario
 - Branch: `sprint-7.28-full-platform-release-readiness`
-- Baseline: `Pending focused release-fix commit`
+- Baseline: `d7d70a4 fix(pre-staging): reconcile category taxonomy and ordering`
+- Current Pre-Staging HEAD: `d7d70a4 fix(pre-staging): reconcile category taxonomy and ordering`
 - Phase: final release-readiness documentation and governance
 - Group 5 status: completed in `0b219ce`
 - Design provenance: completed in `aa1365d`
-- Status: **PENDING FOCUSED RELEASE-FIX COMMIT; STAGING NOT STARTED**
+- Status: **PRE-STAGING MANUAL QA CLASSIFICATION; STAGING NOT STARTED**
 
 ## Included logical changes
 
 The release-readiness sequence includes E2E fixture isolation; public API
 filters and validation; expanded API E2E coverage; public User App browsing and
 branding; guarded Showcase workflow/media; Group 5 documentation/governance;
-and the pending focused release fix. Components are Backend, User App, Merchant
+and the completed taxonomy/order release fix. Components are Backend, User App, Merchant
 Panel, Showcase tooling, documentation, and approved media.
 
 ## Excluded and deferred
 
 No production deployment/data/database, checkout/payment, fake popularity,
-proximity, production media-upload UI, unapproved design originals, developer
+proximity, production media storage/CDN, unapproved design originals, developer
 environment files, or secrets are included. Staging is not complete and has not
 begun.
 
@@ -57,7 +58,7 @@ migrations still need normal Staging review and application.
 
 ## Staging entry conditions
 
-1. Focused release fix accepted and committed; working tree and stable-tag
+1. Current `d7d70a4` taxonomy/order fix accepted; working tree and stable-tag
    decision reviewed.
 2. Environment configuration, secrets outside Git, API URL, database backup or
    disposable-environment policy, and existing migrations reviewed.

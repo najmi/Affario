@@ -13,8 +13,9 @@ local-only Showcase tooling.
 ## Release-readiness baseline
 
 - Branch: `sprint-7.28-full-platform-release-readiness`
-- Baseline: `Pending focused release-fix commit`
+- Baseline: `d7d70a4 fix(pre-staging): reconcile category taxonomy and ordering`
 - Latest logical commits:
+  - `d7d70a4 fix(pre-staging): reconcile category taxonomy and ordering`
   - `aa1365d docs(design): add showcase media provenance records`
   - `0b219ce docs: finalize release readiness and UX governance`
   - `cdf5574 feat(showcase): implement guarded demo workflow and media`
@@ -42,9 +43,9 @@ signals where available; it is not personalization.
 
 Login, dashboard, store profile, branch management, offer listing and sorting,
 draft creation/editing, submit-for-review, owner/staff roles, status feedback,
-and mobile-density polish are present. Staff remains read-only where the UI and
-API enforce it. Image-upload UI is deferred. Branch removal is non-destructive
-(deactivate/reactivate), not physical deletion.
+mobile-density polish, store logo/cover upload, and offer-image upload are
+present. Staff remains read-only where the UI and API enforce it. Branch removal
+is non-destructive (deactivate/reactivate), not physical deletion.
 
 ### Backend and Showcase
 
@@ -88,10 +89,13 @@ These are recorded results, not a live Staging deployment:
 
 Release blockers: owner approval and Staging environment/configuration review.
 Owner decisions: disposable Showcase lifecycle validation, stable-tag decision,
-and post-polish device QA. Future work: production media upload, smarter search
-and no-results recovery, proximity after real permission/location support, and
-a full-platform security audit.
+and post-polish device QA. Search location context remains an open UX finding:
+Search sends persisted city/area IDs to its APIs, but does not clearly show the
+active location and its empty state is not sufficiently location-explicit. Future
+work: production media storage/CDN, smarter search and no-results recovery,
+proximity after real permission/location support, and a full-platform security
+audit.
 
-The focused release fixes are pending the focused release-fix commit. The
-Showcase lifecycle remains unexecuted without a disposable Showcase database.
-Staging has not begun and no stable tag has been created.
+The focused taxonomy/order release fix is complete at `d7d70a4`. The Showcase
+lifecycle remains unexecuted without a disposable Showcase database. Staging has
+not begun; the next stable-tag decision remains pending.
