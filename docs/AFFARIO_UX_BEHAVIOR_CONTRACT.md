@@ -25,6 +25,10 @@ items; effective filter changes reset pagination.
 
 - Search preserves Arabic normalization, aliases, and percentage intent where
   supported. Offer and Store results remain separate tabs.
+- Search visibly identifies the persisted city/area context. Static search and
+  category suggestions are general search ideas, not claims of local availability.
+  When both result tabs are empty, no-results copy identifies the active area or
+  city when one is selected.
 - Only supported filters are active; selected filters are visible and clearing
   them is predictable. Counts must not be inferred from a loaded page.
 - Primary category ordering is Backend-owned: Home, Offers, Stores, Search,

@@ -21,6 +21,66 @@ import '../deals/deal_details_sheet.dart';
 import '../stores/store_details_screen.dart';
 import 'search_result_heading.dart';
 
+class SearchLocationContext {
+  const SearchLocationContext({
+    this.city,
+    this.area,
+    this.cityId,
+    this.areaId,
+  });
+
+  final String? city;
+  final String? area;
+  final String? cityId;
+  final String? areaId;
+
+  bool get hasSpecificLocation => cityId != null || areaId != null;
+
+  String? get label {
+    if (!hasSpecificLocation) return '\u0643\u0644 \u0627\u0644\u0645\u0646\u0627\u0637\u0642';
+    final cityLabel = city?.trim();
+    final areaLabel = area?.trim();
+    if (cityLabel == null || cityLabel.isEmpty) return null;
+    if (areaLabel == null || areaLabel.isEmpty) return cityLabel;
+    return '$cityLabel / $areaLabel';
+  }
+
+  factory SearchLocationContext.fromState(SelectedCityState state) {
+    return SearchLocationContext(
+      city: state.city,
+      area: state.area,
+      cityId: state.cityId,
+      areaId: state.areaId,
+    );
+  }
+}
+
+String searchNoResultsTitle(SearchLocationContext location) {
+  final area = location.area?.trim();
+  if (location.areaId != null && area != null && area.isNotEmpty) {
+    return '\u0644\u0627 \u062a\u0648\u062c\u062f \u0646\u062a\u0627\u0626\u062c \u0641\u064a $area';
+  }
+  final city = location.city?.trim();
+  if (location.cityId != null && city != null && city.isNotEmpty) {
+    return '\u0644\u0627 \u062a\u0648\u062c\u062f \u0646\u062a\u0627\u0626\u062c \u0641\u064a $city';
+  }
+  return '\u0644\u0627 \u062a\u0648\u062c\u062f \u0646\u062a\u0627\u0626\u062c \u0645\u0637\u0627\u0628\u0642\u0629';
+}
+
+bool shouldShowLocationSpecificNoResults({
+  required bool offersLoading,
+  required bool storesLoading,
+  required bool offersEmpty,
+  required bool storesEmpty,
+  required String? error,
+}) {
+  return !offersLoading &&
+      !storesLoading &&
+      offersEmpty &&
+      storesEmpty &&
+      error == null;
+}
+
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
 
@@ -343,6 +403,12 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
               ),
             ),
+            AnimatedBuilder(
+              animation: _locationState,
+              builder: (context, _) => SearchLocationContextBanner(
+                location: SearchLocationContext.fromState(_locationState),
+              ),
+            ),
             if (!hasQuery)
               Expanded(
                 child: ListView(
@@ -402,7 +468,8 @@ class _SearchScreenState extends State<SearchScreen> {
                       ? null
                       : () => _loadStores(_query, nextPage: true),
                   onRetry: () => _startSearch(_searchController.text),
-                      onClear: _clearSearch,
+                  onClear: _clearSearch,
+                  location: SearchLocationContext.fromState(_locationState),
                     ),
                     PositionedDirectional(
                       end: 18,
@@ -419,6 +486,64 @@ class _SearchScreenState extends State<SearchScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class SearchLocationContextBanner extends StatelessWidget {
+  const SearchLocationContextBanner({super.key, required this.location});
+
+  final SearchLocationContext location;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = location.label;
+    if (label == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 18, 8),
+      child: Semantics(
+        label: '\u0627\u0644\u0628\u062d\u062b \u0641\u064a $label',
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
+          decoration: BoxDecoration(
+            color: AppColors.blueDark.withAlpha(12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.location_on_outlined, size: 18),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '\u0627\u0644\u0628\u062d\u062b \u0641\u064a: $label',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.blueDark,
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SearchSuggestionsDisclosure extends StatelessWidget {
+  const SearchSuggestionsDisclosure({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      '\u0623\u0641\u0643\u0627\u0631 \u0639\u0627\u0645\u0629 \u0644\u0644\u0628\u062d\u062b \u0648\u0644\u0627 \u062a\u0639\u0646\u064a \u062a\u0648\u0641\u0631 \u0646\u062a\u0627\u0626\u062c \u0641\u064a \u0645\u0648\u0642\u0639\u0643.',
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: AppColors.muted,
+            fontWeight: FontWeight.w600,
+          ),
     );
   }
 }
@@ -572,6 +697,8 @@ class _SuggestionSection extends StatelessWidget {
                 fontWeight: FontWeight.w900,
               ),
         ),
+        const SizedBox(height: 4),
+        const SearchSuggestionsDisclosure(),
         const SizedBox(height: 10),
         Wrap(
           spacing: 8,
@@ -604,6 +731,7 @@ class _SearchResultTabs extends StatelessWidget {
     required this.storesRetry,
     required this.onRetry,
     required this.onClear,
+    required this.location,
   });
 
   final ScrollController offersController;
@@ -619,9 +747,18 @@ class _SearchResultTabs extends StatelessWidget {
   final VoidCallback? storesRetry;
   final VoidCallback onRetry;
   final VoidCallback onClear;
+  final SearchLocationContext location;
 
   @override
   Widget build(BuildContext context) {
+    final locationSpecificNoResults = shouldShowLocationSpecificNoResults(
+      offersLoading: offersLoading,
+      storesLoading: storesLoading,
+      offersEmpty: deals.isEmpty,
+      storesEmpty: stores.isEmpty,
+      error: error,
+    );
+    final noResultsTitle = searchNoResultsTitle(location);
     return TabBarView(
       physics: const NeverScrollableScrollPhysics(),
       children: [
@@ -634,6 +771,8 @@ class _SearchResultTabs extends StatelessWidget {
           retryMore: offersRetry,
           onRetry: onRetry,
           onClear: onClear,
+          locationNoResultsTitle:
+              locationSpecificNoResults ? noResultsTitle : null,
           emptyMessage: 'لا توجد عروض مطابقة',
           itemBuilder: (context, deal) => DealCard(
             deal: deal,
@@ -650,6 +789,8 @@ class _SearchResultTabs extends StatelessWidget {
           retryMore: storesRetry,
           onRetry: onRetry,
           onClear: onClear,
+          locationNoResultsTitle:
+              locationSpecificNoResults ? noResultsTitle : null,
           emptyMessage: 'لا توجد متاجر مطابقة',
           itemBuilder: (context, store) => StoreCard(
             store: store,
@@ -676,6 +817,7 @@ class _SearchResultList<T> extends StatelessWidget {
     required this.onRetry,
     required this.onClear,
     required this.emptyMessage,
+    this.locationNoResultsTitle,
     required this.itemBuilder,
   });
 
@@ -688,6 +830,7 @@ class _SearchResultList<T> extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback onClear;
   final String emptyMessage;
+  final String? locationNoResultsTitle;
   final Widget Function(BuildContext context, T item) itemBuilder;
 
   @override
@@ -705,7 +848,7 @@ class _SearchResultList<T> extends StatelessWidget {
     }
     if (items.isEmpty) {
       return EmptyState(
-        title: emptyMessage,
+        title: locationNoResultsTitle ?? emptyMessage,
         message: 'جرّب تغيير كلمة البحث أو إزالة الفلاتر',
         icon: Icons.search_off,
         actionLabel: 'عرض الكل',

@@ -89,12 +89,11 @@ These are recorded results, not a live Staging deployment:
 
 Release blockers: owner approval and Staging environment/configuration review.
 Owner decisions: disposable Showcase lifecycle validation, stable-tag decision,
-and post-polish device QA. Search location context remains an open UX finding:
-Search sends persisted city/area IDs to its APIs, but does not clearly show the
-active location and its empty state is not sufficiently location-explicit. Future
-work: production media storage/CDN, smarter search and no-results recovery,
-proximity after real permission/location support, and a full-platform security
-audit.
+and post-polish device QA. Search visibly identifies the persisted city/area;
+static suggestions are explicitly general ideas; and no-results copy identifies
+the selected area or city when both result tabs are empty. Future work: production
+media storage/CDN, Smart Product Search evidence hierarchy, proximity after real
+permission/location support, and a full-platform security audit.
 
 The focused taxonomy/order release fix is complete at `d7d70a4`. The Showcase
 lifecycle remains unexecuted without a disposable Showcase database. Staging has
