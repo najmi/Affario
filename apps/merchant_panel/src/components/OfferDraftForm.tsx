@@ -494,17 +494,19 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
                 ) : (
                   <div className="image-empty-state">لا توجد صورة محفوظة حالياً</div>
                 )}
-                <label className={`secondary-button file-pick-button ${!canPickImage ? "disabled-button" : ""}`}>
-                  اختيار الصورة
-                  <input
-                    id="offer-image"
-                    name="offerImage"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={!canPickImage}
-                    onChange={(event) => handleImageSelection(event.target.files?.[0] ?? null)}
-                  />
-                </label>
+                {isOwner ? (
+                  <label className={`secondary-button file-pick-button ${!canPickImage ? "disabled-button" : ""}`}>
+                    اختيار الصورة
+                    <input
+                      id="offer-image"
+                      name="offerImage"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={!canPickImage}
+                      onChange={(event) => handleImageSelection(event.target.files?.[0] ?? null)}
+                    />
+                  </label>
+                ) : null}
                 <div className={`image-state-note ${hasUnsavedSelectedImage ? "warning" : savedImageUrl ? "saved" : ""}`}>
                   <strong>{imageStateText}</strong>
                 </div>

@@ -44,17 +44,33 @@ export default function MerchantIntakePage() {
   const [storeForm, setStoreForm] = useState(emptyStore);
   const [offerForm, setOfferForm] = useState(emptyOffer);
   const [offerImageFile, setOfferImageFile] = useState<File | null>(null);
+  const [isAuthorized, setIsAuthorized] = useState(false);
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
 
   useEffect(() => {
-    const session = loadMerchantSession();
-    if (!session?.accessToken) {
-      router.replace("/");
-      return;
+    async function loadOwnerIntake() {
+      const session = loadMerchantSession();
+      if (!session?.accessToken) {
+        router.replace("/");
+        return;
+      }
+      try {
+        const profile = await merchantApi.me(session.accessToken);
+        const isOwner = profile.role === "merchant_owner" || profile.storeRole === "owner";
+        if (!isOwner) {
+          router.replace("/dashboard");
+          return;
+        }
+        setIsAuthorized(true);
+        setToken(session.accessToken);
+        await loadInitial(session.accessToken);
+      } catch {
+        router.replace("/");
+      }
     }
-    setToken(session.accessToken);
-    void loadInitial(session.accessToken);
+    void loadOwnerIntake();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   const storeAreas = useMemo(
@@ -124,6 +140,10 @@ export default function MerchantIntakePage() {
     } catch {
       setErrors(["تعذر إرسال بيانات العرض، تحقق من الحقول وحاول مرة أخرى"]);
     }
+  }
+
+  if (!isAuthorized) {
+    return <main className="login-page intake-page" aria-busy="true" />;
   }
 
   return (

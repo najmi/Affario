@@ -8,6 +8,7 @@ import {
   IntakeReference,
   MerchantApiError,
   MerchantBranch,
+  MerchantProfile,
   MerchantStore,
   ar,
   merchantApi,
@@ -29,6 +30,7 @@ type BranchForm = typeof emptyBranchForm;
 type BranchFilter = "all" | "active" | "inactive";
 
 export default function StoreProfilePage() {
+  const [profile, setProfile] = useState<MerchantProfile | null>(null);
   const [store, setStore] = useState<MerchantStore | null>(null);
   const [storeForm, setStoreForm] = useState({ nameAr: "", description: "", address: "", phone: "", whatsapp: "", openingHours: "" });
   const [isEditingStore, setIsEditingStore] = useState(false);
@@ -66,6 +68,8 @@ export default function StoreProfilePage() {
   const phoneError = branchPhoneError(form.phone);
   const whatsappError = branchPhoneError(form.whatsapp);
   const categoryName = references.categories.find((category) => category.id === store?.categoryId)?.nameAr || "غير متوفر";
+  const isOwner = profile?.role === "merchant_owner" || profile?.storeRole === "owner";
+  const canEditStore = isOwner && isEditingStore;
   const orderedBranches = useMemo(() => sortBranchesForDisplay(branches), [branches]);
   const branchCounts = useMemo(
     () => ({
@@ -95,6 +99,15 @@ export default function StoreProfilePage() {
     for (const preview of Object.values(previews)) if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
   }, []);
 
+  function clearStorePreviews() {
+    setPreviews((current) => {
+      for (const preview of Object.values(current)) {
+        if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
+      }
+      return { logo: "", cover: "" };
+    });
+  }
+
   async function loadData() {
     setStoreFeedback({ success: "", error: "", sessionExpired: false });
     const session = loadMerchantSession();
@@ -105,12 +118,15 @@ export default function StoreProfilePage() {
     setIsLoading(true);
     setError("");
     try {
-      const [loadedStore, loadedBranches, loadedReferences] = await Promise.all([
+      const [loadedProfile, loadedStore, loadedBranches, loadedReferences] = await Promise.all([
+        merchantApi.me(session.accessToken),
         merchantApi.store(session.accessToken),
         merchantApi.branches(session.accessToken),
         merchantApi.intakeReferences(),
       ]);
+      setProfile(loadedProfile);
       setStore(loadedStore);
+      clearStorePreviews();
       setStoreForm({ nameAr: loadedStore.nameAr ?? "", description: loadedStore.description ?? "", address: loadedStore.address ?? "", phone: loadedStore.phone ?? "", whatsapp: loadedStore.whatsapp ?? "", openingHours: loadedStore.openingHours ?? "" });
       setBranches(loadedBranches);
       setReferences(loadedReferences);
@@ -123,6 +139,7 @@ export default function StoreProfilePage() {
 
   async function saveStore(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!isOwner) return;
     const errors = { phone: branchPhoneError(storeForm.phone), whatsapp: branchPhoneError(storeForm.whatsapp) };
     setStoreErrors(errors);
     if (errors.phone || errors.whatsapp) return;
@@ -138,6 +155,7 @@ export default function StoreProfilePage() {
   }
 
   async function uploadStoreImage(file: File | undefined, purpose: "store_logo" | "store_cover") {
+    if (!isOwner) return;
     setStoreFeedback({ success: "", error: "", sessionExpired: false });
     const session = loadMerchantSession();
     if (!file || !session?.accessToken) return;
@@ -152,8 +170,14 @@ export default function StoreProfilePage() {
     try {
       const media = await merchantApi.uploadStoreImage(session.accessToken, file, purpose);
       const updated = await merchantApi.updateStoreMedia(session.accessToken, purpose === "store_logo" ? { logoImageId: media.id } : { coverImageId: media.id });
-      setStore(updated); setStoreImageErrors((current) => ({ ...current, [key]: "" })); setStoreFeedback({ success: "تم حفظ الصورة.", error: "", sessionExpired: false });
-    } catch (caught) { handleStoreError(caught); }
+      setStore(updated);
+      clearStorePreviews();
+      setStoreImageErrors((current) => ({ ...current, [key]: "" }));
+      setStoreFeedback({ success: "تم حفظ الصورة.", error: "", sessionExpired: false });
+    } catch (caught) {
+      clearStorePreviews();
+      handleStoreError(caught);
+    }
   }
 
   function handleStoreError(caught: unknown) {
@@ -167,6 +191,7 @@ export default function StoreProfilePage() {
 
   async function saveBranch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!isOwner) return;
     const session = loadMerchantSession();
     if (!session?.accessToken) {
       setBranchSessionExpired(true);
@@ -222,6 +247,7 @@ export default function StoreProfilePage() {
   }
 
   async function deactivateBranch(branchId?: string) {
+    if (!isOwner) return;
     if (!branchId) return;
     const confirmed = window.confirm("هل تريد إلغاء تفعيل هذا الفرع؟");
     if (!confirmed) return;
@@ -245,6 +271,7 @@ export default function StoreProfilePage() {
   }
 
   async function reactivateBranch(branchId?: string) {
+    if (!isOwner) return;
     if (!branchId) return;
     const confirmed = window.confirm("هل تريد إعادة تفعيل هذا الفرع؟");
     if (!confirmed) return;
@@ -268,6 +295,7 @@ export default function StoreProfilePage() {
   }
 
   function editBranch(branch: MerchantBranch) {
+    if (!isOwner) return;
     setForm({
       id: branch.id ?? "",
       name: branch.name ?? "",
@@ -340,7 +368,7 @@ export default function StoreProfilePage() {
 
         <section className="card">
           <h2>بيانات المتجر</h2>
-          {!isEditingStore ? <><div className="details-grid compact-details"><Detail label="الفئة" value={categoryName} /><Detail label="العنوان" value={store?.address} /><Detail label="الهاتف" value={store?.phone} /></div><div className="store-media-previews"><div><strong className="store-media-title">شعار المتجر</strong>{(previews.logo || resolveImageUrl(store?.logoImageUrl)) ? <img src={previews.logo || resolveImageUrl(store?.logoImageUrl) || ""} alt="شعار المتجر" className="upload-preview store-logo-preview" /> : <div className="image-empty-state">لا يوجد شعار محفوظ</div>}</div><div><strong className="store-media-title">صورة الغلاف</strong>{(previews.cover || resolveImageUrl(store?.coverImageUrl)) ? <img src={previews.cover || resolveImageUrl(store?.coverImageUrl) || ""} alt="غلاف المتجر" className="upload-preview store-cover-preview" /> : <div className="image-empty-state">لا توجد صورة غلاف محفوظة</div>}</div></div><button className="primary-button" type="button" onClick={() => { setStoreFeedback({ success: "", error: "", sessionExpired: false }); setStoreImageErrors({ logo: "", cover: "" }); setIsEditingStore(true); }}>تعديل بيانات المتجر</button></> :
+          {!canEditStore ? <><div className="details-grid compact-details"><Detail label="الفئة" value={categoryName} /><Detail label="العنوان" value={store?.address} /><Detail label="الهاتف" value={store?.phone} /></div><div className="store-media-previews"><div><strong className="store-media-title">شعار المتجر</strong>{(previews.logo || resolveImageUrl(store?.logoImageUrl)) ? <img src={previews.logo || resolveImageUrl(store?.logoImageUrl) || ""} alt="شعار المتجر" className="upload-preview store-logo-preview" /> : <div className="image-empty-state">لا يوجد شعار محفوظ</div>}</div><div><strong className="store-media-title">صورة الغلاف</strong>{(previews.cover || resolveImageUrl(store?.coverImageUrl)) ? <img src={previews.cover || resolveImageUrl(store?.coverImageUrl) || ""} alt="غلاف المتجر" className="upload-preview store-cover-preview" /> : <div className="image-empty-state">لا توجد صورة غلاف محفوظة</div>}</div></div>{isOwner ? <button className="primary-button" type="button" onClick={() => { clearStorePreviews(); setStoreFeedback({ success: "", error: "", sessionExpired: false }); setStoreImageErrors({ logo: "", cover: "" }); setIsEditingStore(true); }}>تعديل بيانات المتجر</button> : null}</> :
           <form className="form-grid" onSubmit={saveStore} noValidate>
             <label className="field" htmlFor="store-name"><span>اسم المتجر</span><input id="store-name" name="nameAr" value={storeForm.nameAr} onChange={(event) => setStoreForm({ ...storeForm, nameAr: event.target.value })} /></label>
             <label className="field" htmlFor="store-description"><span>الوصف</span><textarea id="store-description" name="description" value={storeForm.description} onChange={(event) => setStoreForm({ ...storeForm, description: event.target.value })} /></label>
@@ -349,14 +377,14 @@ export default function StoreProfilePage() {
             <label className="field" htmlFor="store-whatsapp"><span>واتساب</span><input id="store-whatsapp" name="whatsapp" className="ltr-input" aria-invalid={Boolean(storeErrors.whatsapp)} value={storeForm.whatsapp} onChange={(event) => { const whatsapp = event.target.value; setStoreForm({ ...storeForm, whatsapp }); setStoreErrors({ ...storeErrors, whatsapp: branchPhoneError(whatsapp) }); }} />{storeErrors.whatsapp ? <small className="error-message">{storeErrors.whatsapp}</small> : null}</label>
             <label className="field" htmlFor="store-hours"><span>ساعات العمل</span><input id="store-hours" name="openingHours" value={storeForm.openingHours} onChange={(event) => setStoreForm({ ...storeForm, openingHours: event.target.value })} /></label>
             <div className="store-upload-grid"><div className="field store-logo-upload"><span className="store-media-title">شعار المتجر</span>{(previews.logo || resolveImageUrl(store?.logoImageUrl)) ? <img src={previews.logo || resolveImageUrl(store?.logoImageUrl) || ""} alt="معاينة شعار المتجر" className="upload-preview store-logo-preview" /> : null}<input className="visually-hidden" id="store-logo" name="storeLogo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void uploadStoreImage(event.target.files?.[0], "store_logo")} /><label className="secondary-button compact-action upload-trigger" htmlFor="store-logo">اختيار شعار</label>{storeImageErrors.logo ? <small className="error-message">{storeImageErrors.logo}</small> : null}</div><div className="field store-cover-upload"><span className="store-media-title">صورة الغلاف</span>{(previews.cover || resolveImageUrl(store?.coverImageUrl)) ? <img src={previews.cover || resolveImageUrl(store?.coverImageUrl) || ""} alt="معاينة غلاف المتجر" className="upload-preview store-cover-preview" /> : null}<input className="visually-hidden" id="store-cover" name="storeCover" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void uploadStoreImage(event.target.files?.[0], "store_cover")} /><label className="secondary-button compact-action upload-trigger" htmlFor="store-cover">اختيار صورة غلاف</label>{storeImageErrors.cover ? <small className="error-message">{storeImageErrors.cover}</small> : null}</div></div>
-            <div className="actions-row"><button className="primary-button" type="submit">حفظ التعديلات</button><button className="secondary-button" type="button" onClick={() => { setStoreImageErrors({ logo: "", cover: "" }); setStoreFeedback({ success: "", error: "", sessionExpired: false }); setIsEditingStore(false); }}>إلغاء</button></div>
+            <div className="actions-row"><button className="primary-button" type="submit">حفظ التعديلات</button><button className="secondary-button" type="button" onClick={() => { clearStorePreviews(); setStoreImageErrors({ logo: "", cover: "" }); setStoreFeedback({ success: "", error: "", sessionExpired: false }); setIsEditingStore(false); }}>إلغاء</button></div>
           </form>
           }
           {storeFeedback.success ? <p className="success-note">{storeFeedback.success}</p> : null}
           {storeFeedback.error ? <p className="error-message">{storeFeedback.error} {storeFeedback.sessionExpired ? <Link href="/login" className="secondary-button compact-action">تسجيل الدخول من جديد</Link> : null}</p> : null}
         </section>
 
-        {!form.id && isAddingBranch ? (
+        {isOwner && !form.id && isAddingBranch ? (
         <section className="card">
           <h2>إضافة فرع</h2>
           <form className="form-grid" onSubmit={saveBranch} noValidate>
@@ -462,7 +490,7 @@ export default function StoreProfilePage() {
 
         <section className="card">
           <h2>الفروع</h2>
-          {!form.id ? <button className="primary-button compact-action" type="button" onClick={() => setIsAddingBranch(true)}>إضافة فرع جديد</button> : null}
+          {isOwner && !form.id ? <button className="primary-button compact-action" type="button" onClick={() => setIsAddingBranch(true)}>إضافة فرع جديد</button> : null}
           <p className="helper">مرتبة حسب الحالة، النشطة أولاً.</p>
           {isLoading ? <p className="helper">جاري تحميل البيانات...</p> : null}
           {!isLoading && orderedBranches.length === 0 ? <p className="helper">لا توجد فروع حالياً.</p> : null}
@@ -509,34 +537,38 @@ export default function StoreProfilePage() {
                   <span className={`badge ${branch.status === "active" ? "success" : "neutral"}`}>
                     {branch.status === "active" ? "نشط" : "غير نشط"}
                   </span>
-                  <button
-                    className="secondary-button compact-action"
-                    type="button"
-                    onClick={() => editBranch(branch)}
-                  >
-                    تعديل
-                  </button>
-                  {branch.status === "active" ? (
-                    <button
-                      className="danger-button compact-action"
-                      type="button"
-                      disabled={isSaving}
-                      onClick={() => deactivateBranch(branch.id)}
-                    >
-                      إلغاء تفعيل
-                    </button>
-                  ) : (
-                    <button
-                      className="secondary-button compact-action"
-                      type="button"
-                      disabled={isSaving}
-                      onClick={() => reactivateBranch(branch.id)}
-                    >
-                      إعادة تفعيل
-                    </button>
-                  )}
+                  {isOwner ? (
+                    <>
+                      <button
+                        className="secondary-button compact-action"
+                        type="button"
+                        onClick={() => editBranch(branch)}
+                      >
+                        تعديل
+                      </button>
+                      {branch.status === "active" ? (
+                        <button
+                          className="danger-button compact-action"
+                          type="button"
+                          disabled={isSaving}
+                          onClick={() => deactivateBranch(branch.id)}
+                        >
+                          إلغاء تفعيل
+                        </button>
+                      ) : (
+                        <button
+                          className="secondary-button compact-action"
+                          type="button"
+                          disabled={isSaving}
+                          onClick={() => reactivateBranch(branch.id)}
+                        >
+                          إعادة تفعيل
+                        </button>
+                      )}
+                    </>
+                  ) : null}
                 </div>
-                {form.id && form.id === branch.id ? (
+                {isOwner && form.id && form.id === branch.id ? (
                   <form
                     ref={editingFormRef}
                     className="form-grid inline-branch-form"

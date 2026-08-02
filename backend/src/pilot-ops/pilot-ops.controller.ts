@@ -109,7 +109,7 @@ export class PilotOpsController {
 @ApiTags('pilot-merchant')
 @ApiBearerAuth(SWAGGER_ACCESS_TOKEN)
 @Controller('pilot-merchant')
-@Roles('merchant_owner', 'merchant_staff')
+@Roles('merchant_owner')
 export class PilotMerchantController {
   constructor(private readonly pilotOps: PilotOpsService) {}
 
