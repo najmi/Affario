@@ -11,7 +11,26 @@ void main() {
 
     await tester.pumpWidget(const AffarioApp());
 
-    expect(find.text('Affario'), findsOneWidget);
+    expect(find.text('Affario'), findsNothing);
+    expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.search_rounded), findsOneWidget);
     expect(find.text('الرئيسية'), findsOneWidget);
+  });
+
+  testWidgets('Home compact header fits supported phone widths',
+      (WidgetTester tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1;
+
+    for (final width in [360.0, 390.0, 430.0]) {
+      tester.view.physicalSize = Size(width, 844);
+      await tester.pumpWidget(const AffarioApp());
+      await tester.pump();
+
+      expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.search_rounded), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
   });
 }

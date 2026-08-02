@@ -9,7 +9,6 @@ import '../../core/api/public_api_models.dart'
     show Category, PublicArea, PublicCity, PublicLocationCatalog;
 import '../../core/api/public_api_service.dart';
 import '../../core/api/public_browsing_adapters.dart';
-import '../../core/constants/app_strings.dart';
 import '../../core/models/category_display_config.dart';
 import '../../core/mock_data/mock_models.dart';
 import '../../core/state/selected_city_state.dart';
@@ -70,6 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _lastLocationRequestKey;
   int _requestGeneration = 0;
   bool _locationScreenOpen = false;
+  bool _bannerAssetsPrecached = false;
 
   @override
   void initState() {
@@ -80,6 +80,16 @@ class _HomeScreenState extends State<HomeScreen> {
     _cityState.restore();
     _cityState.loadCatalog().catchError((_) {});
     _restoreCategoryAndLoadHome();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_bannerAssetsPrecached) return;
+    _bannerAssetsPrecached = true;
+    for (final banner in _imageBanners) {
+      precacheImage(AssetImage(banner.assetPath), context);
+    }
   }
 
   @override
@@ -351,13 +361,22 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final categoryItems = _buildHomeCategoryItems(_backendCategories);
 
-    return RefreshIndicator(
-      onRefresh: () => _refreshThrottle.run(_refreshHome),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding:
-            const EdgeInsets.fromLTRB(_contentInset, 16, _contentInset, 26),
-        children: [
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFEFF5FF), Color(0xFFF8FAFF), Color(0xFFFFFFFF)],
+          stops: [0.0, 0.38, 1.0],
+        ),
+      ),
+      child: RefreshIndicator(
+        onRefresh: () => _refreshThrottle.run(_refreshHome),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding:
+              const EdgeInsets.fromLTRB(_contentInset, 12, _contentInset, 26),
+          children: [
           AnimatedBuilder(
             animation: _cityState,
             builder: (context, _) => _HomeHeader(
@@ -365,7 +384,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onLocationTap: _pickHomeLocation,
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
@@ -541,7 +560,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -633,64 +653,32 @@ class _HomeHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 88,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned(
-            left: 0,
-            child: _SoftIconButton(
-              icon: Icons.notifications_none_rounded,
-              tooltip: '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a',
-              onPressed: () {},
-            ),
+      height: 46,
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(
+          children: [
+          _SoftIconButton(
+            icon: Icons.notifications_none_rounded,
+            tooltip: '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a',
+            onPressed: () {},
           ),
-          Positioned(
-            right: 0,
-            child: _SoftIconButton(
-              icon: Icons.search_rounded,
-              tooltip: '\u0627\u0644\u0628\u062d\u062b',
-              onPressed: () =>
-                  Navigator.of(context).pushNamed(AppRoutes.search),
-            ),
-          ),
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Image.asset(
-                    'assets/icons/affario_logo_symbol.png',
-                    width: 30,
-                    height: 30,
-                    fit: BoxFit.contain,
-                  ),
-                  const SizedBox(width: 7),
-                  Text(
-                    AppStrings.appName,
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          color: AppColors.blue,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0,
-                        ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              InkWell(
+          const SizedBox(width: 8),
+          Expanded(
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: InkWell(
                 borderRadius: BorderRadius.circular(999),
                 onTap: onLocationTap,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                  height: 46,
+                  padding: const EdgeInsets.symmetric(horizontal: 11),
                   decoration: BoxDecoration(
                     color: AppColors.surface,
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(color: AppColors.line),
                   ),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(
                         Icons.place_outlined,
@@ -698,19 +686,34 @@ class _HomeHeader extends StatelessWidget {
                         size: 17,
                       ),
                       const SizedBox(width: 4),
-                      Text(
-                        location,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      Expanded(
+                        child: Text(
+                          location,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: AppColors.muted,
+                        size: 18,
                       ),
                     ],
                   ),
                 ),
               ),
-            ],
+            ),
           ),
-        ],
+          const SizedBox(width: 8),
+          _SoftIconButton(
+            icon: Icons.search_rounded,
+            tooltip: '\u0627\u0644\u0628\u062d\u062b',
+            onPressed: () => Navigator.of(context).pushNamed(AppRoutes.search),
+          ),
+          ],
+        ),
       ),
     );
   }
@@ -894,7 +897,7 @@ class _CampaignBannerCarouselState extends State<_CampaignBannerCarousel> {
   void initState() {
     super.initState();
     _page = widget.initialPage.clamp(0, widget.items.length - 1).toInt();
-    _controller = PageController(initialPage: _page);
+    _controller = PageController(initialPage: _page, viewportFraction: 1.0);
     _timer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (!mounted || widget.items.length < 2 || !_controller.hasClients) {
         return;
@@ -967,22 +970,26 @@ class _CampaignBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      key: ValueKey('home-banner-${item.action.name}'),
-      button: true,
-      label: item.semanticLabel,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(26),
-          onTap: onTap,
-          child: ClipRRect(
+    return RepaintBoundary(
+      child: Semantics(
+        key: ValueKey('home-banner-${item.action.name}'),
+        button: true,
+        label: item.semanticLabel,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
             borderRadius: BorderRadius.circular(26),
-            child: Image.asset(
-              item.assetPath,
-              fit: BoxFit.contain,
-              width: double.infinity,
-              height: double.infinity,
+            onTap: onTap,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(26),
+              child: Image.asset(
+                item.assetPath,
+                key: ValueKey(item.assetPath),
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: double.infinity,
+                filterQuality: FilterQuality.medium,
+              ),
             ),
           ),
         ),
