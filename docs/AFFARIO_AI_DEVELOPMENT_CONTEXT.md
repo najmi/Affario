@@ -21,14 +21,14 @@ rejected approaches, development methodology, and owner working preferences.
 ## 1. Current Verified Baseline
 
 - Branch: `sprint-7.28-full-platform-release-readiness`
-- HEAD: `d7d70a4` — `fix(pre-staging): reconcile category taxonomy and ordering`
+- HEAD: `ad3de4c` — `fix(pre-staging): clarify search location context`
 - Previous stable tag: `affario-stable-release-readiness-2026-07` → `b77d088`
 - Current phase: Pre-Staging
 - Staging: not started
 - Production: not started
 
-The working tree was clean at recovery. The taxonomy/order fix is complete at
-the current HEAD; it is not a pending change.
+The working tree was clean at recovery. The taxonomy/order fix and the focused
+Search Location Context fix are complete at the current HEAD.
 
 ## 2. Project Purpose and Architecture
 
@@ -132,9 +132,9 @@ Canonical taxonomy currently includes:
 canonical primary category. The duplicate legacy seed contract was removed.
 
 Search forwards persisted selected `cityId` and `areaId` to both Offers and
-Stores APIs. The Search UI does not yet clearly display that active location;
-pre-search suggestions are static/global; and its empty state is not sufficiently
-location-explicit. This is an open UX item, not a completed fix.
+Stores APIs. The Search UI visibly identifies that location, labels static
+suggestions as general ideas, and uses area/city-specific no-results copy when
+both result tabs are empty. Focused manual QA passed at `ad3de4c`.
 
 ## 12. Pagination / Facets / Filtering Rules
 
@@ -199,25 +199,24 @@ personalization backed by real data also remain deferred.
 ## 19. Current Manual-QA Status
 
 Historical manual QA passed Cafe/Restaurant separation, category ordering across
-Home/Offers/Stores, and Merchant Panel owner/staff flows. Required staging device
-and browser sign-off remains outstanding. Showcase lifecycle is not PASS without
-evidence from a disposable database.
+Home/Offers/Stores, and Merchant Panel owner/staff flows. Search Location Context
+manual QA passed at `ad3de4c`. Required remaining device/browser sign-off is
+outstanding. Showcase lifecycle is not PASS without evidence from a disposable
+database.
 
 ## 20. Current Open Items
 
-The active UX issue is Search location context: visibly show the selected city/
-area and make empty-state recovery location-explicit. The larger Smart Product
-Search evidence hierarchy is a separate deferred decision.
+The larger Smart Product Search evidence hierarchy remains a separate deferred
+decision. It must not be conflated with the completed Search Location Context fix.
 
 ## 21. Exact Continuation Point
 
-The project is in Pre-Staging manual-QA classification after `d7d70a4`. The
-taxonomy/order fix is complete. The next owner decision is whether the bounded
-Search location-context UX fix is required before Staging or deferred to Pilot/RC.
+The project is in final Pre-Staging QA after `ad3de4c`. Taxonomy/order and Search
+Location Context fixes are complete. The next owner actions are remaining visual,
+device, Showcase, environment, and release-reference gates.
 
 ## 22. Recommended Next Steps
 
-If approved, make only the focused Search location-context change, with focused
-Flutter coverage and manual Offers/Stores search verification for a selected city
-and area. Then re-evaluate staging entry conditions; do not restart completed
-sprints or broaden the change into Smart Product Search.
+Complete the remaining bounded manual and environment gates, then re-evaluate
+staging entry conditions. Do not restart completed sprints or broaden work into
+Smart Product Search.

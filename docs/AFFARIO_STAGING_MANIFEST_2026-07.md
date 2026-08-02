@@ -4,8 +4,8 @@
 
 - Project: Affario
 - Branch: `sprint-7.28-full-platform-release-readiness`
-- Baseline: `d7d70a4 fix(pre-staging): reconcile category taxonomy and ordering`
-- Current Pre-Staging HEAD: `d7d70a4 fix(pre-staging): reconcile category taxonomy and ordering`
+- Baseline: `ad3de4c fix(pre-staging): clarify search location context`
+- Current Pre-Staging HEAD: `ad3de4c fix(pre-staging): clarify search location context`
 - Phase: final release-readiness documentation and governance
 - Group 5 status: completed in `0b219ce`
 - Design provenance: completed in `aa1365d`
@@ -16,7 +16,8 @@
 The release-readiness sequence includes E2E fixture isolation; public API
 filters and validation; expanded API E2E coverage; public User App browsing and
 branding; guarded Showcase workflow/media; Group 5 documentation/governance;
-and the completed taxonomy/order release fix. Components are Backend, User App, Merchant
+the completed taxonomy/order release fix, and the completed Search Location Context
+fix. Components are Backend, User App, Merchant
 Panel, Showcase tooling, documentation, and approved media.
 
 ## Excluded and deferred
@@ -54,11 +55,12 @@ migrations still need normal Staging review and application.
   are documented debt, not changes from this release fix.
 - Focused release fix: generated Flutter local cache was removed from tracking.
 - Text-corruption scans: recorded PASS; Group 5 reruns the User App scanner.
+- Search Location Context focused manual QA: PASS at `ad3de4c`.
 - Showcase lifecycle against a disposable database: not executed.
 
 ## Staging entry conditions
 
-1. Current `d7d70a4` taxonomy/order fix accepted; working tree and stable-tag
+1. Current `ad3de4c` Pre-Staging fixes accepted; working tree and stable-tag
    decision reviewed.
 2. Environment configuration, secrets outside Git, API URL, database backup or
    disposable-environment policy, and existing migrations reviewed.

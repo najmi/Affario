@@ -25,3 +25,6 @@ marked passed without a disposable database.
 Required release evidence is the applicable automated command output plus manual
 device/browser sign-off for every row marked Manual. See
 `AFFARIO_STAGING_MANIFEST_2026-07.md` for entry conditions.
+
+Search Location Context focused manual QA passed at `ad3de4c`; remaining Manual
+rows still require their applicable final device/browser sign-off.

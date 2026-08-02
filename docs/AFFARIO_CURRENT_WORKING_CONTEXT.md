@@ -13,8 +13,9 @@ local-only Showcase tooling.
 ## Release-readiness baseline
 
 - Branch: `sprint-7.28-full-platform-release-readiness`
-- Baseline: `d7d70a4 fix(pre-staging): reconcile category taxonomy and ordering`
+- Baseline: `ad3de4c fix(pre-staging): clarify search location context`
 - Latest logical commits:
+  - `ad3de4c fix(pre-staging): clarify search location context`
   - `d7d70a4 fix(pre-staging): reconcile category taxonomy and ordering`
   - `aa1365d docs(design): add showcase media provenance records`
   - `0b219ce docs: finalize release readiness and UX governance`
@@ -89,12 +90,14 @@ These are recorded results, not a live Staging deployment:
 
 Release blockers: owner approval and Staging environment/configuration review.
 Owner decisions: disposable Showcase lifecycle validation, stable-tag decision,
-and post-polish device QA. Search visibly identifies the persisted city/area;
-static suggestions are explicitly general ideas; and no-results copy identifies
-the selected area or city when both result tabs are empty. Future work: production
+and post-polish device QA. Search Location Context is implemented and its focused
+manual QA passed: Search visibly identifies the persisted city/area, static
+suggestions are explicitly general ideas, and no-results copy identifies the
+selected area or city when both result tabs are empty. Future work: production
 media storage/CDN, Smart Product Search evidence hierarchy, proximity after real
 permission/location support, and a full-platform security audit.
 
-The focused taxonomy/order release fix is complete at `d7d70a4`. The Showcase
-lifecycle remains unexecuted without a disposable Showcase database. Staging has
-not begun; the next stable-tag decision remains pending.
+The focused taxonomy/order release fix is complete at `d7d70a4`; the focused
+Search Location Context fix is complete at `ad3de4c`. The Showcase lifecycle
+remains unexecuted without a disposable Showcase database. Staging has not begun;
+the next stable-tag decision remains pending.
