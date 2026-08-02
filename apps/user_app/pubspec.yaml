@@ -22,4 +22,8 @@ flutter:
   assets:
     - assets/images/
     - assets/icons/
-    - assets/banners/
+    - assets/banners/banner_discover.png
+    - assets/banners/banner_nearby.png
+    - assets/banners/banner_favorites.png
+    - assets/banners/banner_share.png
+    - assets/banners/banner_suggest_store.png
