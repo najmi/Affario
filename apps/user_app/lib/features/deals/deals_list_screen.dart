@@ -22,6 +22,7 @@ import '../../core/widgets/smart_chip.dart';
 import '../../core/widgets/smart_facet_picker_sheet.dart';
 import 'deal_details_sheet.dart';
 import '../search/search_result_total.dart';
+import 'offers_empty_recovery.dart';
 
 class DealsListScreen extends StatefulWidget {
   const DealsListScreen({
@@ -265,8 +266,7 @@ class DealsListScreenState extends State<DealsListScreen> {
   }
 
   bool get _hasActiveSearch => _activeSearchText != null;
-  bool get _hasActiveFilters =>
-      _categoryId != null || _areaLabel != null;
+  bool get _hasActiveFilters => _categoryId != null || _areaLabel != null;
   bool get _hasActiveQueryIntent {
     return UnifiedSearchQuery.parse(_searchController.text)
         .intent
@@ -411,159 +411,161 @@ class DealsListScreenState extends State<DealsListScreen> {
         RefreshIndicator(
           onRefresh: () => _refreshThrottle.run(_resetAndLoadDeals),
           child: ListView(
-        controller: _scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(18, 18, 18, 96),
-        children: [
-          const AppSectionHeader(title: 'العروض'),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _searchController,
-            autofocus: true,
-            textInputAction: TextInputAction.search,
-            onChanged: _onSearchChanged,
-            onSubmitted: (_) => _resetAndLoadDeals(),
-            decoration: InputDecoration(
-              hintText: 'ابحث عن عرض أو منتج',
-              hintStyle: TextStyle(color: AppColors.muted.withAlpha(150)),
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _searchController.text.isEmpty
-                  ? null
-                  : IconButton(
-                      onPressed: _clearSearch,
-                      icon: const Icon(Icons.close),
-                      tooltip: 'مسح البحث',
-                    ),
-              filled: true,
-              fillColor: Colors.white,
-              border:
-                  OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'ترتيب حسب',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: AppColors.blueDark,
-                  fontWeight: FontWeight.w900,
-                ),
-          ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                SmartChip(
-                  label: 'الأحدث',
-                  selected: _sort == 'latest',
-                  onTap: () => _setSort('latest'),
-                ),
-                const SizedBox(width: 8),
-                SmartChip(
-                  label: 'الأقرب انتهاءً',
-                  selected: _sort == 'ending_soon',
-                  onTap: () => _setSort('ending_soon'),
-                ),
-                const SizedBox(width: 8),
-                SmartChip(
-                  label: 'الأعلى خصماً',
-                  selected: _sort == 'highest_discount',
-                  onTap: () => _setSort('highest_discount'),
-                ),
-                const SizedBox(width: 8),
-                SmartChip(
-                  label: 'الأكثر شيوعاً',
-                  selected: _sort == 'popular',
-                  onTap: () => _setSort('popular'),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'تصفية',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: AppColors.blueDark,
-                  fontWeight: FontWeight.w900,
-                ),
-          ),
-          const SizedBox(height: 8),
-          Row(
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 96),
             children: [
-              FilterPill(
-                label: _categoryLabel ?? 'الفئة',
-                icon: Icons.category_outlined,
-                onPressed: _pickCategory,
+              const AppSectionHeader(title: 'العروض'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _searchController,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                onChanged: _onSearchChanged,
+                onSubmitted: (_) => _resetAndLoadDeals(),
+                decoration: InputDecoration(
+                  hintText: 'ابحث عن عرض أو منتج',
+                  hintStyle: TextStyle(color: AppColors.muted.withAlpha(150)),
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _searchController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          onPressed: _clearSearch,
+                          icon: const Icon(Icons.close),
+                          tooltip: 'مسح البحث',
+                        ),
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                ),
               ),
-              const SizedBox(width: 8),
-              FilterPill(
-                label: _areaLabel ?? 'المنطقة',
-                icon: Icons.place_outlined,
-                onPressed: _pickArea,
+              const SizedBox(height: 12),
+              Text(
+                'ترتيب حسب',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: AppColors.blueDark,
+                      fontWeight: FontWeight.w900,
+                    ),
               ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (!_pagination.isInitialLoading && _error == null)
-            SearchResultTotal(count: _pagination.total, stores: false),
-          if (!_pagination.isInitialLoading && _error == null)
-            const SizedBox(height: 8),
-          if (_pagination.isInitialLoading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 28),
-              child: Center(child: Text('جاري تحميل العروض...')),
-            )
-          else if (_error != null)
-            EmptyState(
-              title: 'تعذر تحميل العروض حالياً',
-              message: 'تأكد من اتصال التطبيق بالخادم ثم أعد المحاولة.',
-              icon: Icons.wifi_off_outlined,
-              actionLabel: 'إعادة المحاولة',
-              onAction: _loadDeals,
-            )
-          else if (_pagination.items.isEmpty &&
-              (_hasActiveSearch || _hasActiveFilters || _hasActiveQueryIntent))
-            _filteredEmptyState()
-          else if (_pagination.items.isEmpty)
-            EmptyState(
-              title: 'لا توجد عروض حالياً',
-              message: 'جرّب تحديث العروض أو العودة لاحقاً.',
-              icon: Icons.local_offer_outlined,
-              actionLabel: 'إعادة التحميل',
-              onAction: _loadDeals,
-              secondaryActionLabel: 'اقتراح متجر',
-              onSecondaryAction: () =>
-                  Navigator.of(context).pushNamed(AppRoutes.requestStore),
-            )
-          else
-            ..._pagination.items.map(
-              (deal) => Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: DealCard(
-                  deal: deal,
-                  onTap: () => showPublicDealDetailsSheet(
-                    context,
-                    deal.id,
-                    initialDeal: deal,
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    SmartChip(
+                      label: 'الأحدث',
+                      selected: _sort == 'latest',
+                      onTap: () => _setSort('latest'),
+                    ),
+                    const SizedBox(width: 8),
+                    SmartChip(
+                      label: 'الأقرب انتهاءً',
+                      selected: _sort == 'ending_soon',
+                      onTap: () => _setSort('ending_soon'),
+                    ),
+                    const SizedBox(width: 8),
+                    SmartChip(
+                      label: 'الأعلى خصماً',
+                      selected: _sort == 'highest_discount',
+                      onTap: () => _setSort('highest_discount'),
+                    ),
+                    const SizedBox(width: 8),
+                    SmartChip(
+                      label: 'الأكثر شيوعاً',
+                      selected: _sort == 'popular',
+                      onTap: () => _setSort('popular'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'تصفية',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: AppColors.blueDark,
+                      fontWeight: FontWeight.w900,
+                    ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  FilterPill(
+                    label: _categoryLabel ?? 'الفئة',
+                    icon: Icons.category_outlined,
+                    onPressed: _pickCategory,
+                  ),
+                  const SizedBox(width: 8),
+                  FilterPill(
+                    label: _areaLabel ?? 'المنطقة',
+                    icon: Icons.place_outlined,
+                    onPressed: _pickArea,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (!_pagination.isInitialLoading && _error == null)
+                SearchResultTotal(count: _pagination.total, stores: false),
+              if (!_pagination.isInitialLoading && _error == null)
+                const SizedBox(height: 8),
+              if (_pagination.isInitialLoading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 28),
+                  child: Center(child: Text('جاري تحميل العروض...')),
+                )
+              else if (_error != null)
+                EmptyState(
+                  title: 'تعذر تحميل العروض حالياً',
+                  message: 'تأكد من اتصال التطبيق بالخادم ثم أعد المحاولة.',
+                  icon: Icons.wifi_off_outlined,
+                  actionLabel: 'إعادة المحاولة',
+                  onAction: _loadDeals,
+                )
+              else if (_pagination.items.isEmpty &&
+                  (_hasActiveSearch ||
+                      _hasActiveFilters ||
+                      _hasActiveQueryIntent))
+                _filteredEmptyState()
+              else if (_pagination.items.isEmpty)
+                EmptyState(
+                  title: 'لا توجد عروض حالياً',
+                  message: 'جرّب تحديث العروض أو العودة لاحقاً.',
+                  icon: Icons.local_offer_outlined,
+                  actionLabel: 'إعادة التحميل',
+                  onAction: _loadDeals,
+                  secondaryActionLabel: 'اقتراح متجر',
+                  onSecondaryAction: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.requestStore),
+                )
+              else
+                ..._pagination.items.map(
+                  (deal) => Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: DealCard(
+                      deal: deal,
+                      onTap: () => showPublicDealDetailsSheet(
+                        context,
+                        deal.id,
+                        initialDeal: deal,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          if (_pagination.isLoadingMore)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Center(
-                  child: SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2))),
-            )
-          else if (_pagination.nextPageError != null)
-            Center(
-                child: TextButton(
-                    onPressed: () => _loadDeals(nextPage: true),
-                    child: const Text('إعادة المحاولة'))),
-        ],
+              if (_pagination.isLoadingMore)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Center(
+                      child: SizedBox(
+                          height: 22,
+                          width: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2))),
+                )
+              else if (_pagination.nextPageError != null)
+                Center(
+                    child: TextButton(
+                        onPressed: () => _loadDeals(nextPage: true),
+                        child: const Text('إعادة المحاولة'))),
+            ],
           ),
         ),
         PositionedDirectional(
@@ -590,42 +592,66 @@ class DealsListScreenState extends State<DealsListScreen> {
     return 'لا توجد عروض مطابقة حالياً';
   }
 
+  void _clearAllFiltersForEmptyState() {
+    final hadArea =
+        _locationState.areaId != null || _locationState.area != null;
+    _searchController.clear();
+    setState(() {
+      _categoryId = null;
+      _categoryLabel = null;
+    });
+    if (hadArea) {
+      _locationState.setArea(null);
+    } else {
+      _resetAndLoadDeals();
+    }
+  }
+
+  OffersEmptyRecoveryAction? get _emptyRecoveryAction =>
+      OffersEmptyRecovery.primary(
+        hasSearch: _hasActiveSearch,
+        hasCategory: _categoryId != null,
+        hasArea: _areaLabel != null,
+      );
+
+  String? get _emptyRecoveryLabel {
+    switch (_emptyRecoveryAction) {
+      case OffersEmptyRecoveryAction.clearSearch:
+        return '\u0645\u0633\u062d \u0627\u0644\u0628\u062d\u062b';
+      case OffersEmptyRecoveryAction.clearCategory:
+        return '\u0625\u0644\u063a\u0627\u0621 \u0641\u0644\u062a\u0631 \u0627\u0644\u0641\u0626\u0629';
+      case OffersEmptyRecoveryAction.clearArea:
+        return '\u0625\u0644\u063a\u0627\u0621 \u0641\u0644\u062a\u0631 \u0627\u0644\u0645\u0646\u0637\u0642\u0629';
+      case OffersEmptyRecoveryAction.clearAllFilters:
+        return '\u0625\u0644\u063a\u0627\u0621 \u062c\u0645\u064a\u0639 \u0627\u0644\u0641\u0644\u0627\u062a\u0631';
+      case null:
+        return null;
+    }
+  }
+
+  VoidCallback? get _onEmptyRecoveryAction {
+    switch (_emptyRecoveryAction) {
+      case OffersEmptyRecoveryAction.clearSearch:
+        return _clearSearch;
+      case OffersEmptyRecoveryAction.clearCategory:
+        return _clearCategoryForEmptyState;
+      case OffersEmptyRecoveryAction.clearArea:
+        return _clearAreaForEmptyState;
+      case OffersEmptyRecoveryAction.clearAllFilters:
+        return _clearAllFiltersForEmptyState;
+      case null:
+        return null;
+    }
+  }
+
   Widget _filteredEmptyState() {
-    return Column(
-      children: [
-        EmptyState(
-          title: _emptyFilteredTitle(),
-          message: _areaLabel != null
-              ? 'جرّب عرض النتائج في كل مناطق المدينة أو إزالة فلتر الفئة.'
-              : 'جرّب تغيير كلمة البحث أو إزالة فلتر الفئة.',
-          icon: Icons.local_offer_outlined,
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [
-            if (_areaLabel != null)
-              FilledButton.tonalIcon(
-                onPressed: _clearAreaForEmptyState,
-                icon: const Icon(Icons.public_outlined),
-                label: const Text('عرض النتائج في كل مناطق المدينة'),
-              ),
-            if (_categoryId != null)
-              OutlinedButton.icon(
-                onPressed: _clearCategoryForEmptyState,
-                icon: const Icon(Icons.category_outlined),
-                label: const Text('إزالة فلتر الفئة'),
-              ),
-            OutlinedButton.icon(
-              onPressed: _pickArea,
-              icon: const Icon(Icons.place_outlined),
-              label: const Text('تغيير المنطقة'),
-            ),
-          ],
-        ),
-      ],
+    return EmptyState(
+      title: _emptyFilteredTitle(),
+      message:
+          '\u0623\u0632\u0650\u0644 \u0627\u0644\u0642\u064a\u062f \u0627\u0644\u0646\u0634\u0637 \u0644\u0639\u0631\u0636 \u0627\u0644\u0639\u0631\u0648\u0636 \u0627\u0644\u0645\u062a\u0627\u062d\u0629.',
+      icon: Icons.local_offer_outlined,
+      actionLabel: _emptyRecoveryLabel,
+      onAction: _onEmptyRecoveryAction,
     );
   }
 }

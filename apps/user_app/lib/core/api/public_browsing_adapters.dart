@@ -1,5 +1,6 @@
 import 'image_url_helper.dart';
 import 'public_api_models.dart';
+import '../location/offer_area_resolver.dart';
 import '../models/category_display_config.dart';
 import '../mock_data/mock_models.dart';
 
@@ -14,6 +15,7 @@ MockCategory categoryToMock(Category category, int index) {
 }
 
 MockDeal offerToMock(PublicOffer offer) {
+  final resolvedArea = OfferAreaResolver.resolve(offer);
   return MockDeal(
     id: offer.id,
     title: safeDisplayText(offer.title, fallback: '\u0639\u0631\u0636 Affario'),
@@ -22,7 +24,7 @@ MockDeal offerToMock(PublicOffer offer) {
       fallback: '\u0645\u062a\u062c\u0631 Affario',
     ),
     category: approvedCategoryLabelFromRaw(offer.category?.nameAr),
-    area: compactLocationText(offer.branch?.address),
+    area: resolvedArea.displayLocation,
     discountLabel: offer.displayDiscountLabel ??
         (offer.discountValue == null ? '' : '${offer.discountValue!.round()}%'),
     endsIn: _endsIn(offer.endDate),
@@ -38,7 +40,7 @@ MockDeal offerToMock(PublicOffer offer) {
     categoryId: offer.category?.id,
     shareUrl: offer.shareUrl,
     deepLink: offer.deepLink,
-    locationAddress: safeLocationText(offer.branch?.address),
+    locationAddress: resolvedArea.fullLocation,
     latitude: offer.branch?.latitude,
     longitude: offer.branch?.longitude,
   );

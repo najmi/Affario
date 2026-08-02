@@ -623,7 +623,9 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
       status: "active",
       startDate: activeStart,
       endDate: activeEnd,
-      branchId: E2E.ids.facetBranchAreaB,
+      // Store-level fixture: its two active branches are in distinct areas.
+      storeId: E2E.ids.facetStore,
+      branchId: null,
     },
     {
       id: E2E.ids.facetInactiveBranchDeal,
@@ -1390,8 +1392,11 @@ describe("App auth and smoke endpoints", () => {
     expect(multiAreaFacet.body.data.items.map((offer: { id: string }) => offer.id)).toEqual([
       E2E.ids.facetMultiAreaDeal,
     ]);
+    // A store-level offer is represented once for each distinct active branch
+    // area, never once per branch row.
     expect(facetCount(multiAreaFacet.body, E2E.ids.area)).toBe(1);
     expect(facetCount(multiAreaFacet.body, E2E.ids.facetAreaB)).toBe(1);
+    expect(multiAreaFacet.body.data.facets.areasTotal).toBe(1);
 
     const inactiveBranchFacet = await request(server)
       .get("/public/offers")
@@ -1405,6 +1410,13 @@ describe("App auth and smoke endpoints", () => {
       .query({ cityId: E2E.ids.city, q: "facet multi", categoryId: E2E.ids.category })
       .expect(200);
     expect(facetCount(filteredFacet.body, E2E.ids.facetAreaB)).toBe(1);
+    const disjunctiveAreaFacet = await request(server)
+      .get("/public/offers")
+      .query({ cityId: E2E.ids.city, q: "facet multi", areaId: E2E.ids.facetAreaB })
+      .expect(200);
+    expect(disjunctiveAreaFacet.body.data.pagination.total).toBe(1);
+    expect(disjunctiveAreaFacet.body.data.facets.areasTotal).toBe(1);
+    expect(facetCount(disjunctiveAreaFacet.body, E2E.ids.facetAreaB)).toBe(1);
     const minimumDiscountFacet = await request(server)
       .get("/public/offers")
       .query({ cityId: E2E.ids.city, q: "facet multi", minDiscount: 21 })
@@ -1424,7 +1436,9 @@ describe("App auth and smoke endpoints", () => {
       .get("/public/stores")
       .query({ cityId: E2E.ids.city, q: "facet-store", hasActiveOffers: true })
       .expect(200);
-    expect(storesWithOffers.body.data.items).toEqual([]);
+    expect(storesWithOffers.body.data.items.map((store: { id: string }) => store.id)).toEqual([
+      E2E.ids.facetStore,
+    ]);
 
     await request(server)
       .get("/public/offers")

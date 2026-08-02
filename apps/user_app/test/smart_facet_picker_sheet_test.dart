@@ -35,7 +35,8 @@ void main() {
         .widgetList<Text>(find.byType(Text))
         .map((text) => text.data)
         .whereType<String>()
-        .where((text) => ['Cafe', 'Restaurant', 'Daily shopping'].contains(text))
+        .where(
+            (text) => ['Cafe', 'Restaurant', 'Daily shopping'].contains(text))
         .toList();
 
     expect(labels, ['Cafe', 'Restaurant', 'Daily shopping']);
@@ -61,5 +62,36 @@ void main() {
     expect(find.text('Pharmacy'), findsOneWidget);
     expect(find.text('Cafe'), findsNothing);
     expect(find.text('Restaurant'), findsNothing);
+  });
+
+  testWidgets('collapses and expands unavailable options', (tester) async {
+    await tester.pumpWidget(
+      buildSheet(const [
+        PublicFacetOption(id: 'available', name: 'Available', count: 2),
+        PublicFacetOption(id: 'unavailable', name: 'Unavailable', count: 0),
+      ]),
+    );
+
+    expect(find.text('Available'), findsOneWidget);
+    expect(find.text('Unavailable'), findsNothing);
+    await tester.tap(find.text(
+        '\u0625\u0638\u0647\u0627\u0631 \u0627\u0644\u062e\u064a\u0627\u0631\u0627\u062a \u063a\u064a\u0631 \u0627\u0644\u0645\u062a\u0627\u062d\u0629 (1)'));
+    await tester.pump();
+    expect(find.text('Unavailable'), findsOneWidget);
+  });
+
+  testWidgets('omits unavailable control when every option is available',
+      (tester) async {
+    await tester.pumpWidget(
+      buildSheet(const [
+        PublicFacetOption(id: 'available', name: 'Available', count: 2),
+      ]),
+    );
+
+    expect(
+      find.textContaining(
+          '\u0627\u0644\u062e\u064a\u0627\u0631\u0627\u062a \u063a\u064a\u0631 \u0627\u0644\u0645\u062a\u0627\u062d\u0629'),
+      findsNothing,
+    );
   });
 }

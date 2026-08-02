@@ -216,23 +216,24 @@ export class PublicApiService {
       select: { id: true, nameAr: true },
     });
 
-    const areas = query.cityId
-      ? await this.prisma.area.findMany({
-          where: { cityId: query.cityId, status: 'active' },
-          orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
-          select: { id: true, nameAr: true },
-        })
-      : [];
+    const areas = await this.prisma.area.findMany({
+      where: { cityId: query.cityId, status: 'active' },
+      orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
+      select: { id: true, nameAr: true },
+    });
 
-    const offerAreaCounts = await this.offerAreaFacetCounts(query, areas.map((area) => area.id));
+    // The area facet is disjunctive: it keeps every active constraint except
+    // the selected area itself.  Its structured location predicate must stay
+    // identical to the one used by the paginated result query.
+    const areaQuery = Object.assign(new PublicOffersQueryDto(), query, {
+      areaId: undefined,
+    });
+    const offerAreaCounts = await this.offerAreaFacetCounts(areaQuery, areas.map((area) => area.id));
     const areaCounts = areas.map((area) => ({
       id: area.id,
       name: area.nameAr,
       count: offerAreaCounts.get(area.id) ?? 0,
     }));
-    const areaQuery = Object.assign(new PublicOffersQueryDto(), query, {
-      areaId: undefined,
-    });
     const areasTotal = await this.prisma.deal.count({
       where: this.andWhere(
         baseWhere,
@@ -486,8 +487,11 @@ export class PublicApiService {
       Prisma.sql`deal.status = 'active'`,
       Prisma.sql`store.status = 'active'`,
       Prisma.sql`category.status = 'active'`,
-      Prisma.sql`deal.start_date <= ${today}`,
-      Prisma.sql`deal.end_date >= ${today}`,
+      // The columns are PostgreSQL DATE values. Keep the comparison date-only
+      // so an offer ending today is not lost through timestamp time-zone
+      // coercion in this raw aggregation query.
+      Prisma.sql`deal.start_date <= ${today}::date`,
+      Prisma.sql`deal.end_date >= ${today}::date`,
       Prisma.sql`(deal.branch_id IS NULL OR deal.scope <> 'branch' OR branch.status = 'active')`,
     ];
     if (query.categoryId) where.push(Prisma.sql`deal.category_id = ${this.sqlUuid(query.categoryId)}`);
@@ -520,25 +524,34 @@ export class PublicApiService {
     const rows = await this.prisma.$queryRaw<Array<{ id: string; count: bigint | number }>>(
       Prisma.sql`
         WITH qualifying_offers AS (
-          SELECT deal.id, store.city_id AS store_city_id, store.area_id AS store_area_id,
-            branch.city_id AS branch_city_id, branch.area_id AS branch_area_id,
-            branch.status AS branch_status
+          SELECT deal.id, deal.store_id, deal.branch_id, branch.area_id AS branch_area_id,
+            branch.city_id AS branch_city_id
           FROM deals AS deal
           INNER JOIN stores AS store ON store.id = deal.store_id
           INNER JOIN categories AS category ON category.id = deal.category_id
           LEFT JOIN branches AS branch ON branch.id = deal.branch_id
           WHERE ${Prisma.join(where, ' AND ')}
-        ), offer_areas AS (
-          SELECT id AS offer_id, store_city_id AS city_id, store_area_id AS area_id
-          FROM qualifying_offers
-          WHERE store_area_id IS NOT NULL
-          UNION
-          SELECT id AS offer_id, branch_city_id AS city_id, branch_area_id AS area_id
-          FROM qualifying_offers
-          WHERE branch_status = 'active' AND branch_area_id IS NOT NULL
+        ), canonical_offer_areas AS (
+          -- An explicitly attached branch is the single canonical location
+          -- for that offer. A store-level offer is available through each
+          -- active branch of its store, deduplicated per offer/area pair.
+          SELECT DISTINCT offer_id, area_id, city_id
+          FROM (
+            SELECT id AS offer_id, branch_area_id AS area_id, branch_city_id AS city_id
+            FROM qualifying_offers
+            WHERE branch_id IS NOT NULL
+            UNION ALL
+            SELECT offer.id AS offer_id, store_branch.area_id, store_branch.city_id
+            FROM qualifying_offers AS offer
+            INNER JOIN branches AS store_branch
+              ON store_branch.store_id = offer.store_id
+              AND store_branch.status = 'active'
+            WHERE offer.branch_id IS NULL
+          ) AS mapped_offer_areas
+          WHERE area_id IS NOT NULL
         )
         SELECT area_id AS id, COUNT(DISTINCT offer_id) AS count
-        FROM offer_areas
+        FROM canonical_offer_areas
         WHERE ${this.sqlUuidIn(Prisma.sql`area_id`, areaIds)}
           ${query.cityId ? Prisma.sql`AND city_id = ${this.sqlUuid(query.cityId)}` : Prisma.empty}
         GROUP BY area_id`,
@@ -853,27 +866,19 @@ export class PublicApiService {
     if (!query.cityId && !query.areaId) {
       return {};
     }
-    const [stores, branches] = await Promise.all([
-      this.prisma.store.findMany({
-        where: {
-          cityId: query.cityId,
-          areaId: query.areaId,
-          status: 'active',
-        },
-        select: { id: true },
-      }),
-      this.prisma.branch.findMany({
-        where: {
-          cityId: query.cityId,
-          areaId: query.areaId,
-          status: 'active',
-        },
-        select: { id: true },
-      }),
-    ]);
+    const branches = await this.prisma.branch.findMany({
+      where: {
+        cityId: query.cityId,
+        areaId: query.areaId,
+        status: 'active',
+      },
+      select: { id: true, storeId: true },
+    });
     return {
       OR: [
-        { storeId: { in: stores.map((store) => store.id) } },
+        // An attached branch is authoritative. Store-level offers are
+        // available through active matching branches of their store.
+        { branchId: null, storeId: { in: [...new Set(branches.map((branch) => branch.storeId))] } },
         { branchId: { in: branches.map((branch) => branch.id) } },
       ],
     };
