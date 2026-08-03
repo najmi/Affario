@@ -33,4 +33,17 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets('notification button shows one truthful empty-state message',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const AffarioApp());
+
+    await tester.tap(find.byIcon(Icons.notifications_none_rounded));
+    await tester.pump();
+    expect(find.text('لا توجد إشعارات حاليًا'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.notifications_none_rounded));
+    await tester.pump();
+    expect(find.text('لا توجد إشعارات حاليًا'), findsOneWidget);
+  });
 }

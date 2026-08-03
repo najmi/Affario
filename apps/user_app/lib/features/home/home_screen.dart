@@ -70,6 +70,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _requestGeneration = 0;
   bool _locationScreenOpen = false;
   bool _bannerAssetsPrecached = false;
+  bool _notificationSnackBarVisible = false;
 
   @override
   void initState() {
@@ -300,6 +301,17 @@ class _HomeScreenState extends State<HomeScreen> {
     _reloadHomeOffers();
   }
 
+  void _showNoNotificationsMessage() {
+    if (_notificationSnackBarVisible) return;
+    _notificationSnackBarVisible = true;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(
+          const SnackBar(content: Text('لا توجد إشعارات حاليًا')),
+        )
+        .closed
+        .whenComplete(() => _notificationSnackBarVisible = false);
+  }
+
   void _handleBannerAction(_BannerAction action) {
     switch (action) {
       case _BannerAction.discover:
@@ -382,6 +394,7 @@ class _HomeScreenState extends State<HomeScreen> {
             builder: (context, _) => _HomeHeader(
               location: _cityState.locationLabel,
               onLocationTap: _pickHomeLocation,
+              onNotificationsTap: _showNoNotificationsMessage,
             ),
           ),
           const SizedBox(height: 16),
@@ -645,10 +658,12 @@ class _HomeHeader extends StatelessWidget {
   const _HomeHeader({
     required this.location,
     required this.onLocationTap,
+    required this.onNotificationsTap,
   });
 
   final String location;
   final VoidCallback onLocationTap;
+  final VoidCallback onNotificationsTap;
 
   @override
   Widget build(BuildContext context) {
@@ -661,7 +676,7 @@ class _HomeHeader extends StatelessWidget {
           _SoftIconButton(
             icon: Icons.notifications_none_rounded,
             tooltip: '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a',
-            onPressed: () {},
+            onPressed: onNotificationsTap,
           ),
           const SizedBox(width: 8),
           Expanded(
