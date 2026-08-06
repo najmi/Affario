@@ -5,6 +5,7 @@ import '../../core/api/api_client.dart';
 import '../../core/api/public_api_service.dart';
 import '../../core/api/public_browsing_adapters.dart';
 import '../../core/mock_data/mock_models.dart';
+import '../../core/widgets/store_logo_avatar.dart';
 import '../../core/utils/external_action_helper.dart';
 import '../../core/widgets/app_section_header.dart';
 import '../../core/widgets/deal_card.dart';
@@ -166,24 +167,10 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
                 child: CircleAvatar(
                   radius: 50,
                   backgroundColor: Colors.white,
-                  child: CircleAvatar(
-                    radius: 42,
-                    backgroundColor: AppColors.blue,
-                    backgroundImage: _store.logoImageUrl == null
-                        ? null
-                        : NetworkImage(_store.logoImageUrl!),
-                    child: _store.logoImageUrl == null
-                        ? Text(
-                            _store.name.isEmpty
-                                ? '?'
-                                : _store.name.substring(0, 1),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 28,
-                            ),
-                          )
-                        : null,
+                  child: StoreLogoAvatar(
+                    storeName: _store.name,
+                    imageUrl: _store.logoImageUrl,
+                    size: 84,
                   ),
                 ),
               ),

@@ -33,7 +33,9 @@ class MockStore {
     required this.branches,
     required this.hasActiveDeals,
     this.logoImageUrl,
+    this.logoThumbnailUrl,
     this.coverImageUrl,
+    this.coverCardImageUrl,
     this.activeOfferCount = 0,
     this.phone,
     this.whatsapp,
@@ -50,7 +52,9 @@ class MockStore {
   final int branches;
   final bool hasActiveDeals;
   final String? logoImageUrl;
+  final String? logoThumbnailUrl;
   final String? coverImageUrl;
+  final String? coverCardImageUrl;
   final int activeOfferCount;
   final String? phone;
   final String? whatsapp;
@@ -73,6 +77,8 @@ class MockDeal {
     this.discountPercent,
     this.imageUrl,
     this.storeId,
+    this.storeLogoImageUrl,
+    this.storeLogoThumbnailUrl,
     this.categoryId,
     this.shareUrl,
     this.deepLink,
@@ -94,6 +100,8 @@ class MockDeal {
   final double? discountPercent;
   final String? imageUrl;
   final String? storeId;
+  final String? storeLogoImageUrl;
+  final String? storeLogoThumbnailUrl;
   final String? categoryId;
   final String? shareUrl;
   final String? deepLink;

@@ -2,6 +2,7 @@
 
 import '../../app/theme/app_colors.dart';
 import '../mock_data/mock_models.dart';
+import 'store_logo_avatar.dart';
 
 class StoreCard extends StatelessWidget {
   const StoreCard({
@@ -19,20 +20,18 @@ class StoreCard extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
-        child: Padding(
+        child: Column(
+          children: [
+            if (store.coverCardImageUrl != null)
+              _StoreCardCover(url: store.coverCardImageUrl!),
+            Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: AppColors.blue.withAlpha(16),
-                child: Text(
-                  _storeInitial(store.name),
-                  style: const TextStyle(
-                    color: AppColors.blue,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
+              StoreLogoAvatar(
+                storeName: store.name,
+                imageUrl: store.logoThumbnailUrl ?? store.logoImageUrl,
+                size: 56,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -67,15 +66,43 @@ class StoreCard extends StatelessWidget {
               ),
             ],
           ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-String _storeInitial(String value) {
-  final trimmed = value.trim();
-  return trimmed.isEmpty ? '?' : trimmed.substring(0, 1);
+class _StoreCardCover extends StatefulWidget {
+  const _StoreCardCover({required this.url});
+  final String url;
+
+  @override
+  State<_StoreCardCover> createState() => _StoreCardCoverState();
+}
+
+class _StoreCardCoverState extends State<_StoreCardCover> {
+  var _failed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_failed) return const SizedBox.shrink();
+    return SizedBox(
+      height: 54,
+      width: double.infinity,
+      child: Image.network(
+        widget.url,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) setState(() => _failed = true);
+          });
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+  }
 }
 
 String _storeMeta(MockStore store) {

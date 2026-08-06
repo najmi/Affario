@@ -59,7 +59,9 @@ export type MerchantStore = {
   logoImageId?: string | null;
   coverImageId?: string | null;
   logoImageUrl?: string | null;
+  logoThumbnailUrl?: string | null;
   coverImageUrl?: string | null;
+  coverCardImageUrl?: string | null;
 };
 
 export type StoreProfilePayload = Pick<MerchantStore, "nameAr" | "description" | "address" | "phone" | "whatsapp" | "openingHours">;
@@ -457,8 +459,12 @@ export const merchantApi = {
     return uploadRequest<MediaUploadResponse>("/media/uploads", form, token);
   },
 
-  updateStoreMedia(token: string, payload: { logoImageId?: string; coverImageId?: string }) {
+  updateStoreMedia(token: string, payload: { logoImageId?: string | null; coverImageId?: string | null }) {
     return request<MerchantStore>("/merchant/store/media", { method: "PATCH", token, body: JSON.stringify(payload) });
+  },
+
+  processStoreImage(token: string, payload: { sourceMediaId: string; purpose: "store_logo" | "store_cover"; crop?: { x: number; y: number; width: number; height: number } }) {
+    return request<MerchantStore>("/merchant/store/media/process", { method: "POST", token, body: JSON.stringify(payload) });
   },
 
   deleteDraftOffer(token: string, id: string) {

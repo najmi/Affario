@@ -11,6 +11,7 @@ import '../../core/models/category_display_config.dart';
 import '../../core/search/unified_search.dart';
 import '../../core/search/pagination_state.dart';
 import '../../core/mock_data/mock_models.dart';
+import '../../core/widgets/store_logo_avatar.dart';
 import '../../core/state/selected_city_state.dart';
 import '../../core/utils/refresh_throttle.dart';
 import '../../core/widgets/app_section_header.dart';
@@ -582,23 +583,10 @@ class _StoreListCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CircleAvatar(
-                    radius: 28,
-                    backgroundColor: AppColors.blue.withAlpha(18),
-                    backgroundImage: store.logoImageUrl == null
-                        ? null
-                        : NetworkImage(store.logoImageUrl!),
-                    child: store.logoImageUrl == null
-                        ? Text(
-                            store.name.isEmpty
-                                ? '?'
-                                : store.name.substring(0, 1),
-                            style: const TextStyle(
-                              color: AppColors.blue,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          )
-                        : null,
+                  StoreLogoAvatar(
+                    storeName: store.name,
+                    imageUrl: store.logoImageUrl,
+                    size: 56,
                   ),
                   const SizedBox(width: 12),
                   Expanded(

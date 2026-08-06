@@ -48,6 +48,38 @@ mobile-density polish, store logo/cover upload, and offer-image upload are
 present. Staff remains read-only where the UI and API enforce it. Branch removal
 is non-destructive (deactivate/reactivate), not physical deletion.
 
+### Sprint 7.30 — Merchant Media Pipeline
+
+The merchant-owner media workflow now requires an explicit crop confirmation
+before the selected source image is uploaded and processed. Logo editing uses a
+1:1 crop with circular preview; cover editing uses a 2:1 crop. Both support pan,
+zoom, reset, confirm, and cancel. Cancel leaves the currently assigned media
+unchanged.
+
+The Backend produces optimized WebP variants atomically:
+
+- logo main: 512x512
+- logo thumbnail: 128x128
+- cover main: 1200x600
+- cover card: 600x300
+
+The existing store assignment changes only after all required variants are
+generated and persisted. Processing or persistence failures clean newly
+generated files and preserve the prior assignment. Existing `logoImageUrl` and
+`coverImageUrl` remain backward compatible; optional `logoThumbnailUrl` and
+`coverCardImageUrl` are used where available.
+
+Media mutation remains restricted to `merchant_owner`; `merchant_staff` remains
+read-only. Compact User App contexts prefer the logo thumbnail and fall back to
+the main logo and then the existing initial-based placeholder. Store cards show
+a short cover strip only when a card-cover variant exists.
+
+E2E media writes use a dedicated temporary media root through the optional
+`MEDIA_UPLOAD_ROOT` setting. Normal development and production continue to
+default to `process.cwd()/uploads`. Automated baseline verification has passed,
+but focused Sprint 7.30 tests and final manual Chrome and Android QA remain
+required before Sprint acceptance.
+
 ### Backend and Showcase
 
 Public filters/validation, role/auth context, OTP isolation, deterministic E2E

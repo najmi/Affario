@@ -6,16 +6,20 @@ import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { static as serveStatic } from 'express';
 import { AppModule } from './app.module';
+import { configureCors } from './common/http/configure-cors';
 import { SWAGGER_ACCESS_TOKEN } from './common/constants/swagger.constants';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
+import { mediaRoot } from './media/media-root';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
   });
   const config = app.get(ConfigService);
-  const uploadsDirectory = join(process.cwd(), 'uploads');
+  configureCors(app, config);
+
+  const uploadsDirectory = mediaRoot(config.get<string>('media.uploadRoot'));
   mkdirSync(uploadsDirectory, { recursive: true });
   app.use('/uploads', serveStatic(uploadsDirectory, { index: false, fallthrough: false }));
 
@@ -45,21 +49,6 @@ async function bootstrap(): Promise<void> {
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
-
-  const origins = config.get<string[]>('security.corsOrigins') ?? [];
-  const localDevOrigin = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-  app.enableCors({
-    origin: (origin, callback) => {
-      if (!origin || origins.includes(origin) || localDevOrigin.test(origin)) {
-        callback(null, true);
-        return;
-      }
-      callback(null, false);
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
-  });
 
   const port = config.get<number>('app.port') ?? 3000;
   await app.listen(port);

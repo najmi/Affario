@@ -49,6 +49,31 @@ items; effective filter changes reset pagination.
 - Mobile layouts avoid horizontal overflow, preserve usable touch targets and
   keyboard/back behavior, and do not shrink low-content screens excessively.
 
+## Merchant media behavior
+
+- Selecting a logo or cover opens a crop preview; no upload or processing
+  request occurs before explicit confirmation.
+- Logo editing uses a fixed 1:1 crop and circular preview. Cover editing uses a
+  fixed 2:1 crop with guidance to keep important content near the center.
+- Pan, zoom, reset, confirm, and cancel remain available in both modes.
+- Preview and submitted crop values use the same normalized crop rectangle.
+- Cancel revokes the temporary preview and leaves the currently assigned media
+  unchanged.
+- Duplicate confirmation is disabled while processing.
+- Media mutation is available to `merchant_owner` only; `merchant_staff`
+  remains read-only.
+- Successful processing creates optimized WebP variants: logo 512x512 and
+  128x128; cover 1200x600 and 600x300.
+- Store assignment changes only after all required variants succeed.
+  Processing or persistence failure preserves the prior assignment and removes
+  newly generated files.
+- Compact store contexts prefer the thumbnail logo, then the main logo, then
+  the existing initial-based fallback.
+- A store-card cover strip appears only when `coverCardImageUrl` exists. Its
+  presence must not reduce text readability or create empty reserved space when
+  absent.
+- Existing records without variant URLs remain fully usable.
+
 ## Advertising and future opportunities
 
 Educational banners and future paid advertising share a slot but must be

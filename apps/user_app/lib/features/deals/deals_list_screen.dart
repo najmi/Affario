@@ -669,6 +669,7 @@ MockDeal _dealWithCategoryLabel(MockDeal deal, String label) {
     discountPercent: deal.discountPercent,
     imageUrl: deal.imageUrl,
     storeId: deal.storeId,
+    storeLogoImageUrl: deal.storeLogoImageUrl,
     categoryId: deal.categoryId,
     shareUrl: deal.shareUrl,
     deepLink: deal.deepLink,

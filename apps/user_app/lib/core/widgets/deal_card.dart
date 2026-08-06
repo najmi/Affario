@@ -4,6 +4,7 @@ import '../../app/theme/app_colors.dart';
 import '../mock_data/mock_models.dart';
 import 'affario_network_image.dart';
 import 'favorite_action_button.dart';
+import 'store_logo_avatar.dart';
 
 class DealCard extends StatelessWidget {
   const DealCard({
@@ -66,17 +67,29 @@ class DealCard extends StatelessWidget {
                                 ),
                           ),
                           const SizedBox(height: 5),
-                          Text(
-                            deal.storeName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(
-                                  color: AppColors.blue,
-                                  fontWeight: FontWeight.w800,
+                          Row(
+                            children: [
+                              StoreLogoAvatar(
+                                storeName: deal.storeName,
+                                imageUrl: deal.storeLogoThumbnailUrl ?? deal.storeLogoImageUrl,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  deal.storeName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(
+                                        color: AppColors.blue,
+                                        fontWeight: FontWeight.w800,
+                                      ),
                                 ),
+                              ),
+                            ],
                           ),
                         ],
                       ),

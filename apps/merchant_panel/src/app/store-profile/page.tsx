@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { MerchantLayout } from "@/components/MerchantLayout";
 import {
@@ -28,6 +28,7 @@ const emptyBranchForm = {
 
 type BranchForm = typeof emptyBranchForm;
 type BranchFilter = "all" | "active" | "inactive";
+type CropDraft = { file: File; url: string; purpose: "store_logo" | "store_cover"; width: number; height: number; zoom: number; panX: number; panY: number };
 
 export default function StoreProfilePage() {
   const [profile, setProfile] = useState<MerchantProfile | null>(null);
@@ -38,7 +39,15 @@ export default function StoreProfilePage() {
   const [storeErrors, setStoreErrors] = useState({ phone: "", whatsapp: "" });
   const [storeFeedback, setStoreFeedback] = useState({ success: "", error: "", sessionExpired: false });
   const [storeImageErrors, setStoreImageErrors] = useState({ logo: "", cover: "" });
+  const [uploadingStoreImage, setUploadingStoreImage] = useState<"logo" | "cover" | null>(null);
+  const [removingStoreImage, setRemovingStoreImage] = useState<"logo" | "cover" | null>(null);
   const [previews, setPreviews] = useState({ logo: "", cover: "" });
+  const [cropDraft, setCropDraft] = useState<CropDraft | null>(null);
+  const [mediaFeedback, setMediaFeedback] = useState({ logo: "", cover: "" });
+  const [mediaErrors, setMediaErrors] = useState({ logo: "", cover: "" });
+  const cropEditorRef = useRef<HTMLDivElement | null>(null);
+  const cropDragRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const [isDraggingCrop, setIsDraggingCrop] = useState(false);
   const [branches, setBranches] = useState<MerchantBranch[]>([]);
   const [references, setReferences] = useState<IntakeReference>({
     categories: [],
@@ -99,6 +108,12 @@ export default function StoreProfilePage() {
     for (const preview of Object.values(previews)) if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
   }, []);
 
+  useEffect(() => {
+    if (!cropDraft || !cropEditorRef.current) return;
+    cropEditorRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    cropEditorRef.current.focus({ preventScroll: true });
+  }, [cropDraft]);
+
   function clearStorePreviews() {
     setPreviews((current) => {
       for (const preview of Object.values(current)) {
@@ -106,6 +121,113 @@ export default function StoreProfilePage() {
       }
       return { logo: "", cover: "" };
     });
+  }
+
+  function openCropEditor(file: File | undefined, purpose: "store_logo" | "store_cover") {
+    if (!file || !isOwner || uploadingStoreImage || removingStoreImage) return;
+    const key = purpose === "store_logo" ? "logo" : "cover";
+    setMediaFeedback((current) => ({ ...current, [key]: "" }));
+    setMediaErrors((current) => ({ ...current, [key]: "" }));
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 3 * 1024 * 1024) {
+      setStoreImageErrors((current) => ({ ...current, [key]: "اختر صورة JPG أو PNG أو WebP لا تتجاوز 3 MB." }));
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => setCropDraft({ file, url, purpose, width: image.naturalWidth, height: image.naturalHeight, zoom: 1, panX: 0, panY: 0 });
+    image.onerror = () => { URL.revokeObjectURL(url); setStoreImageErrors((current) => ({ ...current, [key]: "تعذر قراءة الصورة. اختر ملفاً صالحاً." })); };
+    image.src = url;
+  }
+
+  function cancelCropEditor() {
+    cropDragRef.current = null;
+    setIsDraggingCrop(false);
+    if (cropDraft) URL.revokeObjectURL(cropDraft.url);
+    setCropDraft(null);
+  }
+
+  function clampPan(value: number) {
+    return Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
+  }
+
+  function startCropDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!cropDraft || event.button !== 0 && event.pointerType === "mouse") return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    cropDragRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    setIsDraggingCrop(true);
+  }
+
+  function moveCropDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = cropDragRef.current;
+    if (!cropDraft || !drag || drag.pointerId !== event.pointerId) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const deltaX = (event.clientX - drag.x) / bounds.width;
+    const deltaY = (event.clientY - drag.y) / bounds.height;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    setCropDraft((current) => current ? { ...current, panX: clampPan(current.panX - deltaX * 2), panY: clampPan(current.panY - deltaY * 2) } : current);
+  }
+
+  function endCropDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    if (cropDragRef.current?.pointerId !== event.pointerId) return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    cropDragRef.current = null;
+    setIsDraggingCrop(false);
+  }
+
+  function normalizedCrop(draft: CropDraft) {
+    const ratio = draft.purpose === "store_logo" ? 1 : 2;
+    const sourceRatio = draft.width / draft.height;
+    const baseWidth = sourceRatio > ratio ? ratio / sourceRatio : 1;
+    const baseHeight = sourceRatio > ratio ? 1 : sourceRatio / ratio;
+    const width = baseWidth / draft.zoom;
+    const height = baseHeight / draft.zoom;
+    return {
+      width,
+      height,
+      x: Math.max(0, Math.min(1 - width, (1 - width) / 2 + draft.panX * (1 - width) / 2)),
+      y: Math.max(0, Math.min(1 - height, (1 - height) / 2 + draft.panY * (1 - height) / 2)),
+    };
+  }
+
+  function cropEditor(purpose: "store_logo" | "store_cover") {
+    if (!cropDraft || cropDraft.purpose !== purpose) return null;
+    const key = purpose === "store_logo" ? "logo" : "cover";
+    return <div className="card" dir="rtl" ref={cropEditorRef} tabIndex={-1} style={{ width: "100%", maxWidth: purpose === "store_logo" ? 620 : 900, margin: "18px auto 0" }}>
+      <h3>{purpose === "store_logo" ? "قص شعار المتجر" : "قص صورة الغلاف"}</h3>
+      <p className="helper">سيتم حفظ الصورة ونشرها مباشرة بعد الاعتماد.</p>
+      <div onPointerDown={startCropDrag} onPointerMove={moveCropDrag} onPointerUp={endCropDrag} onPointerCancel={endCropDrag} onDragStart={(event) => event.preventDefault()} style={{ position: "relative", width: "100%", maxWidth: purpose === "store_logo" ? 280 : 520, aspectRatio: purpose === "store_logo" ? "1" : "2", overflow: "hidden", borderRadius: purpose === "store_logo" ? "50%" : 14, margin: "16px auto", backgroundColor: "#e8eefb", backgroundImage: `url(${cropDraft.url})`, backgroundSize: `${100 / normalizedCrop(cropDraft).width}% ${100 / normalizedCrop(cropDraft).height}%`, backgroundPosition: `${normalizedCrop(cropDraft).x / Math.max(0.0001, 1 - normalizedCrop(cropDraft).width) * 100}% ${normalizedCrop(cropDraft).y / Math.max(0.0001, 1 - normalizedCrop(cropDraft).height) * 100}%`, backgroundRepeat: "no-repeat", touchAction: "none", cursor: isDraggingCrop ? "grabbing" : "grab" }}>
+        <span aria-hidden="true" style={{ position: "absolute", inset: "0 auto 0 50%", width: 1, pointerEvents: "none", background: Math.abs(cropDraft.panX) <= .025 ? "#e11d48" : "rgba(255,255,255,.58)", boxShadow: "0 0 2px rgba(0,0,0,.65)", opacity: isDraggingCrop ? .95 : .72 }} />
+        <span aria-hidden="true" style={{ position: "absolute", inset: "50% 0 auto 0", height: 1, pointerEvents: "none", background: Math.abs(cropDraft.panY) <= .025 ? "#e11d48" : "rgba(255,255,255,.58)", boxShadow: "0 0 2px rgba(0,0,0,.65)", opacity: isDraggingCrop ? .95 : .72 }} />
+        {Math.abs(cropDraft.panX) <= .025 && Math.abs(cropDraft.panY) <= .025 ? <span aria-hidden="true" style={{ position: "absolute", left: "50%", top: "50%", width: 7, height: 7, marginLeft: -3.5, marginTop: -3.5, borderRadius: "50%", pointerEvents: "none", background: "#e11d48", boxShadow: "0 0 3px rgba(0,0,0,.65)" }} /> : null}
+      </div>
+      <label className="field"><span>التكبير</span><input type="range" min="1" max="3" step="0.05" value={cropDraft.zoom} onChange={(event) => setCropDraft({ ...cropDraft, zoom: Number(event.target.value) })} /></label>
+      <label className="field"><span>تحريك أفقي</span><input type="range" min="-1" max="1" step="0.05" value={cropDraft.panX} onChange={(event) => setCropDraft({ ...cropDraft, panX: Number(event.target.value) })} /></label>
+      <label className="field"><span>تحريك رأسي</span><input type="range" min="-1" max="1" step="0.05" value={cropDraft.panY} onChange={(event) => setCropDraft({ ...cropDraft, panY: Number(event.target.value) })} /></label>
+      {mediaErrors[key] ? <p className="error-message" role="alert">{mediaErrors[key]}</p> : null}
+      <div className="actions-row"><button className="secondary-button" type="button" onClick={() => setCropDraft({ ...cropDraft, zoom: 1, panX: 0, panY: 0 })}>إعادة ضبط</button><button className="secondary-button" type="button" onClick={cancelCropEditor}>إلغاء</button><button className="primary-button" type="button" onClick={() => void confirmCropEditor()} disabled={uploadingStoreImage !== null}>{purpose === "store_logo" ? "اعتماد الشعار" : "اعتماد صورة الغلاف"}</button></div>
+    </div>;
+  }
+
+  async function confirmCropEditor() {
+    if (!cropDraft) return;
+    const { x, y, width, height } = normalizedCrop(cropDraft);
+    const draft = cropDraft;
+    setUploadingStoreImage(draft.purpose === "store_logo" ? "logo" : "cover");
+    try {
+      const session = loadMerchantSession();
+      if (!session?.accessToken) throw new MerchantApiError(ar("unauthorized"), 401);
+      const media = await merchantApi.uploadStoreImage(session.accessToken, draft.file, draft.purpose);
+      const updated = await merchantApi.processStoreImage(session.accessToken, { sourceMediaId: media.id, purpose: draft.purpose, crop: { x, y, width, height } });
+      setStore(updated);
+      const key = draft.purpose === "store_logo" ? "logo" : "cover";
+      setMediaFeedback((current) => ({ ...current, [key]: key === "logo" ? "تم تحديث شعار المتجر ونشره بنجاح." : "تم تحديث صورة الغلاف ونشرها بنجاح." }));
+      cancelCropEditor();
+    } catch (caught) {
+      const key = draft.purpose === "store_logo" ? "logo" : "cover";
+      setMediaErrors((current) => ({ ...current, [key]: caught instanceof MerchantApiError ? caught.message : "تعذر تجهيز الصورة. حاول لاحقاً." }));
+    } finally { setUploadingStoreImage(null); }
   }
 
   async function loadData() {
@@ -139,7 +261,7 @@ export default function StoreProfilePage() {
 
   async function saveStore(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!isOwner) return;
+    if (!isOwner || uploadingStoreImage || removingStoreImage) return;
     const errors = { phone: branchPhoneError(storeForm.phone), whatsapp: branchPhoneError(storeForm.whatsapp) };
     setStoreErrors(errors);
     if (errors.phone || errors.whatsapp) return;
@@ -155,7 +277,7 @@ export default function StoreProfilePage() {
   }
 
   async function uploadStoreImage(file: File | undefined, purpose: "store_logo" | "store_cover") {
-    if (!isOwner) return;
+    if (!isOwner || uploadingStoreImage || removingStoreImage) return;
     setStoreFeedback({ success: "", error: "", sessionExpired: false });
     const session = loadMerchantSession();
     if (!file || !session?.accessToken) return;
@@ -163,13 +285,17 @@ export default function StoreProfilePage() {
     setStoreImageErrors((current) => ({ ...current, [key]: "" }));
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return setStoreImageErrors((current) => ({ ...current, [key]: "صيغة الصورة غير مدعومة. استخدم JPG أو PNG أو WEBP." }));
     if (file.size > 3 * 1024 * 1024) return setStoreImageErrors((current) => ({ ...current, [key]: "حجم الصورة كبير. يرجى اختيار صورة لا تتجاوز 3MB." }));
+    setUploadingStoreImage(key);
     setPreviews((current) => {
       if (current[key].startsWith("blob:")) URL.revokeObjectURL(current[key]);
       return { ...current, [key]: URL.createObjectURL(file) };
     });
     try {
       const media = await merchantApi.uploadStoreImage(session.accessToken, file, purpose);
-      const updated = await merchantApi.updateStoreMedia(session.accessToken, purpose === "store_logo" ? { logoImageId: media.id } : { coverImageId: media.id });
+      const updated = await merchantApi.processStoreImage(session.accessToken, {
+        sourceMediaId: media.id,
+        purpose,
+      });
       setStore(updated);
       clearStorePreviews();
       setStoreImageErrors((current) => ({ ...current, [key]: "" }));
@@ -177,6 +303,42 @@ export default function StoreProfilePage() {
     } catch (caught) {
       clearStorePreviews();
       handleStoreError(caught);
+    } finally {
+      setUploadingStoreImage(null);
+    }
+  }
+
+  async function removeStoreImage(key: "logo" | "cover") {
+    if (!isOwner || removingStoreImage) return;
+    const label = key === "logo" ? "الشعار الحالي" : "صورة الغلاف الحالية";
+    if (!window.confirm(`هل تريد إزالة ${label}؟`)) return;
+    const session = loadMerchantSession();
+    if (!session?.accessToken) {
+      setStoreFeedback({ success: "", error: ar("unauthorized"), sessionExpired: true });
+      return;
+    }
+    setRemovingStoreImage(key);
+    setStoreFeedback({ success: "", error: "", sessionExpired: false });
+    setStoreImageErrors((current) => ({ ...current, [key]: "" }));
+    try {
+      const updated = await merchantApi.updateStoreMedia(
+        session.accessToken,
+        key === "logo" ? { logoImageId: null } : { coverImageId: null },
+      );
+      setStore(updated);
+      setPreviews((current) => {
+        if (current[key].startsWith("blob:")) URL.revokeObjectURL(current[key]);
+        return { ...current, [key]: "" };
+      });
+      setStoreFeedback({
+        success: key === "logo" ? "تمت إزالة الشعار." : "تمت إزالة صورة الغلاف.",
+        error: "",
+        sessionExpired: false,
+      });
+    } catch (caught) {
+      handleStoreError(caught);
+    } finally {
+      setRemovingStoreImage(null);
     }
   }
 
@@ -368,7 +530,7 @@ export default function StoreProfilePage() {
 
         <section className="card">
           <h2>بيانات المتجر</h2>
-          {!canEditStore ? <><div className="details-grid compact-details"><Detail label="الفئة" value={categoryName} /><Detail label="العنوان" value={store?.address} /><Detail label="الهاتف" value={store?.phone} /></div><div className="store-media-previews"><div><strong className="store-media-title">شعار المتجر</strong>{(previews.logo || resolveImageUrl(store?.logoImageUrl)) ? <img src={previews.logo || resolveImageUrl(store?.logoImageUrl) || ""} alt="شعار المتجر" className="upload-preview store-logo-preview" /> : <div className="image-empty-state">لا يوجد شعار محفوظ</div>}</div><div><strong className="store-media-title">صورة الغلاف</strong>{(previews.cover || resolveImageUrl(store?.coverImageUrl)) ? <img src={previews.cover || resolveImageUrl(store?.coverImageUrl) || ""} alt="غلاف المتجر" className="upload-preview store-cover-preview" /> : <div className="image-empty-state">لا توجد صورة غلاف محفوظة</div>}</div></div>{isOwner ? <button className="primary-button" type="button" onClick={() => { clearStorePreviews(); setStoreFeedback({ success: "", error: "", sessionExpired: false }); setStoreImageErrors({ logo: "", cover: "" }); setIsEditingStore(true); }}>تعديل بيانات المتجر</button> : null}</> :
+          {!canEditStore ? <><div className="details-grid compact-details"><Detail label="الفئة" value={categoryName} /><Detail label="العنوان" value={store?.address} /><Detail label="الهاتف" value={store?.phone} /></div><div className="store-media-previews"><div><strong className="store-media-title">شعار المتجر</strong>{(previews.logo || resolveImageUrl(store?.logoImageUrl)) ? <img src={previews.logo || resolveImageUrl(store?.logoImageUrl) || ""} alt="شعار المتجر" className="upload-preview store-logo-preview" /> : <div className="image-empty-state">لا يوجد شعار محفوظ</div>}</div><div><strong className="store-media-title">صورة الغلاف</strong>{(previews.cover || resolveImageUrl(store?.coverImageUrl)) ? <img src={previews.cover || resolveImageUrl(store?.coverImageUrl) || ""} alt="غلاف المتجر" className="upload-preview store-cover-preview" /> : <div className="image-empty-state">لا توجد صورة غلاف محفوظة</div>}</div></div>{isOwner ? <button className="primary-button" type="button" onClick={() => { clearStorePreviews(); setStoreFeedback({ success: "", error: "", sessionExpired: false }); setStoreImageErrors({ logo: "", cover: "" }); setMediaFeedback({ logo: "", cover: "" }); setMediaErrors({ logo: "", cover: "" }); setCropDraft(null); setIsEditingStore(true); }}>تعديل بيانات المتجر</button> : null}</> :
           <form className="form-grid" onSubmit={saveStore} noValidate>
             <label className="field" htmlFor="store-name"><span>اسم المتجر</span><input id="store-name" name="nameAr" value={storeForm.nameAr} onChange={(event) => setStoreForm({ ...storeForm, nameAr: event.target.value })} /></label>
             <label className="field" htmlFor="store-description"><span>الوصف</span><textarea id="store-description" name="description" value={storeForm.description} onChange={(event) => setStoreForm({ ...storeForm, description: event.target.value })} /></label>
@@ -376,8 +538,33 @@ export default function StoreProfilePage() {
             <label className="field" htmlFor="store-phone"><span>الهاتف</span><input id="store-phone" name="phone" className="ltr-input" aria-invalid={Boolean(storeErrors.phone)} value={storeForm.phone} onChange={(event) => { const phone = event.target.value; setStoreForm({ ...storeForm, phone }); setStoreErrors({ ...storeErrors, phone: branchPhoneError(phone) }); }} />{storeErrors.phone ? <small className="error-message">{storeErrors.phone}</small> : null}</label>
             <label className="field" htmlFor="store-whatsapp"><span>واتساب</span><input id="store-whatsapp" name="whatsapp" className="ltr-input" aria-invalid={Boolean(storeErrors.whatsapp)} value={storeForm.whatsapp} onChange={(event) => { const whatsapp = event.target.value; setStoreForm({ ...storeForm, whatsapp }); setStoreErrors({ ...storeErrors, whatsapp: branchPhoneError(whatsapp) }); }} />{storeErrors.whatsapp ? <small className="error-message">{storeErrors.whatsapp}</small> : null}</label>
             <label className="field" htmlFor="store-hours"><span>ساعات العمل</span><input id="store-hours" name="openingHours" value={storeForm.openingHours} onChange={(event) => setStoreForm({ ...storeForm, openingHours: event.target.value })} /></label>
-            <div className="store-upload-grid"><div className="field store-logo-upload"><span className="store-media-title">شعار المتجر</span>{(previews.logo || resolveImageUrl(store?.logoImageUrl)) ? <img src={previews.logo || resolveImageUrl(store?.logoImageUrl) || ""} alt="معاينة شعار المتجر" className="upload-preview store-logo-preview" /> : null}<input className="visually-hidden" id="store-logo" name="storeLogo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void uploadStoreImage(event.target.files?.[0], "store_logo")} /><label className="secondary-button compact-action upload-trigger" htmlFor="store-logo">اختيار شعار</label>{storeImageErrors.logo ? <small className="error-message">{storeImageErrors.logo}</small> : null}</div><div className="field store-cover-upload"><span className="store-media-title">صورة الغلاف</span>{(previews.cover || resolveImageUrl(store?.coverImageUrl)) ? <img src={previews.cover || resolveImageUrl(store?.coverImageUrl) || ""} alt="معاينة غلاف المتجر" className="upload-preview store-cover-preview" /> : null}<input className="visually-hidden" id="store-cover" name="storeCover" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void uploadStoreImage(event.target.files?.[0], "store_cover")} /><label className="secondary-button compact-action upload-trigger" htmlFor="store-cover">اختيار صورة غلاف</label>{storeImageErrors.cover ? <small className="error-message">{storeImageErrors.cover}</small> : null}</div></div>
-            <div className="actions-row"><button className="primary-button" type="submit">حفظ التعديلات</button><button className="secondary-button" type="button" onClick={() => { clearStorePreviews(); setStoreImageErrors({ logo: "", cover: "" }); setStoreFeedback({ success: "", error: "", sessionExpired: false }); setIsEditingStore(false); }}>إلغاء</button></div>
+            <div className="store-upload-grid">
+              <div className="field store-logo-upload">
+                <span className="store-media-title">شعار المتجر</span>
+                {(previews.logo || resolveImageUrl(store?.logoImageUrl)) ? <img src={previews.logo || resolveImageUrl(store?.logoImageUrl) || ""} alt="معاينة شعار المتجر" className="upload-preview store-logo-preview" /> : <div className="image-empty-state">لا يوجد شعار محفوظ</div>}
+                <small className="helper">يُنصح بصورة مربعة. JPG أو PNG أو WebP، بحد أقصى 3 MB.</small>
+                <input className="visually-hidden" id="store-logo" name="storeLogo" type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingStoreImage !== null || removingStoreImage !== null} onChange={(event) => openCropEditor(event.target.files?.[0], "store_logo")} />
+                <label className="secondary-button compact-action upload-trigger" aria-disabled={uploadingStoreImage !== null || removingStoreImage !== null} htmlFor="store-logo">{uploadingStoreImage === "logo" ? "جارٍ الرفع…" : "اختيار شعار"}</label>
+                {store?.logoImageUrl ? <button className="secondary-button compact-action danger-action" type="button" disabled={uploadingStoreImage !== null || removingStoreImage !== null} onClick={() => void removeStoreImage("logo")}>{removingStoreImage === "logo" ? "جارٍ الإزالة…" : "إزالة الشعار"}</button> : null}
+                {mediaFeedback.logo ? <p className="success-note" role="status">{mediaFeedback.logo}</p> : null}
+                {storeImageErrors.logo ? <small className="error-message">{storeImageErrors.logo}</small> : null}
+              </div>
+              <div className="field store-cover-upload">
+                <span className="store-media-title">صورة الغلاف</span>
+                {(previews.cover || resolveImageUrl(store?.coverImageUrl)) ? <img src={previews.cover || resolveImageUrl(store?.coverImageUrl) || ""} alt="معاينة غلاف المتجر" className="upload-preview store-cover-preview" /> : <div className="image-empty-state">لا توجد صورة غلاف محفوظة</div>}
+                <small className="helper">يُنصح بصورة عريضة. JPG أو PNG أو WebP، بحد أقصى 3 MB.</small>
+                <input className="visually-hidden" id="store-cover" name="storeCover" type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingStoreImage !== null || removingStoreImage !== null} onChange={(event) => openCropEditor(event.target.files?.[0], "store_cover")} />
+                <label className="secondary-button compact-action upload-trigger" aria-disabled={uploadingStoreImage !== null || removingStoreImage !== null} htmlFor="store-cover">{uploadingStoreImage === "cover" ? "جارٍ الرفع…" : "اختيار صورة غلاف"}</label>
+                {store?.coverImageUrl ? <button className="secondary-button compact-action danger-action" type="button" disabled={uploadingStoreImage !== null || removingStoreImage !== null} onClick={() => void removeStoreImage("cover")}>{removingStoreImage === "cover" ? "جارٍ الإزالة…" : "إزالة صورة الغلاف"}</button> : null}
+                {mediaFeedback.cover ? <p className="success-note" role="status">{mediaFeedback.cover}</p> : null}
+                {storeImageErrors.cover ? <small className="error-message">{storeImageErrors.cover}</small> : null}
+              </div>
+              <div style={{ gridColumn: "1 / -1", width: "100%" }}>
+                {cropDraft?.purpose === "store_logo" ? cropEditor("store_logo") : null}
+                {cropDraft?.purpose === "store_cover" ? cropEditor("store_cover") : null}
+              </div>
+            </div>
+            <div className="actions-row"><button className="primary-button" type="submit">حفظ بيانات المتجر</button><button className="secondary-button" type="button" onClick={() => { clearStorePreviews(); setStoreImageErrors({ logo: "", cover: "" }); setStoreFeedback({ success: "", error: "", sessionExpired: false }); setIsEditingStore(false); }}>إلغاء</button></div>
           </form>
           }
           {storeFeedback.success ? <p className="success-note">{storeFeedback.success}</p> : null}

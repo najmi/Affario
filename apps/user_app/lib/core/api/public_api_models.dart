@@ -270,8 +270,10 @@ class PublicStore {
     required this.nameAr,
     this.logoImageId,
     this.logoImageUrl,
+    this.logoThumbnailUrl,
     this.coverImageId,
     this.coverImageUrl,
+    this.coverCardImageUrl,
     this.category,
     this.cityId,
     this.areaId,
@@ -297,8 +299,10 @@ class PublicStore {
       nameAr: _string(value['nameAr']) ?? '',
       logoImageId: _string(value['logoImageId']),
       logoImageUrl: _string(value['logoImageUrl']),
+      logoThumbnailUrl: _string(value['logoThumbnailUrl']),
       coverImageId: _string(value['coverImageId']),
       coverImageUrl: _string(value['coverImageUrl']),
+      coverCardImageUrl: _string(value['coverCardImageUrl']),
       category: value['category'] == null
           ? null
           : PublicCategorySummary.fromJson(value['category']),
@@ -327,8 +331,10 @@ class PublicStore {
   final String nameAr;
   final String? logoImageId;
   final String? logoImageUrl;
+  final String? logoThumbnailUrl;
   final String? coverImageId;
   final String? coverImageUrl;
+  final String? coverCardImageUrl;
   final PublicCategorySummary? category;
   final String? cityId;
   final String? areaId;
@@ -353,8 +359,10 @@ class PublicStoreSummary {
     required this.nameAr,
     this.logoImageId,
     this.logoImageUrl,
+    this.logoThumbnailUrl,
     this.coverImageId,
     this.coverImageUrl,
+    this.coverCardImageUrl,
     this.category,
     this.cityId,
     this.areaId,
@@ -370,8 +378,10 @@ class PublicStoreSummary {
       nameAr: _string(value['nameAr']) ?? '',
       logoImageId: _string(value['logoImageId']),
       logoImageUrl: _string(value['logoImageUrl']),
+      logoThumbnailUrl: _string(value['logoThumbnailUrl']),
       coverImageId: _string(value['coverImageId']),
       coverImageUrl: _string(value['coverImageUrl']),
+      coverCardImageUrl: _string(value['coverCardImageUrl']),
       category: value['category'] == null
           ? null
           : PublicCategorySummary.fromJson(value['category']),
@@ -387,8 +397,10 @@ class PublicStoreSummary {
   final String nameAr;
   final String? logoImageId;
   final String? logoImageUrl;
+  final String? logoThumbnailUrl;
   final String? coverImageId;
   final String? coverImageUrl;
+  final String? coverCardImageUrl;
   final PublicCategorySummary? category;
   final String? cityId;
   final String? areaId;

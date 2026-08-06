@@ -1,14 +1,21 @@
 import { randomBytes, randomUUID, scryptSync } from "crypto";
 import { Buffer } from "buffer";
-import { unlink } from "fs/promises";
+import { access, mkdtemp, rm, unlink } from "fs/promises";
+import { tmpdir } from "os";
 import { INestApplication, ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
-import type { NextFunction, Request, Response } from "express";
+import {
+  static as serveStatic,
+  type NextFunction,
+  type Request,
+  type Response,
+} from "express";
 import { join } from "path";
 import * as request from "supertest";
 import { AppModule } from "../../src/app.module";
 import { AllExceptionsFilter } from "../../src/common/filters/all-exceptions.filter";
+import { configureCors } from "../../src/common/http/configure-cors";
 import { RequestIdMiddleware } from "../../src/common/middleware/request-id.middleware";
 import { PrismaService } from "../../src/database/prisma.service";
 import { OfferPublishingService } from "../../src/offers/offer-publishing.service";
@@ -118,6 +125,7 @@ const runtime = {
 };
 
 let e2ePhoneIndex = 0;
+let e2eMediaRoot = "";
 
 type BaselineFingerprints = {
   subcategory: unknown;
@@ -1218,6 +1226,8 @@ describe("App auth and smoke endpoints", () => {
   let baselineFingerprints: BaselineFingerprints;
 
   beforeAll(async () => {
+    e2eMediaRoot = await mkdtemp(join(tmpdir(), "affario-e2e-media-"));
+    process.env.MEDIA_UPLOAD_ROOT = e2eMediaRoot;
     const databaseName = assertE2eDatabaseSafety();
     console.info(`[e2e] isolated database: ${databaseName}`);
     const moduleRef = await Test.createTestingModule({
@@ -1230,6 +1240,14 @@ describe("App auth and smoke endpoints", () => {
       next();
     });
     const config = app.get(ConfigService);
+    configureCors(app, config);
+    app.use(
+      "/uploads",
+      serveStatic(e2eMediaRoot, {
+        index: false,
+        fallthrough: false,
+      }),
+    );
     app.use(new RequestIdMiddleware(config).use);
     app.useGlobalPipes(
       new ValidationPipe({
@@ -1272,6 +1290,8 @@ describe("App auth and smoke endpoints", () => {
         );
       }
     } finally {
+      if (e2eMediaRoot) await rm(e2eMediaRoot, { recursive: true, force: true });
+      delete process.env.MEDIA_UPLOAD_ROOT;
       resetRuntime();
       if (app) await app.close();
     }
@@ -2094,6 +2114,20 @@ describe("App auth and smoke endpoints", () => {
       expect(JSON.stringify(upload.body)).not.toContain(process.cwd());
     }
 
+    const flutterWebOrigin = "http://localhost:51327";
+    await request(server)
+      .get(logoUpload.body.data.imageUrl)
+      .set("Origin", flutterWebOrigin)
+      .expect(200)
+      .expect("Access-Control-Allow-Origin", flutterWebOrigin)
+      .expect("Access-Control-Allow-Credentials", "true");
+
+    const disallowedOriginResponse = await request(server)
+      .get(logoUpload.body.data.imageUrl)
+      .set("Origin", "https://untrusted.example")
+      .expect(200);
+    expect(disallowedOriginResponse.headers["access-control-allow-origin"]).toBeUndefined();
+
     await request(server)
       .patch("/merchant/store/media")
       .set("Authorization", `Bearer ${ownerToken}`)
@@ -2111,6 +2145,76 @@ describe("App auth and smoke endpoints", () => {
         expect(body.data.logoImageUrl).toBe(logoUpload.body.data.imageUrl);
         expect(body.data.coverImageUrl).toBe(coverUpload.body.data.imageUrl);
       });
+
+    const staffLogin = await request(server)
+      .post("/auth/login")
+      .send({ identifier: E2E.emails.staff, password: E2E.password })
+      .expect(201);
+    const staffToken = staffLogin.body.data.accessToken;
+    await request(server)
+      .post("/media/uploads")
+      .set("Authorization", `Bearer ${staffToken}`)
+      .field("purpose", "store_logo")
+      .attach("file", png, { filename: "staff-logo.png", contentType: "image/png" })
+      .expect(403);
+    await request(server)
+      .post("/media/uploads")
+      .set("Authorization", `Bearer ${staffToken}`)
+      .field("purpose", "store_cover")
+      .attach("file", jpeg, { filename: "staff-cover.jpg", contentType: "image/jpeg" })
+      .expect(403);
+    await request(server)
+      .patch("/merchant/store/media")
+      .set("Authorization", `Bearer ${staffToken}`)
+      .send({ logoImageId: null })
+      .expect(403);
+
+    await request(server)
+      .patch("/merchant/store/media")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ logoImageId: null })
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.logoImageId).toBeNull();
+        expect(body.data.logoImageUrl).toBeNull();
+        expect(body.data.coverImageId).toBe(coverUpload.body.data.id);
+      });
+    const retainedLogo = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: logoUpload.body.data.id } });
+    await expect(access(join(e2eMediaRoot, retainedLogo.storageKey))).resolves.toBeUndefined();
+    await request(server)
+      .patch("/merchant/store/media")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ logoImageId: null })
+      .expect(200)
+      .expect(({ body }) => expect(body.data.logoImageId).toBeNull());
+    await request(server)
+      .get(`/public/stores/${E2E.ids.primaryStore}`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.logoImageId).toBeNull();
+        expect(body.data.coverImageId).toBe(coverUpload.body.data.id);
+      });
+    await request(server)
+      .patch("/merchant/store/media")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ logoImageId: logoUpload.body.data.id })
+      .expect(200);
+    await request(server)
+      .patch("/merchant/store/media")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ coverImageId: null })
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.coverImageId).toBeNull();
+        expect(body.data.logoImageId).toBe(logoUpload.body.data.id);
+      });
+    const retainedCover = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: coverUpload.body.data.id } });
+    await expect(access(join(e2eMediaRoot, retainedCover.storageKey))).resolves.toBeUndefined();
+    await request(server)
+      .patch("/merchant/store/media")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ coverImageId: coverUpload.body.data.id })
+      .expect(200);
 
     const secondLogo = await request(server)
       .post("/media/uploads")
@@ -2200,7 +2304,7 @@ describe("App auth and smoke endpoints", () => {
     const auditActions = await prisma.auditLog.findMany({
       where: {
         action: {
-          in: ["media_uploaded", "store_media_updated", "offer_media_updated"],
+          in: ["media_uploaded", "store_media_updated", "store_media_unlinked", "offer_media_updated"],
         },
       },
       select: { action: true },
@@ -2208,6 +2312,7 @@ describe("App auth and smoke endpoints", () => {
     const actions = new Set(auditActions.map((entry) => entry.action));
     expect(actions.has("media_uploaded")).toBe(true);
     expect(actions.has("store_media_updated")).toBe(true);
+    expect(actions.has("store_media_unlinked")).toBe(true);
     expect(actions.has("offer_media_updated")).toBe(true);
   });
 

@@ -1,8 +1,10 @@
 import { randomUUID } from 'crypto';
 import { Buffer } from 'buffer';
-import { mkdir, writeFile } from 'fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
 import { extname, join } from 'path';
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { mediaRoot } from './media-root';
 
 export interface StoredMediaFile {
   filename: string;
@@ -29,11 +31,13 @@ const extensions: Record<string, string[]> = {
 
 @Injectable()
 export class LocalMediaStorageService implements MediaStorage {
+  constructor(private readonly config: ConfigService) {}
+  private get directory() { return mediaRoot(this.config.get<string>('media.uploadRoot')); }
   async save(file: UploadedImageFile): Promise<StoredMediaFile> {
     this.assertFile(file);
     const extension = extensions[file.mimetype][0];
     const filename = `${randomUUID()}${extension}`;
-    const directory = join(process.cwd(), 'uploads');
+    const directory = this.directory;
     await mkdir(directory, { recursive: true });
     await writeFile(join(directory, filename), file.buffer, { flag: 'wx' });
     return {
@@ -41,6 +45,28 @@ export class LocalMediaStorageService implements MediaStorage {
       storageKey: filename,
       imageUrl: `/uploads/${filename}`,
     };
+  }
+
+  async read(storageKey: string): Promise<Buffer> {
+    return readFile(join(this.directory, storageKey));
+  }
+
+  async saveProcessed(buffer: Buffer): Promise<StoredMediaFile> {
+    const filename = `${randomUUID()}.webp`;
+    const directory = this.directory;
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, filename), buffer, { flag: 'wx' });
+    return { filename, storageKey: filename, imageUrl: `/uploads/${filename}` };
+  }
+
+  async remove(storageKey: string): Promise<void> {
+    try {
+      await unlink(join(this.directory, storageKey));
+    } catch (error: unknown) {
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') {
+        throw error;
+      }
+    }
   }
 
   private assertFile(file: UploadedImageFile): void {

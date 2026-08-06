@@ -16,6 +16,9 @@ marked passed without a disposable database.
 | RTL/responsiveness/assets | RTL, Western digits, small screens, Android icon, Web icons/manifest and text encoding are valid | Partial | Yes | High |
 | Merchant login/roles | Success/failure; owner actions and staff read-only restrictions hold | Partial | Yes | High |
 | Merchant operations | Dashboard, profile, branches, offer sort/drafts/editing, subcategory/branch scope, discounts and review submit work | Partial | Yes | High |
+| Merchant media pipeline | Owner-only logo/cover crop confirmation, 1:1 logo and 2:1 cover processing, WebP variants, atomic replacement, failure cleanup, cancel preservation, and staff read-only restrictions hold | Partial | Yes, Chrome and Android | High |
+| Media API compatibility | Main logo/cover URLs remain backward compatible; optional thumbnail/card-cover URLs are exposed and legacy records continue to render | Automated | Yes | High |
+| E2E media isolation | Media tests use a unique temporary upload root, static serving resolves the same root, and database/filesystem residue returns to zero | Automated | No | High |
 | Backend public API | Health/docs/categories/home/offers/stores/search/filter/validation/pagination responses remain compatible | Automated | Yes | High |
 | Backend auth/isolation | Auth, audit logs, OTP/rate-limit isolation, deterministic E2E setup and no Showcase-data dependency hold | Automated | No | High |
 | Showcase guard/media | Unsafe databases reject before connection; local media references validate | Automated | No | High |

@@ -10,7 +10,7 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuthPrincipal } from '../common/types/auth-principal';
 import { PrismaService } from '../database/prisma.service';
 import { OfferPublishingService } from '../offers/offer-publishing.service';
-import { OfferMediaDto, StoreMediaDto } from '../media/dto/media.dto';
+import { OfferMediaDto, ProcessStoreMediaDto, StoreMediaDto } from '../media/dto/media.dto';
 import { MediaService } from '../media/media.service';
 import {
   BranchMutationDto,
@@ -78,12 +78,7 @@ export class MerchantApiService {
       where: { storeId: assignment.storeId, status: 'active' },
     });
 
-    return {
-      ...this.storeResponse(store),
-      branchCount,
-      logoImageUrl: await this.media.imageUrl(store.logoImageId),
-      coverImageUrl: await this.media.imageUrl(store.coverImageId),
-    };
+    return { ...(await this.storeMediaResponse(store)), branchCount };
   }
 
   async updateStore(user: AuthPrincipal, body: StoreProfileMutationDto, context: RequestContext) {
@@ -92,11 +87,7 @@ export class MerchantApiService {
     const existing = await this.prisma.store.findUniqueOrThrow({ where: { id: assignment.storeId } });
     const updated = await this.prisma.store.update({ where: { id: assignment.storeId }, data: body });
     await this.record(user, context, 'store_profile_updated', 'store', updated.id, this.storeResponse(existing), this.storeResponse(updated));
-    return {
-      ...this.storeResponse(updated),
-      logoImageUrl: await this.media.imageUrl(updated.logoImageId),
-      coverImageUrl: await this.media.imageUrl(updated.coverImageId),
-    };
+    return this.storeMediaResponse(updated);
   }
 
   async updateStoreMedia(
@@ -105,7 +96,7 @@ export class MerchantApiService {
     context: RequestContext,
   ) {
     this.assertOwner(user);
-    if (!body.logoImageId && !body.coverImageId) {
+    if (body.logoImageId === undefined && body.coverImageId === undefined) {
       throw new BadRequestException();
     }
     const assignment = await this.getAssignment(user);
@@ -125,16 +116,53 @@ export class MerchantApiService {
       where: { id: assignment.storeId },
       data,
     });
-    await this.media.record(user, context, 'store_media_updated', 'store', updated.id, {
+    const unlinkedSlots = [
+      ...(body.logoImageId === null ? ['logo'] : []),
+      ...(body.coverImageId === null ? ['cover'] : []),
+    ];
+    await this.media.record(
+      user,
+      context,
+      unlinkedSlots.length ? 'store_media_unlinked' : 'store_media_updated',
+      'store',
+      updated.id,
+      {
       logoImageId: updated.logoImageId,
       coverImageId: updated.coverImageId,
-    });
+      unlinkedSlots,
+      },
+    );
     return {
-      ...this.storeResponse(updated),
-      logoImageUrl: await this.media.imageUrl(updated.logoImageId),
-      coverImageUrl: await this.media.imageUrl(updated.coverImageId),
+      ...(await this.storeMediaResponse(updated)),
       previousLogoImageId: existing.logoImageId,
       previousCoverImageId: existing.coverImageId,
+    };
+  }
+
+  async processStoreMedia(
+    user: AuthPrincipal,
+    body: ProcessStoreMediaDto,
+    context: RequestContext,
+  ) {
+    this.assertOwner(user);
+    const assignment = await this.getAssignment(user);
+    const result = await this.media.processStoreMedia(user, assignment.storeId, body);
+    await this.media.record(user, context, 'store_media_processed', 'store', assignment.storeId, {
+      purpose: body.purpose,
+      sourceMediaId: body.sourceMediaId,
+      mainMediaId: result.main.id,
+      variantMediaId: result.variant.id,
+    });
+    const [logo, cover] = await Promise.all([
+      this.media.storeMediaUrls(result.store.logoImageId, 'store_logo'),
+      this.media.storeMediaUrls(result.store.coverImageId, 'store_cover'),
+    ]);
+    return {
+      ...this.storeResponse(result.store),
+      logoImageUrl: logo.mainUrl,
+      logoThumbnailUrl: logo.variantUrl,
+      coverImageUrl: cover.mainUrl,
+      coverCardImageUrl: cover.variantUrl,
     };
   }
 
@@ -655,6 +683,20 @@ export class MerchantApiService {
       isFeatured: store.isFeatured,
       logoImageId: store.logoImageId,
       coverImageId: store.coverImageId,
+    };
+  }
+
+  private async storeMediaResponse(store: Awaited<ReturnType<PrismaService['store']['findUniqueOrThrow']>>) {
+    const [logo, cover] = await Promise.all([
+      this.media.storeMediaUrls(store.logoImageId, 'store_logo'),
+      this.media.storeMediaUrls(store.coverImageId, 'store_cover'),
+    ]);
+    return {
+      ...this.storeResponse(store),
+      logoImageUrl: logo.mainUrl,
+      logoThumbnailUrl: logo.variantUrl,
+      coverImageUrl: cover.mainUrl,
+      coverCardImageUrl: cover.variantUrl,
     };
   }
 

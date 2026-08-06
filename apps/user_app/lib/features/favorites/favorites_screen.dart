@@ -4,6 +4,7 @@ import '../../app/router/app_routes.dart';
 import '../../app/theme/app_colors.dart';
 import '../../core/models/category_display_config.dart';
 import '../../core/mock_data/mock_models.dart';
+import '../../core/widgets/store_logo_avatar.dart';
 import '../../core/utils/refresh_throttle.dart';
 import '../../core/widgets/app_section_header.dart';
 import '../../core/widgets/deal_card.dart';
@@ -224,14 +225,10 @@ class _FavoriteStoreCard extends StatelessWidget {
         children: [
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: CircleAvatar(
-              backgroundColor: AppColors.blue.withAlpha(18),
-              backgroundImage: store.logoImageUrl == null
-                  ? null
-                  : NetworkImage(store.logoImageUrl!),
-              child: store.logoImageUrl == null
-                  ? Text(store.name.isEmpty ? '?' : store.name.substring(0, 1))
-                  : null,
+            leading: StoreLogoAvatar(
+              storeName: store.name,
+              imageUrl: store.logoImageUrl,
+              size: 40,
             ),
             title: Text(
               store.name,

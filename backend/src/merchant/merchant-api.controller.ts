@@ -5,7 +5,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuthPrincipal } from '../common/types/auth-principal';
 import { RequestWithContext } from '../common/types/request-with-context';
-import { OfferMediaDto, StoreMediaDto } from '../media/dto/media.dto';
+import { OfferMediaDto, ProcessStoreMediaDto, StoreMediaDto } from '../media/dto/media.dto';
 import {
   BranchMutationDto,
   OfferMutationDto,
@@ -48,6 +48,19 @@ export class MerchantApiController {
   ) {
     return this.envelope(
       await this.merchantApi.updateStoreMedia(user, body, this.context(request)),
+      request,
+    );
+  }
+
+  @Post('store/media/process')
+  @Roles('merchant_owner')
+  async processStoreMedia(
+    @CurrentUser() user: AuthPrincipal,
+    @Body() body: ProcessStoreMediaDto,
+    @Req() request: RequestWithContext,
+  ) {
+    return this.envelope(
+      await this.merchantApi.processStoreMedia(user, body, this.context(request)),
       request,
     );
   }

@@ -24,4 +24,5 @@ export const configuration = () => ({
       .map((origin) => origin.trim())
       .filter(Boolean),
   },
+  media: { uploadRoot: process.env.MEDIA_UPLOAD_ROOT },
 });

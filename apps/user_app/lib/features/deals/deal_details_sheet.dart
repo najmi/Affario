@@ -8,6 +8,7 @@ import '../../core/api/public_api_models.dart' show PublicStore;
 import '../../core/mock_data/mock_models.dart';
 import '../../core/widgets/affario_network_image.dart';
 import '../../core/widgets/favorite_action_button.dart';
+import '../../core/widgets/store_logo_avatar.dart';
 import '../../core/widgets/share_options_sheet.dart';
 import '../../core/utils/external_action_helper.dart';
 import '../stores/store_details_screen.dart';
@@ -187,13 +188,22 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          deal.storeName,
-                          style:
-                              Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    color: AppColors.blue,
-                                    fontWeight: FontWeight.w900,
-                                  ),
+                        StoreLogoAvatar(
+                          storeName: deal.storeName,
+                          imageUrl: deal.storeLogoImageUrl,
+                          size: 28,
+                        ),
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            deal.storeName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  color: AppColors.blue,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                          ),
                         ),
                         const SizedBox(width: 4),
                         const Icon(Icons.chevron_left, color: AppColors.blue),
@@ -359,6 +369,7 @@ MockDeal _dealWithStoreContact(MockDeal deal, PublicStore store) {
     availabilityNote: deal.availabilityNote,
     imageUrl: deal.imageUrl,
     storeId: deal.storeId,
+    storeLogoImageUrl: deal.storeLogoImageUrl,
     categoryId: deal.categoryId,
     shareUrl: deal.shareUrl,
     deepLink: deal.deepLink,

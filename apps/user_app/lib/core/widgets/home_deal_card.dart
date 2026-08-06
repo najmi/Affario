@@ -4,6 +4,7 @@ import '../../app/theme/app_colors.dart';
 import '../mock_data/mock_models.dart';
 import 'affario_network_image.dart';
 import 'favorite_action_button.dart';
+import 'store_logo_avatar.dart';
 
 class HomeDealCard extends StatelessWidget {
   const HomeDealCard({
@@ -67,6 +68,7 @@ class HomeDealCard extends StatelessWidget {
                 const SizedBox(height: 5),
                 _StoreLocationLine(
                   storeName: deal.storeName,
+                  storeLogoImageUrl: deal.storeLogoImageUrl,
                   location: hasLocation ? location : null,
                 ),
                 const SizedBox(height: 6),
@@ -162,10 +164,12 @@ class _HomeDealImage extends StatelessWidget {
 class _StoreLocationLine extends StatelessWidget {
   const _StoreLocationLine({
     required this.storeName,
+    this.storeLogoImageUrl,
     this.location,
   });
 
   final String storeName;
+  final String? storeLogoImageUrl;
   final String? location;
 
   @override
@@ -175,16 +179,28 @@ class _StoreLocationLine extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          storeName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.blue,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                height: 1.15,
+        Row(
+          children: [
+            StoreLogoAvatar(
+              storeName: storeName,
+              imageUrl: storeLogoImageUrl,
+              size: 18,
+            ),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Text(
+                storeName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.blue,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      height: 1.15,
+                    ),
               ),
+            ),
+          ],
         ),
         if (locationText != null && locationText.isNotEmpty) ...[
           const SizedBox(height: 3),

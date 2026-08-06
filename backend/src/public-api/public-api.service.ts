@@ -931,7 +931,7 @@ export class PublicApiService {
         orderBy: { createdAt: 'desc' },
       }),
     ]);
-    const logoImageUrl = await this.media.imageUrl(store.logoImageId);
+    const logo = await this.media.storeMediaUrls(store.logoImageId, 'store_logo');
     return {
       id: deal.id,
       title: deal.title,
@@ -941,7 +941,8 @@ export class PublicApiService {
         id: store.id,
         nameAr: store.nameAr,
         logoImageId: store.logoImageId,
-        logoImageUrl,
+        logoImageUrl: logo.mainUrl,
+        logoThumbnailUrl: logo.variantUrl,
       },
       branch: branch
         ? {
@@ -989,13 +990,19 @@ export class PublicApiService {
     const activeOfferCount = await this.prisma.deal.count({
       where: this.andWhere(await this.publishing.publishableWhere(), { storeId: store.id }),
     });
+    const [logo, cover] = await Promise.all([
+      this.media.storeMediaUrls(store.logoImageId, 'store_logo'),
+      this.media.storeMediaUrls(store.coverImageId, 'store_cover'),
+    ]);
     return {
       id: store.id,
       nameAr: store.nameAr,
       logoImageId: store.logoImageId,
-      logoImageUrl: await this.media.imageUrl(store.logoImageId),
+      logoImageUrl: logo.mainUrl,
+      logoThumbnailUrl: logo.variantUrl,
       coverImageId: store.coverImageId,
-      coverImageUrl: await this.media.imageUrl(store.coverImageId),
+      coverImageUrl: cover.mainUrl,
+      coverCardImageUrl: cover.variantUrl,
       category,
       cityId: store.cityId,
       areaId: store.areaId,
