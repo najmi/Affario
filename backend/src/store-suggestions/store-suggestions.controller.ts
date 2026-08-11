@@ -1,28 +1,29 @@
-import { Body, Controller, Post } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
-import { Public } from '../common/decorators/public.decorator';
+import { Body, Controller, Post, Req } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
+import { Public } from "../common/decorators/public.decorator";
+import { RequestWithContext } from "../common/types/request-with-context";
+import { SuggestStoreDto } from "../users/dto/users.dto";
+import { UsersService } from "../users/users.service";
 
-export class StoreSuggestionDto {
-  @IsString()
-  @MaxLength(120)
-  suggestedStoreName!: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  notes?: string;
-}
-
-@ApiTags('store-suggestions')
+@ApiTags("store-suggestions")
 @Public()
-@Controller('store-suggestions')
+@Controller("store-suggestions")
 export class StoreSuggestionsController {
+  constructor(private readonly users: UsersService) {}
+
   @Post()
-  createStoreSuggestion(@Body() _body: StoreSuggestionDto) {
-    return {
-      status: 'stub',
-      message: 'Store suggestion endpoint registered. Persistence is scheduled for a later sprint.',
-    };
+  async createStoreSuggestion(
+    @Body() body: SuggestStoreDto,
+    @Req() request: RequestWithContext,
+  ) {
+    return this.envelope(await this.users.suggestStoreGuest(body, {
+      requestId: request.requestId,
+      ipAddress: request.ip,
+      userAgent: request.header("user-agent"),
+    }), request);
+  }
+
+  private envelope(data: unknown, request: RequestWithContext) {
+    return { success: true, data, requestId: request.requestId };
   }
 }

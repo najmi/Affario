@@ -3,14 +3,14 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-} from '@nestjs/common';
-import { AbuseProtectionService } from '../abuse-protection/abuse-protection.service';
-import { AuditLogsService } from '../audit-logs/audit-logs.service';
-import { AuthPrincipal } from '../common/types/auth-principal';
-import { PrismaService } from '../database/prisma.service';
-import { PublicApiService } from '../public-api/public-api.service';
-import { UserAuthService } from '../user-auth/user-auth.service';
-import { SuggestStoreDto, UpdateUserProfileDto } from './dto/users.dto';
+} from "@nestjs/common";
+import { AbuseProtectionService } from "../abuse-protection/abuse-protection.service";
+import { AuditLogsService } from "../audit-logs/audit-logs.service";
+import { AuthPrincipal } from "../common/types/auth-principal";
+import { PrismaService } from "../database/prisma.service";
+import { PublicApiService } from "../public-api/public-api.service";
+import { UserAuthService } from "../user-auth/user-auth.service";
+import { SuggestStoreDto, UpdateUserProfileDto } from "./dto/users.dto";
 
 interface RequestContext {
   requestId?: string;
@@ -35,7 +35,9 @@ export class UsersService {
 
   async updateMe(user: AuthPrincipal, body: UpdateUserProfileDto) {
     this.assertUser(user);
-    const current = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    const current = await this.prisma.user.findUniqueOrThrow({
+      where: { id: user.id },
+    });
     const cityId = body.preferredCityId ?? current.cityId;
     const areaId = body.areaId ?? current.areaId;
     if (body.preferredCityId || body.areaId) {
@@ -43,7 +45,11 @@ export class UsersService {
     }
     const updated = await this.prisma.user.update({
       where: { id: user.id },
-      data: { name: body.name, cityId: body.preferredCityId, areaId: body.areaId },
+      data: {
+        name: body.name,
+        cityId: body.preferredCityId,
+        areaId: body.areaId,
+      },
     });
     return this.userAuth.safeUser(updated);
   }
@@ -52,7 +58,7 @@ export class UsersService {
     this.assertUser(user);
     const favorites = await this.prisma.favoriteDeal.findMany({
       where: { userId: user.id },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
     const items: unknown[] = [];
     for (const favorite of favorites) {
@@ -80,7 +86,9 @@ export class UsersService {
 
   async removeFavoriteOffer(user: AuthPrincipal, offerId: string) {
     this.assertUser(user);
-    await this.prisma.favoriteDeal.deleteMany({ where: { userId: user.id, dealId: offerId } });
+    await this.prisma.favoriteDeal.deleteMany({
+      where: { userId: user.id, dealId: offerId },
+    });
     return { removed: true };
   }
 
@@ -88,7 +96,7 @@ export class UsersService {
     this.assertUser(user);
     const favorites = await this.prisma.followedStore.findMany({
       where: { userId: user.id },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
     const items: unknown[] = [];
     for (const favorite of favorites) {
@@ -116,7 +124,9 @@ export class UsersService {
 
   async removeFavoriteStore(user: AuthPrincipal, storeId: string) {
     this.assertUser(user);
-    await this.prisma.followedStore.deleteMany({ where: { userId: user.id, storeId } });
+    await this.prisma.followedStore.deleteMany({
+      where: { userId: user.id, storeId },
+    });
     return { removed: true };
   }
 
@@ -124,19 +134,34 @@ export class UsersService {
     this.assertUser(user);
     const favorites = await this.prisma.favoriteCategory.findMany({
       where: { userId: user.id },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
     return this.prisma.category.findMany({
-      where: { id: { in: favorites.map((favorite) => favorite.categoryId) }, status: 'active' },
-      select: { id: true, nameAr: true, slug: true, icon: true, sortOrder: true },
+      where: {
+        id: { in: favorites.map((favorite) => favorite.categoryId) },
+        status: "active",
+      },
+      select: {
+        id: true,
+        nameAr: true,
+        slug: true,
+        icon: true,
+        sortOrder: true,
+      },
     });
   }
 
   async addFavoriteCategory(user: AuthPrincipal, categoryId: string) {
     this.assertUser(user);
     const category = await this.prisma.category.findFirst({
-      where: { id: categoryId, status: 'active' },
-      select: { id: true, nameAr: true, slug: true, icon: true, sortOrder: true },
+      where: { id: categoryId, status: "active" },
+      select: {
+        id: true,
+        nameAr: true,
+        slug: true,
+        icon: true,
+        sortOrder: true,
+      },
     });
     if (!category) {
       throw new NotFoundException();
@@ -157,30 +182,98 @@ export class UsersService {
     return { removed: true };
   }
 
-  async suggestStore(user: AuthPrincipal, body: SuggestStoreDto, context: RequestContext) {
+  async suggestStore(
+    user: AuthPrincipal,
+    body: SuggestStoreDto,
+    context: RequestContext,
+  ) {
     this.assertUser(user);
     this.abuse.assertStoreSuggestionAllowed(user.id);
+    const { storeRequest, submission } = await this.persistStoreSuggestion(
+      body,
+      user.id,
+      "user_app",
+    );
+    await this.auditLogs.recordUserAction({
+      action: "user_suggested_store_created",
+      principal: user,
+      entityType: "store_request",
+      entityId: storeRequest.id,
+      newValue: { submissionId: submission.id },
+      requestId: context.requestId,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+    });
+    return this.suggestionResponse(
+      storeRequest,
+      submission.notes,
+      submission.createdAt,
+    );
+  }
+
+  async suggestStoreGuest(body: SuggestStoreDto, context: RequestContext) {
+    this.abuse.assertGuestStoreSuggestionAllowed(context.ipAddress);
+    const { storeRequest, submission } = await this.persistStoreSuggestion(
+      body,
+      null,
+      "user_app_guest",
+    );
+    await this.auditLogs.recordUserAction({
+      action: "guest_store_suggestion_created",
+      principal: null,
+      entityType: "store_request",
+      entityId: storeRequest.id,
+      newValue: { submissionId: submission.id },
+      requestId: context.requestId,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+    });
+    return {
+      id: storeRequest.id,
+      status: storeRequest.status,
+      requestCount: storeRequest.requestCount,
+    };
+  }
+
+  private async persistStoreSuggestion(
+    body: SuggestStoreDto,
+    userId: string | null,
+    source: "user_app" | "user_app_guest",
+  ) {
     const storeName = body.storeName.trim();
     if (!storeName) {
       throw new BadRequestException();
     }
-    if (!body.address && !body.notes) {
+    const contactPersonName = this.optional(body.contactPersonName);
+    const whatsapp = this.optional(body.whatsapp);
+    if (!this.hasPracticalSuggestionInformation(body)) {
       throw new BadRequestException();
     }
     await this.assertSuggestionReferences(body);
-    const normalizedStoreName = storeName.toLowerCase().replace(/\s+/g, ' ');
+    const normalizedStoreName = storeName.toLowerCase().replace(/\s+/g, " ");
     const existing = await this.prisma.storeRequest.findFirst({
       where: {
         normalizedStoreName,
         areaId: body.areaId ?? null,
-        status: { notIn: ['added', 'duplicate', 'rejected'] },
+        status: { notIn: ["added", "duplicate", "rejected"] },
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: "asc" },
     });
     const storeRequest = existing
       ? await this.prisma.storeRequest.update({
           where: { id: existing.id },
-          data: { requestCount: { increment: 1 } },
+          data: {
+            requestCount: { increment: 1 },
+            ...(!this.optional(existing.contactPersonName) && contactPersonName
+              ? { contactPersonName }
+              : {}),
+            ...(existing.branchCount == null && body.branchCount != null
+              ? { branchCount: body.branchCount }
+              : {}),
+            ...(!this.optional(existing.whatsapp) && whatsapp
+              ? { whatsapp }
+              : {}),
+          },
         })
       : await this.prisma.storeRequest.create({
           data: {
@@ -191,51 +284,52 @@ export class UsersService {
             areaId: body.areaId,
             address: body.address,
             phone: body.phone,
+            whatsapp,
+            contactPersonName,
+            branchCount: body.branchCount,
             instagramUrl: body.instagramUrl,
             facebookUrl: body.facebookUrl,
             googleMapsUrl: body.googleMapsUrl,
-            status: 'new',
+            status: "new",
           },
         });
     const submission = await this.prisma.storeRequestSubmission.create({
       data: {
         storeRequestId: storeRequest.id,
-        userId: user.id,
-        source: 'user_app',
+        userId,
+        source,
         notes: body.notes,
+        submitterName: this.optional(body.submitterName),
+        submitterPhone: body.submitterPhone,
       },
     });
-    await this.auditLogs.recordUserAction({
-      action: 'user_suggested_store_created',
-      principal: user,
-      entityType: 'store_request',
-      entityId: storeRequest.id,
-      newValue: { submissionId: submission.id },
-      requestId: context.requestId,
-      ipAddress: context.ipAddress,
-      userAgent: context.userAgent,
-    });
-    return this.suggestionResponse(storeRequest, submission.notes, submission.createdAt);
+    return { storeRequest, submission };
   }
 
   async suggestions(user: AuthPrincipal) {
     this.assertUser(user);
     const submissions = await this.prisma.storeRequestSubmission.findMany({
       where: { userId: user.id },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
     return Promise.all(
       submissions.map(async (submission) => {
         const request = await this.prisma.storeRequest.findUniqueOrThrow({
           where: { id: submission.storeRequestId },
         });
-        return this.suggestionResponse(request, submission.notes, submission.createdAt);
+        return this.suggestionResponse(
+          request,
+          submission.notes,
+          submission.createdAt,
+        );
       }),
     );
   }
 
   private suggestionResponse(
-    request: Awaited<ReturnType<PrismaService['storeRequest']['findUniqueOrThrow']>>,
+    request: Awaited<
+      ReturnType<PrismaService["storeRequest"]["findUniqueOrThrow"]>
+    >,
     notes: string | null,
     submittedAt: Date,
   ) {
@@ -256,27 +350,52 @@ export class UsersService {
     };
   }
 
-  private async assertSuggestionReferences(body: SuggestStoreDto): Promise<void> {
+  private async assertSuggestionReferences(
+    body: SuggestStoreDto,
+  ): Promise<void> {
     if (!body.areaId?.trim() || !body.categoryId?.trim()) {
       throw new BadRequestException();
     }
     await this.assertCityArea(body.cityId, body.areaId);
     const category = await this.prisma.category.findFirst({
-      where: { id: body.categoryId, status: 'active' },
+      where: { id: body.categoryId, status: "active" },
     });
     if (!category) {
       throw new BadRequestException();
     }
   }
 
-  private async assertCityArea(cityId: string | null, areaId: string | null): Promise<void> {
+  private hasPracticalSuggestionInformation(body: SuggestStoreDto): boolean {
+    return [
+      body.address,
+      body.phone,
+      body.whatsapp,
+      body.instagramUrl,
+      body.facebookUrl,
+      body.googleMapsUrl,
+      body.contactPersonName,
+      body.notes,
+    ].some((value) => this.optional(value) != null);
+  }
+
+  private optional(value?: string | null): string | null {
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : null;
+  }
+
+  private async assertCityArea(
+    cityId: string | null,
+    areaId: string | null,
+  ): Promise<void> {
     if (!cityId) {
       throw new BadRequestException();
     }
-    const city = await this.prisma.city.findFirst({ where: { id: cityId, status: 'active' } });
+    const city = await this.prisma.city.findFirst({
+      where: { id: cityId, status: "active" },
+    });
     const area = areaId
       ? await this.prisma.area.findFirst({
-          where: { id: areaId, cityId, status: 'active' },
+          where: { id: areaId, cityId, status: "active" },
         })
       : null;
     if (!city || !area) {
@@ -285,7 +404,7 @@ export class UsersService {
   }
 
   private assertUser(user: AuthPrincipal): void {
-    if (user.type !== 'user' || user.role !== 'user') {
+    if (user.type !== "user" || user.role !== "user") {
       throw new ForbiddenException();
     }
   }

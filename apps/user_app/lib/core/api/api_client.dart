@@ -19,12 +19,14 @@ class ApiException implements Exception {
     this.code,
     this.requestId,
     this.statusCode,
+    this.details = const <String>[],
   });
 
   final String message;
   final String? code;
   final String? requestId;
   final int? statusCode;
+  final List<String> details;
 
   @override
   String toString() => 'ApiException($statusCode, $code, $message)';
@@ -158,6 +160,11 @@ class ApiClient {
         code: _string(error['code']) ?? _string(decoded['code']),
         requestId: requestId,
         statusCode: response.statusCode,
+        details: error['details'] is List
+            ? (error['details'] as List)
+                .whereType<String>()
+                .toList(growable: false)
+            : const <String>[],
       );
     }
 

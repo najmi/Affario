@@ -50,4 +50,45 @@ void main() {
     expect(response.requestId, 'request-1');
     client.close();
   });
+
+  test('API client retains only string validation details', () async {
+    final client = ApiClient(
+      httpClient: MockClient(
+        (_) async => http.Response(
+          '{"error":{"code":"VALIDATION_ERROR","message":"Invalid",'
+          '"details":["phone must be valid",3,null,{"internal":true}]}}',
+          400,
+        ),
+      ),
+    );
+
+    await expectLater(
+      client.get('/store-suggestions', parser: (json) => json),
+      throwsA(
+        isA<ApiException>().having((error) => error.details, 'details', [
+          'phone must be valid'
+        ]).having((error) => error.code, 'code', 'VALIDATION_ERROR'),
+      ),
+    );
+    client.close();
+  });
+
+  test('API client defaults error details to an empty list', () async {
+    final client = ApiClient(
+      httpClient: MockClient(
+        (_) async => http.Response(
+          '{"error":{"code":"VALIDATION_ERROR","message":"Invalid"}}',
+          400,
+        ),
+      ),
+    );
+
+    await expectLater(
+      client.get('/store-suggestions', parser: (json) => json),
+      throwsA(isA<ApiException>()
+          .having((error) => error.details, 'details', isEmpty)),
+    );
+    client.close();
+    expect(const ApiException(message: 'network').details, isEmpty);
+  });
 }

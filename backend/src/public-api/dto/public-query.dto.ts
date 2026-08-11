@@ -12,7 +12,25 @@ import {
   MaxLength,
   Min,
   MinLength,
+  Validate,
+  ValidationArguments,
+  ValidatorConstraint,
+  ValidatorConstraintInterface,
 } from 'class-validator';
+
+@ValidatorConstraint({ name: 'publicStoreCoordinatePair', async: false })
+class PublicStoreCoordinatePairConstraint implements ValidatorConstraintInterface {
+  validate(_: unknown, args: ValidationArguments): boolean {
+    const query = args.object as { lat?: number | null; lng?: number | null };
+    const hasLatitude = query.lat !== undefined && query.lat !== null;
+    const hasLongitude = query.lng !== undefined && query.lng !== null;
+    return hasLatitude === hasLongitude;
+  }
+
+  defaultMessage(): string {
+    return 'lat and lng must be provided together';
+  }
+}
 
 export class PublicLocationQueryDto {
   @IsOptional()
@@ -117,6 +135,9 @@ export class PublicOffersQueryDto extends PublicLocationQueryDto {
 }
 
 export class PublicStoresQueryDto extends PublicLocationQueryDto {
+  @Validate(PublicStoreCoordinatePairConstraint)
+  declare coordinatePair?: never;
+
   @IsOptional()
   @IsString()
   @MinLength(2)

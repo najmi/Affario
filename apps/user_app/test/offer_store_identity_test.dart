@@ -36,7 +36,8 @@ void main() {
       ),
     );
 
-    expect(find.bySemanticsLabel('شعار متجر متجر طويل الاسم لا ينبغي أن يفيض'), findsOneWidget);
+    expect(find.bySemanticsLabel('شعار متجر متجر طويل الاسم لا ينبغي أن يفيض'),
+        findsOneWidget);
     expect(find.text('م'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

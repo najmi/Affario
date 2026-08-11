@@ -1,161 +1,183 @@
-import { AdminLayout, Badge } from "@/components/AdminLayout";
-import { areas, categories, cities, storeRequests } from "@/lib/mockData";
+"use client";
 
-const statuses = [
-  "جديد",
-  "قيد الدراسة",
-  "مُعيّن لمندوب",
-  "تم التواصل",
-  "مهتم",
-  "تم تحويله إلى مسودة متجر",
-  "تمت الإضافة",
-  "مكرر",
-  "مرفوض",
-];
-const staff = ["سالم", "منى", "أحمد", "سارة"];
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AdminLayout, Badge } from "@/components/AdminLayout";
+import {
+  adminApi,
+  OpsReference,
+  OpsSubmission,
+  readAdminSession,
+} from "@/lib/api";
+
+const statuses = ["new", "contacted", "interested", "onboarded", "not_interested"] as const;
+const statusLabels: Record<string, string> = {
+  new: "جديد",
+  contacted: "تم التواصل",
+  interested: "مهتم",
+  onboarded: "تم الانضمام",
+  not_interested: "غير مهتم",
+};
+const unavailable = "غير متوفر";
+
+function statusLabel(status?: string | null) {
+  return statusLabels[status ?? ""] ?? "حالة سابقة";
+}
+
+function ExternalAction({ label, url }: { label: string; url?: string | null }) {
+  if (!url) return null;
+  return <a className="button small-button" href={url} target="_blank" rel="noreferrer">{label}</a>;
+}
 
 export default function StoreRequestsPage() {
-  return (
-    <AdminLayout title="طلبات المتاجر" eyebrow="مسار المبيعات">
-      <div className="grid">
-        <section className="card">
-          <div className="compact-filters">
-            <label className="field">
-              <span>الحالة</span>
-              <select defaultValue="جديد">
-                {statuses.map((status) => (
-                  <option key={status}>{status}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>الفئة</span>
-              <select>
-                {categories.map((category) => (
-                  <option key={category}>{category}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>المدينة</span>
-              <select>
-                {cities.map((city) => (
-                  <option key={city}>{city}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>المنطقة</span>
-              <select>
-                {areas.map((area) => (
-                  <option key={area}>{area}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>المسؤول</span>
-              <select>
-                {staff.map((person) => (
-                  <option key={person}>{person}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>الأولوية</span>
-              <select>
-                <option>مرتفع</option>
-                <option>متوسط</option>
-                <option>منخفض</option>
-              </select>
-            </label>
-          </div>
-        </section>
+  const [leads, setLeads] = useState<OpsSubmission[]>([]);
+  const [references, setReferences] = useState<OpsReference>({ categories: [], cities: [], areas: [] });
+  const [selected, setSelected] = useState<OpsSubmission | null>(null);
+  const [draftStatus, setDraftStatus] = useState("");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("");
+  const [note, setNote] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [saveMessage, setSaveMessage] = useState("");
+  const [referenceWarning, setReferenceWarning] = useState(false);
+  const detailRef = useRef<HTMLElement>(null);
 
-        <section className="pipeline-grid">
-          {storeRequests.map(
-            ([
-              name,
-              category,
-              city,
-              area,
-              count,
-              last,
-              social,
-              phone,
-              status,
-              assignee,
-              priority,
-              lastNote,
-            ]) => (
-              <article className="operation-card request-card" key={name}>
-                <div className="card-head">
-                  <div>
-                    <h2>{name}</h2>
-                    <p className="meta-line">
-                      {category} · {city} · {area}
-                    </p>
-                  </div>
-                  <Badge value={`${count} طلب`} />
-                </div>
+  const resolveNames = (lead: OpsSubmission) => ({
+    category: references.categories.find((item) => item.id === lead.categoryId)?.nameAr || unavailable,
+    city: references.cities.find((item) => item.id === lead.cityId)?.nameAr || unavailable,
+    area: references.areas.find((item) => item.id === lead.areaId)?.nameAr || unavailable,
+  });
 
-                <div className="badge-row">
-                  <Badge value={priority} />
-                  <Badge value={status} />
-                  <span className="mini-badge">المندوب: {assignee}</span>
-                </div>
+  const load = async () => {
+    const session = readAdminSession();
+    if (!session) {
+      setError("يرجى تسجيل الدخول كمسؤول.");
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError("");
+    const [submissionsResult, referencesResult] = await Promise.allSettled([
+      adminApi.opsSubmissions(session.accessToken),
+      adminApi.opsReferences(session.accessToken),
+    ]);
+    if (submissionsResult.status === "fulfilled") {
+      const storeLeads = submissionsResult.value.filter((submission) => submission.type === "store");
+      setLeads(storeLeads);
+      setSelected((current) => storeLeads.find((lead) => lead.id === current?.id) ?? null);
+    } else {
+      setError("تعذر تحميل طلبات المتاجر.");
+    }
+    if (referencesResult.status === "fulfilled") {
+      setReferences(referencesResult.value);
+      setReferenceWarning(false);
+    } else {
+      setReferences({ categories: [], cities: [], areas: [] });
+      setReferenceWarning(true);
+    }
+    setLoading(false);
+  };
 
-                <div className="compact-info">
-                  <p>آخر ملاحظة: {lastNote}</p>
-                  <p>آخر تحديث: {last}</p>
-                  <p>تواصل: {phone || social || "غير متوفر"}</p>
-                </div>
+  useEffect(() => { void load(); }, []);
 
-                <div className="compact-actions">
-                  <button className="primary-button small-button">
-                    تحويل إلى مسودة متجر
-                  </button>
-                  <button className="button small-button">تعيين لمندوب</button>
-                  <button className="button small-button">إضافة ملاحظة</button>
-                  <button className="button small-button">تم التواصل</button>
-                  <button className="button small-button">دمج كمكرر</button>
-                  <button className="danger-button small-button">رفض</button>
-                </div>
-              </article>
-            ),
-          )}
-        </section>
+  const selectLead = (lead: OpsSubmission) => {
+    setSelected(lead);
+    setDraftStatus(lead.status ?? "");
+    setNote(lead.internalNotes ?? "");
+    setSaveMessage("");
+    if (window.matchMedia("(max-width: 900px)").matches) {
+      window.setTimeout(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
+  };
 
-        <section className="detail-grid">
-          <article className="card">
-            <h2>تفاصيل الطلب</h2>
-            <div className="item-detail-grid">
-              <div className="drawer-box">
-                <h3>بيانات الطلب</h3>
-                <p>مول النخيل · ملابس · قرقارش</p>
-              </div>
-              <div className="drawer-box">
-                <h3>المستخدمون الذين طلبوا المتجر</h3>
-                <p>34 مستخدماً طلبوا إضافة هذا المتجر.</p>
-              </div>
-              <div className="drawer-box">
-                <h3>ملاحظات المبيعات</h3>
-                <p>يحتاج تواصل عبر إنستغرام أولاً.</p>
-              </div>
-              <div className="drawer-box">
-                <h3>سجل المتابعة</h3>
-                <p>تم فتح الطلب اليوم، ولم يتم التواصل بعد.</p>
-              </div>
-            </div>
-          </article>
-          <aside className="card compact-side-card">
-            <h2>تحويل إلى متجر</h2>
-            <p className="helper">
-              التحويل ينشئ مسودة متجر داخلية ولا ينشرها للمستخدمين بعد.
-            </p>
-            <button className="primary-button">تحويل إلى متجر</button>
-          </aside>
-        </section>
-      </div>
-    </AdminLayout>
+  const visibleLeads = useMemo(() => leads.filter((lead) => {
+    const names = resolveNames(lead);
+    const searchable = [lead.storeName, lead.title, names.category, names.city, names.area, lead.contactPersonName]
+      .filter(Boolean).join(" ").toLocaleLowerCase();
+    return (!filter || lead.status === filter) && searchable.includes(query.trim().toLocaleLowerCase());
+  }), [filter, leads, query, references]);
+
+  const hasUnsavedChanges = Boolean(selected) && (
+    draftStatus !== (selected?.status ?? "") || note !== (selected?.internalNotes ?? "")
   );
+
+  const save = async () => {
+    const session = readAdminSession();
+    if (!selected || !session || saving || !hasUnsavedChanges) return;
+    try {
+      setSaving(true);
+      await adminApi.updateOpsSubmission(session.accessToken, "store", selected.id, {
+        status: draftStatus,
+        internalNotes: note || undefined,
+      });
+      const next = { ...selected, status: draftStatus, internalNotes: note || null };
+      setSelected(next);
+      setLeads((items) => items.map((lead) => lead.id === next.id ? next : lead));
+      setSaveMessage("تم حفظ التعديلات.");
+    } catch {
+      setSaveMessage("تعذر حفظ التعديلات. حاول مرة أخرى.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <AdminLayout title="طلبات إضافة المتاجر"><p>جارٍ التحميل…</p></AdminLayout>;
+  const selectedNames = selected ? resolveNames(selected) : null;
+
+  return <AdminLayout title="طلبات إضافة المتاجر" eyebrow="متابعة المتاجر المقترحة والتواصل معها حتى الانضمام">
+    <div className="grid">
+      <section className="card">
+        <div className="badge-row">{statuses.map((status) => <Badge key={status} value={`${statusLabels[status]}: ${leads.filter((lead) => lead.status === status).length}`} />)}</div>
+        <div className="compact-filters">
+          <label className="field"><span>بحث</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث باسم المتجر أو المنطقة أو الفئة" /></label>
+          <label className="field"><span>الحالة</span><select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="">الكل</option>{statuses.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}</select></label>
+        </div>
+        {error && <p className="helper">{error} <button className="button small-button" onClick={() => void load()}>إعادة المحاولة</button></p>}
+        {referenceWarning && <p className="helper">تعذر تحميل أسماء الفئات والمناطق؛ تظهر القيم غير المتوفرة فقط. <button className="button small-button" onClick={() => void load()}>إعادة المحاولة</button></p>}
+      </section>
+      <section className="detail-grid lead-workspace">
+        <div className="pipeline-grid lead-list-pane">
+          {leads.length === 0 ? <article className="card">لا توجد طلبات إضافة متاجر حتى الآن.</article> : visibleLeads.length === 0 ? <article className="card">لا توجد نتائج مطابقة للفلاتر الحالية.</article> : visibleLeads.map((lead) => {
+            const names = resolveNames(lead);
+            const isSelected = selected?.id === lead.id;
+            return <article
+              className="operation-card request-card"
+              key={lead.id}
+              onClick={() => selectLead(lead)}
+              style={isSelected ? { borderColor: "var(--primary)", background: "rgba(13, 148, 136, 0.08)", boxShadow: "inset 4px 0 0 var(--primary)" } : undefined}
+            >
+              <div className="card-head"><h2>{lead.storeName ?? lead.title}</h2><Badge value={statusLabel(lead.status)} /></div>
+              <p className="meta-line">{names.category} · {names.area} · {names.city}</p>
+              <p>طلبات: {lead.requestCount ?? 1}</p>
+              {lead.contactPersonName && <p>المسؤول: {lead.contactPersonName}</p>}
+              {lead.branchCount && <p>الفروع: {lead.branchCount}</p>}
+            </article>;
+          })}
+        </div>
+        <aside ref={detailRef} className="card compact-side-card lead-detail-pane">
+          {!selected ? <p className="helper">اختر طلباً لعرض تفاصيله.</p> : <>
+            <h2>{selected.storeName ?? selected.title}</h2>
+            <h3>بيانات المتجر</h3>
+            <p>الفئة: {selectedNames!.category}</p><p>المدينة: {selectedNames!.city}</p><p>المنطقة: {selectedNames!.area}</p>
+            {selected.address && <p>العنوان: {selected.address}</p>}{selected.branchCount && <p>عدد الفروع: {selected.branchCount}</p>}
+            <h3>التواصل</h3>
+            {selected.contactPersonName && <p>المسؤول: {selected.contactPersonName}</p>}
+            {selected.phone && <p><a href={`tel:${selected.phone}`} dir="ltr">{selected.phone}</a></p>}
+            {selected.whatsapp && <a className="button small-button" href={`https://wa.me/${selected.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">واتساب</a>}
+            <ExternalAction label="Instagram" url={selected.instagramUrl} /><ExternalAction label="Facebook" url={selected.facebookUrl} /><ExternalAction label="Google Maps" url={selected.googleMapsUrl} />
+            <h3>بيانات الاقتراح</h3><p>مرات الاقتراح: {selected.requestCount ?? 1}</p>
+            {selected.latestSubmission?.source && <p>المصدر: {selected.latestSubmission.source}</p>}
+            {selected.latestSubmission?.submitterName && <p>المقترح: {selected.latestSubmission.submitterName}</p>}
+            {selected.latestSubmission?.submitterPhone && <p dir="ltr">{selected.latestSubmission.submitterPhone}</p>}
+            <h3>المتابعة</h3>
+            <label className="field"><span>ملاحظة داخلية</span><textarea value={note} onChange={(event) => { setNote(event.target.value); setSaveMessage(""); }} placeholder="لا تظهر للمستخدم" /></label>
+            <label className="field"><span>الحالة</span><select value={draftStatus} onChange={(event) => { setDraftStatus(event.target.value); setSaveMessage(""); }}><option value="">حالة سابقة</option>{statuses.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}</select></label>
+            {saveMessage && <p className="helper">{saveMessage}</p>}
+            <button className="button" disabled={saving || !hasUnsavedChanges} onClick={() => void save()}>{saving ? "جارٍ الحفظ..." : "حفظ التعديلات"}</button>
+          </>}
+        </aside>
+      </section>
+    </div>
+  </AdminLayout>;
 }

@@ -1,310 +1,291 @@
 import 'package:flutter/material.dart';
-
-import '../../core/models/category_display_config.dart';
-import '../../core/widgets/app_section_header.dart';
-import '../../core/widgets/empty_state.dart';
+import '../../core/api/api_client.dart';
+import '../../core/api/public_api_models.dart';
+import '../../core/api/public_api_service.dart';
 
 class RequestStoreScreen extends StatefulWidget {
-  const RequestStoreScreen({super.key});
-
+  const RequestStoreScreen({super.key, this.api});
+  final PublicApiService? api;
   @override
   State<RequestStoreScreen> createState() => _RequestStoreScreenState();
 }
 
 class _RequestStoreScreenState extends State<RequestStoreScreen> {
-  final _storeNameController = TextEditingController();
-  final _notesController = TextEditingController();
+  late final PublicApiService _api;
+  final _form = GlobalKey<FormState>();
+  final _store = TextEditingController(),
+      _phone = TextEditingController(),
+      _whatsapp = TextEditingController(),
+      _contact = TextEditingController(),
+      _branches = TextEditingController(),
+      _address = TextEditingController(),
+      _instagram = TextEditingController(),
+      _facebook = TextEditingController(),
+      _maps = TextEditingController(),
+      _notes = TextEditingController(),
+      _submitter = TextEditingController(),
+      _submitterPhone = TextEditingController();
+  List<Category> _categories = [];
+  List<PublicCity> _cities = [];
+  String? _categoryId, _cityId, _areaId, _error;
+  bool _loading = true, _submitting = false, _done = false;
+  @override
+  void initState() {
+    super.initState();
+    _api = widget.api ?? PublicApiService();
+    _load();
+  }
 
-  String? _selectedCity;
-  String? _selectedArea;
-  String? _selectedCategory;
-  bool _submitted = false;
-  String? _storeNameError;
-  String? _cityError;
-  String? _areaError;
-  String? _categoryError;
+  Future<void> _load() async {
+    try {
+      final r =
+          await Future.wait([_api.fetchCategories(), _api.fetchLocations()]);
+      if (mounted)
+        setState(() {
+          _categories = (r[0] as ApiEnvelope<List<Category>>)
+              .data
+              .where((x) => x.isActive)
+              .toList();
+          _cities = (r[1] as ApiEnvelope<PublicLocationCatalog>).data.cities;
+          _loading = false;
+        });
+    } catch (_) {
+      if (mounted)
+        setState(() => _error = 'تعذر تحميل بيانات النموذج. حاول لاحقاً.');
+    }
+  }
+
+  PublicCity? get _city =>
+      _cities.where((x) => x.id == _cityId).cast<PublicCity?>().firstOrNull;
+  bool get _practical => [
+        _address,
+        _phone,
+        _whatsapp,
+        _contact,
+        _instagram,
+        _facebook,
+        _maps,
+        _notes
+      ].any((c) => c.text.trim().isNotEmpty);
+  String? _required(String? v) =>
+      v == null || v.isEmpty ? 'هذا الحقل مطلوب' : null;
+  Future<void> _submit() async {
+    if (!(_form.currentState?.validate() ?? false) || !_practical) {
+      setState(() =>
+          _error = 'يرجى إضافة وسيلة تواصل أو تفاصيل مفيدة واحدة على الأقل.');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    final p = <String, Object?>{
+      'storeName': _store.text.trim(),
+      'categoryId': _categoryId!,
+      'cityId': _cityId!,
+      'areaId': _areaId!
+    };
+    void add(String k, TextEditingController c) {
+      if (c.text.trim().isNotEmpty) p[k] = c.text.trim();
+    }
+
+    add('phone', _phone);
+    add('whatsapp', _whatsapp);
+    add('contactPersonName', _contact);
+    add('address', _address);
+    add('instagramUrl', _instagram);
+    add('facebookUrl', _facebook);
+    add('googleMapsUrl', _maps);
+    add('notes', _notes);
+    add('submitterName', _submitter);
+    add('submitterPhone', _submitterPhone);
+    if (_branches.text.trim().isNotEmpty)
+      p['branchCount'] = int.tryParse(_branches.text.trim());
+    try {
+      await _api.submitStoreSuggestion(p);
+      if (mounted) setState(() => _done = true);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = _suggestionErrorMessage(e));
+    } catch (_) {
+      if (mounted)
+        setState(() => _error = 'تعذر الاتصال بالخادم. حاول لاحقاً.');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  String _suggestionErrorMessage(ApiException error) {
+    if (error.statusCode == 429) {
+      return 'تم إرسال عدة اقتراحات مؤخراً. يرجى المحاولة لاحقاً.';
+    }
+    if (error.code == 'NETWORK_ERROR' || error.code == 'TIMEOUT') {
+      return 'تعذر الاتصال بالخادم. حاول لاحقاً.';
+    }
+    if (error.statusCode != 400) return 'تعذر إرسال الاقتراح. حاول لاحقاً.';
+
+    final details = error.details.join(' ').toLowerCase();
+    String? mappedDetailMessage;
+    if (details.contains('submitterphone')) {
+      mappedDetailMessage = 'يرجى إدخال رقم هاتفك بشكل صحيح أو تركه فارغاً.';
+    } else if (details.contains('whatsapp')) {
+      mappedDetailMessage = 'يرجى إدخال رقم واتساب صحيح.';
+    } else if (details.contains('phone')) {
+      mappedDetailMessage = 'يرجى إدخال رقم هاتف متجر ليبي صحيح.';
+    } else if (details.contains('branchcount')) {
+      mappedDetailMessage = 'عدد الفروع يجب أن يكون رقماً صحيحاً أكبر من صفر.';
+    } else if (details.contains('facebookurl')) {
+      mappedDetailMessage = 'يرجى إدخال رابط Facebook صحيح.';
+    } else if (details.contains('instagramurl')) {
+      mappedDetailMessage = 'يرجى إدخال رابط Instagram صحيح.';
+    } else if (details.contains('googlemapsurl')) {
+      mappedDetailMessage = 'يرجى إدخال رابط Google Maps صحيح.';
+    } else if (details.contains('storename')) {
+      mappedDetailMessage = 'يرجى إدخال اسم متجر صحيح.';
+    } else if (details.contains('cityid') ||
+        details.contains('areaid') ||
+        details.contains('categoryid')) {
+      mappedDetailMessage = 'يرجى التحقق من اختيار الفئة والمدينة والمنطقة.';
+    }
+    if (mappedDetailMessage != null) return mappedDetailMessage;
+
+    final message = error.message.toLowerCase();
+    if (message.contains('phone') || message.contains('whatsapp')) {
+      return 'يرجى التحقق من رقم الهاتف أو الواتساب.';
+    }
+    if (message.contains('url') ||
+        message.contains('instagram') ||
+        message.contains('facebook') ||
+        message.contains('maps')) {
+      return 'يرجى التحقق من رابط فيسبوك أو إنستغرام أو الخرائط.';
+    }
+    if (message.contains('branch')) return 'يرجى إدخال عدد فروع صحيح.';
+    if (message.contains('store') ||
+        message.contains('city') ||
+        message.contains('area') ||
+        message.contains('category')) {
+      return 'يرجى التحقق من اسم المتجر والفئة والمدينة والمنطقة.';
+    }
+    if (RegExp(r'[\u0600-\u06ff]').hasMatch(error.message) &&
+        error.message.length <= 160) {
+      return error.message;
+    }
+    return 'يرجى التحقق من بيانات الاقتراح وإضافة وسيلة تواصل أو تفاصيل مفيدة.';
+  }
 
   @override
-  void dispose() {
-    _storeNameController.dispose();
-    _notesController.dispose();
-    super.dispose();
-  }
-
-  List<String> get _availableAreas =>
-      _selectedCity == _tripoli ? _tripoliAreas : _otherCityAreas;
-
-  void _onCityChanged(String? value) {
-    if (value == null || value == _selectedCity) return;
-    setState(() {
-      _selectedCity = value;
-      _selectedArea = null;
-      _cityError = null;
-      _areaError = null;
-    });
-  }
-
-  void _submit() {
-    final storeName = _storeNameController.text.trim();
-    setState(() {
-      _storeNameError = storeName.isEmpty
-          ? '\u064a\u0631\u062c\u0649 \u0625\u062f\u062e\u0627\u0644 \u0627\u0633\u0645 \u0627\u0644\u0645\u062a\u062c\u0631'
-          : null;
-      _cityError = _selectedCity == null ? 'يرجى اختيار المدينة' : null;
-      _areaError = _selectedArea == null ||
-              _selectedArea == _tripoliAreas.first ||
-              _selectedArea == _otherCityAreas.first
-          ? 'يرجى اختيار المنطقة'
-          : null;
-      _categoryError = _selectedCategory == null ? 'يرجى اختيار الفئة' : null;
-      if (_storeNameError == null &&
-          _cityError == null &&
-          _areaError == null &&
-          _categoryError == null) {
-        _submitted = true;
-      }
-    });
-  }
-
-  void _resetForm() {
-    setState(() {
-      _submitted = false;
-      _storeNameError = null;
-      _cityError = null;
-      _areaError = null;
-      _categoryError = null;
-      _storeNameController.clear();
-      _notesController.clear();
-      _selectedCity = null;
-      _selectedArea = null;
-      _selectedCategory = null;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext c) {
+    if (_done)
+      return Scaffold(
+          appBar: AppBar(title: const Text('اقترح متجراً')),
+          body: Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.check_circle_outline, size: 56),
+            const Text('شكراً لمساعدتنا في إضافة المزيد من المتاجر',
+                textAlign: TextAlign.center),
+            const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('تم استلام اقتراحك وسيقوم فريق أفاريو بمراجعته.',
+                    textAlign: TextAlign.center)),
+            TextButton(
+                onPressed: () => Navigator.pop(c), child: const Text('العودة'))
+          ])));
     return Scaffold(
-      appBar: AppBar(title: const Text('اقترح متجر')),
-      body: ListView(
-        padding: const EdgeInsets.all(18),
-        children: [
-          if (_submitted)
-            EmptyState(
-              title: 'تم حفظ الاقتراح محلياً',
-              message:
-                  'سيتم إرسال اقتراحات المتاجر إلى الخادم عند تفعيل هذه الخدمة لاحقاً.',
-              icon: Icons.check_circle_outline,
-              actionLabel: 'العودة للرئيسية',
-              onAction: () => Navigator.of(context).popUntil(
-                (route) => route.isFirst,
-              ),
-              secondaryActionLabel: 'اقتراح متجر آخر',
-              onSecondaryAction: _resetForm,
-            )
-          else ...[
-            const AppSectionHeader(title: 'تبي عروض من متجر معين؟'),
-            const SizedBox(height: 8),
-            const Text(
-              'شاركنا اسم المتجر وبعض التفاصيل الأساسية وسنراجع الاقتراح لاحقاً. هذه شاشة تجريبية حالياً.',
-            ),
-            const SizedBox(height: 16),
-            _TextInputField(
-              controller: _storeNameController,
-              label: 'اسم المتجر *',
-              hint: 'مثال: متجر Affario التجريبي',
-              errorText: _storeNameError,
-              onChanged: (_) {
-                if (_storeNameError != null) {
-                  setState(() => _storeNameError = null);
-                }
-              },
-            ),
-            _DropdownField(
-              label: 'المدينة *',
-              value: _selectedCity,
-              items: _cities,
-              onChanged: _onCityChanged,
-              errorText: _cityError,
-            ),
-            _DropdownField(
-              label: 'المنطقة *',
-              value: _selectedArea,
-              items: _availableAreas,
-              onChanged: (value) {
-                if (value == null) return;
-                setState(() {
-                  _selectedArea = value;
-                  _areaError = null;
-                });
-              },
-              errorText: _areaError,
-            ),
-            _DropdownField(
-              label: 'الفئة *',
-              value: _selectedCategory,
-              items: _suggestStoreCategories,
-              onChanged: (value) {
-                if (value == null) return;
-                setState(() {
-                  _selectedCategory = value;
-                  _categoryError = null;
-                });
-              },
-              errorText: _categoryError,
-            ),
-            _TextInputField(
-              controller: _notesController,
-              label: 'ملاحظات',
-              hint: _selectedArea == 'أخرى'
-                  ? 'اكتب المنطقة أو أي تفاصيل تساعدنا'
-                  : 'أي تفاصيل إضافية اختيارية',
-              maxLines: 4,
-            ),
-            const SizedBox(height: 8),
-            FilledButton(
-              // TODO: Connect to backend suggested-store requests in a later sprint.
-              onPressed: _submit,
-              child: const Text('حفظ الاقتراح كتجربة'),
-            ),
-          ],
-        ],
-      ),
-    );
+        appBar: AppBar(title: const Text('اقترح متجراً')),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : Form(
+                key: _form,
+                child: ListView(padding: const EdgeInsets.all(16), children: [
+                  const Text('بيانات المتجر',
+                      style:
+                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  _field(_store, 'اسم المتجر *'),
+                  _drop(
+                      'الفئة *',
+                      _categoryId,
+                      _categories
+                          .map((x) => DropdownMenuItem(
+                              value: x.id, child: Text(x.nameAr)))
+                          .toList(),
+                      (v) => setState(() => _categoryId = v)),
+                  _drop(
+                      'المدينة *',
+                      _cityId,
+                      _cities
+                          .map((x) => DropdownMenuItem(
+                              value: x.id, child: Text(x.name)))
+                          .toList(),
+                      (v) => setState(() {
+                            _cityId = v;
+                            _areaId = null;
+                          })),
+                  _drop(
+                      'المنطقة *',
+                      _areaId,
+                      (_city?.areas ?? [])
+                          .map((x) => DropdownMenuItem(
+                              value: x.id, child: Text(x.name)))
+                          .toList(),
+                      (v) => setState(() => _areaId = v)),
+                  _field(_phone, 'رقم هاتف المتجر', type: TextInputType.phone),
+                  _field(_whatsapp, 'واتساب المتجر', type: TextInputType.phone),
+                  _field(_contact, 'اسم الشخص المسؤول'),
+                  _field(_branches, 'عدد الفروع', type: TextInputType.number),
+                  const Text('معلومات إضافية',
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  _field(_address, 'العنوان'),
+                  _field(_facebook, 'رابط Facebook', type: TextInputType.url),
+                  _field(_instagram, 'رابط Instagram', type: TextInputType.url),
+                  _field(_maps, 'رابط Google Maps', type: TextInputType.url),
+                  _field(_notes, 'ملاحظة قصيرة', lines: 3),
+                  const Text('بياناتك (اختيارية)',
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  _field(_submitter, 'اسمك'),
+                  _field(_submitterPhone, 'رقم هاتفك',
+                      type: TextInputType.phone),
+                  if (_error != null)
+                    Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Text(_error!,
+                            style: const TextStyle(color: Colors.red))),
+                  FilledButton(
+                      onPressed: _submitting ? null : _submit,
+                      child: _submitting
+                          ? const CircularProgressIndicator()
+                          : const Text('إرسال الاقتراح'))
+                ])));
   }
+
+  Widget _field(TextEditingController x, String l,
+          {TextInputType? type, int lines = 1}) =>
+      Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: TextFormField(
+              controller: x,
+              keyboardType: type,
+              maxLines: lines,
+              validator: l.endsWith('*')
+                  ? (v) =>
+                      v == null || v.trim().isEmpty ? 'هذا الحقل مطلوب' : null
+                  : null,
+              decoration: InputDecoration(
+                  labelText: l, border: const OutlineInputBorder())));
+  Widget _drop(String l, String? v, List<DropdownMenuItem<String>> items,
+          ValueChanged<String?> changed) =>
+      Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: DropdownButtonFormField<String>(
+              value: v,
+              isExpanded: true,
+              items: items,
+              onChanged: changed,
+              validator: (_) => _required(v),
+              decoration: InputDecoration(
+                  labelText: l, border: const OutlineInputBorder())));
 }
 
-class _DropdownField extends StatelessWidget {
-  const _DropdownField({
-    required this.label,
-    required this.value,
-    required this.items,
-    required this.onChanged,
-    this.errorText,
-  });
-
-  final String label;
-  final String? value;
-  final List<String> items;
-  final ValueChanged<String?> onChanged;
-  final String? errorText;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: DropdownButtonFormField<String>(
-        value: value,
-        isExpanded: true,
-        items: [
-          for (final item in items)
-            DropdownMenuItem<String>(
-              value: item,
-              child: Text(
-                item,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-        ],
-        onChanged: onChanged,
-        decoration: InputDecoration(
-          labelText: label,
-          errorText: errorText,
-          filled: true,
-          fillColor: Colors.white,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-        ),
-      ),
-    );
-  }
+extension<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
 }
-
-class _TextInputField extends StatelessWidget {
-  const _TextInputField({
-    required this.controller,
-    required this.label,
-    this.hint,
-    this.maxLines = 1,
-    this.errorText,
-    this.onChanged,
-  });
-
-  final TextEditingController controller;
-  final String label;
-  final String? hint;
-  final int maxLines;
-  final String? errorText;
-  final ValueChanged<String>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TextField(
-        controller: controller,
-        onChanged: onChanged,
-        maxLines: maxLines,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          errorText: errorText,
-          filled: true,
-          fillColor: Colors.white,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-        ),
-      ),
-    );
-  }
-}
-
-const _tripoli = 'طرابلس';
-
-const _cities = [
-  _tripoli,
-  'بنغازي',
-  'مصراتة',
-  'الزاوية',
-  'سبها',
-  'زليتن',
-  'الخمس',
-  'البيضاء',
-  'طبرق',
-  'درنة',
-  'أخرى',
-];
-
-const _tripoliAreas = [
-  'غير محدد',
-  'بن عاشور',
-  'حي الأندلس',
-  'قرجي',
-  'قرقارش',
-  'زاوية الدهماني',
-  'النوفليين',
-  'الظهرة',
-  'المدينة القديمة',
-  'فشلوم',
-  'سوق الجمعة',
-  'تاجوراء',
-  'عين زارة',
-  'صلاح الدين',
-  'الهضبة',
-  'أبوسليم',
-  'السراج',
-  'غوط الشعال',
-  'جنزور',
-  'طريق المطار',
-  'أخرى',
-];
-
-const _otherCityAreas = [
-  'غير محدد',
-  'وسط المدينة',
-  'منطقة تجارية',
-  'أخرى',
-];
-
-final _suggestStoreCategories = affarioCategoryVisuals
-    .where((category) => category.key != 'all')
-    .map((category) => category.label)
-    .toList(growable: false);

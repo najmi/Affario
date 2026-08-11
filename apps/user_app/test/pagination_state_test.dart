@@ -6,10 +6,18 @@ void main() {
     final state = PaginationState<String>(idOf: (item) => item);
     final generation = state.reset();
     expect(state.begin(requestGeneration: generation, initial: true), isTrue);
-    state.complete(requestGeneration: generation, responsePage: 1, responseTotal: 3, responseItems: ['a', 'b']);
+    state.complete(
+        requestGeneration: generation,
+        responsePage: 1,
+        responseTotal: 3,
+        responseItems: ['a', 'b']);
     expect(state.hasMore, isTrue);
     expect(state.begin(requestGeneration: generation, initial: false), isTrue);
-    state.complete(requestGeneration: generation, responsePage: 2, responseTotal: 3, responseItems: ['b', 'c']);
+    state.complete(
+        requestGeneration: generation,
+        responsePage: 2,
+        responseTotal: 3,
+        responseItems: ['b', 'c']);
     expect(state.items, ['a', 'b', 'c']);
     expect(state.hasMore, isFalse);
   });
@@ -18,9 +26,17 @@ void main() {
     final state = PaginationState<String>(idOf: (item) => item);
     final oldGeneration = state.reset();
     final generation = state.reset();
-    state.complete(requestGeneration: oldGeneration, responsePage: 1, responseTotal: 1, responseItems: ['old']);
+    state.complete(
+        requestGeneration: oldGeneration,
+        responsePage: 1,
+        responseTotal: 1,
+        responseItems: ['old']);
     expect(state.items, isEmpty);
-    state.complete(requestGeneration: generation, responsePage: 1, responseTotal: 2, responseItems: ['a']);
+    state.complete(
+        requestGeneration: generation,
+        responsePage: 1,
+        responseTotal: 2,
+        responseItems: ['a']);
     expect(state.begin(requestGeneration: generation, initial: false), isTrue);
     state.fail(requestGeneration: generation, error: StateError('network'));
     expect(state.items, ['a']);
@@ -53,7 +69,8 @@ void main() {
     expect(state.page, 2);
   });
 
-  test('a fresh first page replaces existing items and retains backend total', () {
+  test('a fresh first page replaces existing items and retains backend total',
+      () {
     final state = PaginationState<String>(idOf: (item) => item);
     final generation = state.reset();
     state.complete(

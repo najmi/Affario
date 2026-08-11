@@ -8,6 +8,7 @@ import '../../core/api/public_api_models.dart' show PublicStore;
 import '../../core/mock_data/mock_models.dart';
 import '../../core/widgets/affario_network_image.dart';
 import '../../core/widgets/favorite_action_button.dart';
+import '../../core/widgets/responsive_details_action_grid.dart';
 import '../../core/widgets/store_logo_avatar.dart';
 import '../../core/widgets/share_options_sheet.dart';
 import '../../core/utils/external_action_helper.dart';
@@ -199,7 +200,10 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                             deal.storeName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
                                   color: AppColors.blue,
                                   fontWeight: FontWeight.w900,
                                 ),
@@ -282,9 +286,7 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                       ),
                 ),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                ResponsiveDetailsActionGrid(
                   children: [
                     _ActionButton(
                       icon: Icons.chat_outlined,
@@ -768,14 +770,19 @@ class _ActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final child = this.child;
     if (child != null) {
-      return SizedBox(width: 118, child: child);
+      return SizedBox(width: double.infinity, child: child);
     }
     return SizedBox(
-      width: 118,
+      width: double.infinity,
       child: OutlinedButton.icon(
         onPressed: onPressed,
         icon: Icon(icon, size: 18),
-        label: Text(label),
+        label: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.clip,
+          softWrap: false,
+        ),
       ),
     );
   }

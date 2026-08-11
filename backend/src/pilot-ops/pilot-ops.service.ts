@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthPrincipal } from '../common/types/auth-principal';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { PrismaService } from '../database/prisma.service';
 import { MediaService } from '../media/media.service';
 import {
@@ -15,6 +16,7 @@ export class PilotOpsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly media: MediaService,
+    private readonly auditLogs: AuditLogsService,
   ) {}
 
   async dashboard() {
@@ -186,15 +188,61 @@ export class PilotOpsService {
       this.prisma.storeRequest.findMany({ orderBy: { createdAt: 'desc' } }),
       this.prisma.pilotOfferSubmission.findMany({ orderBy: { createdAt: 'desc' } }),
     ]);
+    const storeRequestIds = stores.map((store) => store.id);
+    const [storeSubmissions, storeNotes] = await Promise.all([
+      this.prisma.storeRequestSubmission.findMany({
+      where: { storeRequestId: { in: stores.map((store) => store.id) } },
+      orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.storeRequestNote.findMany({
+        where: { storeRequestId: { in: storeRequestIds }, noteType: 'internal' },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+    const latestSubmissionByRequest = new Map<string, (typeof storeSubmissions)[number]>();
+    for (const submission of storeSubmissions) {
+      if (!latestSubmissionByRequest.has(submission.storeRequestId)) {
+        latestSubmissionByRequest.set(submission.storeRequestId, submission);
+      }
+    }
+    const latestInternalNoteByRequest = new Map<string, (typeof storeNotes)[number]>();
+    for (const note of storeNotes) {
+      if (!latestInternalNoteByRequest.has(note.storeRequestId)) {
+        latestInternalNoteByRequest.set(note.storeRequestId, note);
+      }
+    }
     return [
       ...stores.map((item) => ({
         type: 'store',
         id: item.id,
-        title: item.suggestedStoreName,
-        contact: item.phone ?? item.whatsapp,
+        storeName: item.suggestedStoreName,
         status: item.status,
+        requestCount: item.requestCount,
+        priority: item.priority,
+        categoryId: item.categoryId,
+        cityId: item.cityId,
+        areaId: item.areaId,
+        address: item.address,
+        phone: item.phone,
+        whatsapp: item.whatsapp,
+        contactPersonName: item.contactPersonName,
+        branchCount: item.branchCount,
+        instagramUrl: item.instagramUrl,
+        facebookUrl: item.facebookUrl,
+        googleMapsUrl: item.googleMapsUrl,
+        publicNote: item.publicNote,
+        internalNotes: latestInternalNoteByRequest.get(item.id)?.note ?? null,
         createdAt: item.createdAt,
-        internalNotes: null,
+        updatedAt: item.updatedAt,
+        latestSubmission: latestSubmissionByRequest.get(item.id)
+          ? {
+              source: latestSubmissionByRequest.get(item.id)!.source,
+              createdAt: latestSubmissionByRequest.get(item.id)!.createdAt,
+              submitterName: latestSubmissionByRequest.get(item.id)!.submitterName,
+              submitterPhone: latestSubmissionByRequest.get(item.id)!.submitterPhone,
+              notes: latestSubmissionByRequest.get(item.id)!.notes,
+            }
+          : null,
       })),
       ...offers.map((item) => ({
         type: 'offer',
@@ -210,6 +258,9 @@ export class PilotOpsService {
 
   async updateSubmission(type: string, id: string, body: PilotSubmissionStatusDto, adminUserId: string) {
     if (type === 'store') {
+      if (!['new', 'contacted', 'interested', 'onboarded', 'not_interested'].includes(body.status)) {
+        throw new BadRequestException();
+      }
       const updated = await this.prisma.storeRequest.update({
         where: { id },
         data: { status: body.status, publicNote: this.optional(body.publicNote) },
@@ -224,6 +275,13 @@ export class PilotOpsService {
           },
         });
       }
+      await this.auditLogs.recordAdminAction({
+        action: 'merchant_lead_status_updated',
+        principal: { id: adminUserId, type: 'admin', role: 'admin', permissions: [] },
+        entityType: 'store_request',
+        entityId: updated.id,
+        newValue: { status: updated.status },
+      });
       return { type: 'store', id: updated.id, status: updated.status };
     }
     if (type === 'offer') {

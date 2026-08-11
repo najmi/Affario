@@ -105,28 +105,74 @@ class _HomeBannerApi extends PublicApiService {
   _HomeBannerApi();
 
   static final _categories = [
-    const Category(id: 'cafes', nameAr: 'مقاهي', slug: 'cafes', activeOffersCount: 1),
+    const Category(
+        id: 'cafes', nameAr: 'مقاهي', slug: 'cafes', activeOffersCount: 1),
     const Category(
       id: 'restaurants',
       nameAr: 'مطاعم',
       slug: 'restaurants',
       activeOffersCount: 1,
     ),
-    const Category(id: 'daily-shopping', nameAr: 'تسوق', slug: 'daily-shopping', activeOffersCount: 1),
-    const Category(id: 'health-pharmacy', nameAr: 'صحة', slug: 'health-pharmacy', activeOffersCount: 1),
-    const Category(id: 'beauty-care', nameAr: 'جمال', slug: 'beauty-care', activeOffersCount: 1),
-    const Category(id: 'bakery-sweets', nameAr: 'حلويات', slug: 'bakery-sweets', activeOffersCount: 1),
-    const Category(id: 'fashion', nameAr: 'أزياء', slug: 'fashion', activeOffersCount: 1),
-    const Category(id: 'electronics', nameAr: 'إلكترونيات', slug: 'electronics', activeOffersCount: 1),
-    const Category(id: 'mobile-computer', nameAr: 'موبايل', slug: 'mobile-computer', activeOffersCount: 1),
-    const Category(id: 'home-appliances', nameAr: 'أجهزة', slug: 'home-appliances', activeOffersCount: 1),
-    const Category(id: 'home', nameAr: 'للبيت', slug: 'home', activeOffersCount: 1),
-    const Category(id: 'services', nameAr: 'خدمات', slug: 'services', activeOffersCount: 1),
-    const Category(id: 'cars', nameAr: 'سيارات', slug: 'cars', activeOffersCount: 1),
-    const Category(id: 'fitness', nameAr: 'رياضة', slug: 'fitness', activeOffersCount: 1),
-    const Category(id: 'entertainment', nameAr: 'ترفيه', slug: 'entertainment', activeOffersCount: 1),
-    const Category(id: 'education', nameAr: 'تعليم', slug: 'education', activeOffersCount: 1),
-    const Category(id: 'pets', nameAr: 'حيوانات', slug: 'pets', activeOffersCount: 1),
+    const Category(
+        id: 'daily-shopping',
+        nameAr: 'تسوق',
+        slug: 'daily-shopping',
+        activeOffersCount: 1),
+    const Category(
+        id: 'health-pharmacy',
+        nameAr: 'صحة',
+        slug: 'health-pharmacy',
+        activeOffersCount: 1),
+    const Category(
+        id: 'beauty-care',
+        nameAr: 'جمال',
+        slug: 'beauty-care',
+        activeOffersCount: 1),
+    const Category(
+        id: 'bakery-sweets',
+        nameAr: 'حلويات',
+        slug: 'bakery-sweets',
+        activeOffersCount: 1),
+    const Category(
+        id: 'fashion', nameAr: 'أزياء', slug: 'fashion', activeOffersCount: 1),
+    const Category(
+        id: 'electronics',
+        nameAr: 'إلكترونيات',
+        slug: 'electronics',
+        activeOffersCount: 1),
+    const Category(
+        id: 'mobile-computer',
+        nameAr: 'موبايل',
+        slug: 'mobile-computer',
+        activeOffersCount: 1),
+    const Category(
+        id: 'home-appliances',
+        nameAr: 'أجهزة',
+        slug: 'home-appliances',
+        activeOffersCount: 1),
+    const Category(
+        id: 'home', nameAr: 'للبيت', slug: 'home', activeOffersCount: 1),
+    const Category(
+        id: 'services',
+        nameAr: 'خدمات',
+        slug: 'services',
+        activeOffersCount: 1),
+    const Category(
+        id: 'cars', nameAr: 'سيارات', slug: 'cars', activeOffersCount: 1),
+    const Category(
+        id: 'fitness', nameAr: 'رياضة', slug: 'fitness', activeOffersCount: 1),
+    const Category(
+        id: 'entertainment',
+        nameAr: 'ترفيه',
+        slug: 'entertainment',
+        activeOffersCount: 1),
+    const Category(
+        id: 'education',
+        nameAr: 'تعليم',
+        slug: 'education',
+        activeOffersCount: 1),
+    const Category(
+        id: 'pets', nameAr: 'حيوانات', slug: 'pets', activeOffersCount: 1),
   ];
 
   @override

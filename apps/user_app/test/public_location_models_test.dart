@@ -24,7 +24,9 @@ void main() {
     expect(catalog.cities.single.areas.single.activeOffersCount, 3);
   });
 
-  test('defaults absent or invalid location counts to zero without changing IDs', () {
+  test(
+      'defaults absent or invalid location counts to zero without changing IDs',
+      () {
     final catalog = PublicLocationCatalog.fromJson({
       'cities': [
         {

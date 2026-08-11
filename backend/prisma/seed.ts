@@ -142,6 +142,8 @@ async function main(): Promise<void> {
     ['00000000-0000-4000-8002-000000000015', 'ترفيه وتجارب', 'entertainment', 'ticket', 15],
     ['00000000-0000-4000-8002-000000000016', 'تعليم ودورات', 'education', 'school', 16],
     ['00000000-0000-4000-8002-000000000017', 'حيوانات أليفة', 'pets', 'pets', 17],
+    ['00000000-0000-4000-8002-000000000018', 'قرطاسية وأدوات مكتبية', 'stationery-office', 'menu-book', 16],
+    ['00000000-0000-4000-8002-000000000019', 'أم وطفل', 'mother-baby', 'child-friendly', 5],
   ] as const;
 
   for (const [id, nameAr, slug, icon, sortOrder] of approvedPilotCategories) {

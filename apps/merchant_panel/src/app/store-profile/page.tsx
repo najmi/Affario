@@ -15,6 +15,7 @@ import {
   resolveImageUrl,
 } from "@/lib/api";
 import { clearMerchantSession, loadMerchantSession } from "@/lib/session";
+import { loadGoogleMaps } from "@/lib/google-maps-loader";
 
 const emptyBranchForm = {
   id: "",
@@ -24,11 +25,29 @@ const emptyBranchForm = {
   address: "",
   phone: "",
   whatsapp: "",
+  latitude: null as number | null,
+  longitude: null as number | null,
 };
 
 type BranchForm = typeof emptyBranchForm;
 type BranchFilter = "all" | "active" | "inactive";
 type CropDraft = { file: File; url: string; purpose: "store_logo" | "store_cover"; width: number; height: number; zoom: number; panX: number; panY: number };
+type MapCoordinates = { lat: number; lng: number };
+type GoogleLatLng = { lat: () => number; lng: () => number };
+type GoogleMapMouseEvent = { latLng?: GoogleLatLng | null };
+type GoogleMapsEventTarget = { addListener: (eventName: string, handler: (event: GoogleMapMouseEvent) => void) => unknown };
+type GoogleMapInstance = GoogleMapsEventTarget & { setCenter: (center: MapCoordinates) => void; setZoom: (zoom: number) => void };
+type GoogleMarkerInstance = GoogleMapsEventTarget & { setPosition: (position: MapCoordinates) => void };
+type GooglePlace = { geometry?: { location?: GoogleLatLng | null } | null };
+type GooglePlacesAutocomplete = { addListener: (eventName: "place_changed", handler: () => void) => unknown; getPlace: () => GooglePlace };
+type GooglePlacesApi = { Autocomplete?: new (input: HTMLInputElement, options: { fields: string[] }) => GooglePlacesAutocomplete };
+type GoogleMapsApi = {
+  Map?: new (node: HTMLElement, options: object) => GoogleMapInstance;
+  Marker?: new (options: { position: MapCoordinates; map: GoogleMapInstance; draggable: boolean }) => GoogleMarkerInstance;
+  places?: GooglePlacesApi;
+};
+
+const tripoliCoordinates: MapCoordinates = { lat: 32.8872, lng: 13.1913 };
 
 export default function StoreProfilePage() {
   const [profile, setProfile] = useState<MerchantProfile | null>(null);
@@ -63,6 +82,11 @@ export default function StoreProfilePage() {
   const [branchFormError, setBranchFormError] = useState("");
   const [branchFieldErrors, setBranchFieldErrors] = useState({ phone: "", whatsapp: "" });
   const [branchSessionExpired, setBranchSessionExpired] = useState(false);
+  const [mapsLoaderState, setMapsLoaderState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const mapsPrototypeRef = useRef<HTMLDivElement | null>(null);
+  const mapsInstanceRef = useRef<GoogleMapInstance | null>(null);
+  const mapsMarkerRef = useRef<GoogleMarkerInstance | null>(null);
+  const placesSearchRef = useRef<HTMLInputElement | null>(null);
   const editingFormRef = useRef<HTMLFormElement | null>(null);
 
   useEffect(() => {
@@ -113,6 +137,71 @@ export default function StoreProfilePage() {
     cropEditorRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
     cropEditorRef.current.focus({ preventScroll: true });
   }, [cropDraft]);
+
+  useEffect(() => {
+    mapsInstanceRef.current = null;
+    mapsMarkerRef.current = null;
+  }, [form.id]);
+
+  useEffect(() => {
+    if (mapsLoaderState !== "ready" || !mapsPrototypeRef.current || mapsInstanceRef.current) return;
+    const maps = window.google?.maps as GoogleMapsApi | undefined;
+    if (!maps?.Map) return;
+    const coordinates = branchMapCoordinates(form.latitude, form.longitude);
+    const map = new maps.Map(mapsPrototypeRef.current, {
+      center: coordinates ?? tripoliCoordinates,
+      zoom: coordinates ? 15 : 12,
+      gestureHandling: "greedy",
+    });
+    mapsInstanceRef.current = map;
+
+    const updateCoordinates = (selectedCoordinates: MapCoordinates) => {
+      setForm((current) => ({
+        ...current,
+        latitude: selectedCoordinates.lat,
+        longitude: selectedCoordinates.lng,
+      }));
+      mapsMarkerRef.current?.setPosition(selectedCoordinates);
+    };
+
+    const createMarker = (position: MapCoordinates) => {
+      if (!maps.Marker) return;
+      const marker = new maps.Marker({ position, map, draggable: true });
+      marker.addListener("dragend", (event) => {
+        const selectedCoordinates = mapCoordinatesFromLatLng(event.latLng);
+        if (selectedCoordinates) updateCoordinates(selectedCoordinates);
+      });
+      mapsMarkerRef.current = marker;
+    };
+
+    if (coordinates) createMarker(coordinates);
+    map.addListener("click", (event) => {
+      const selectedCoordinates = mapCoordinatesFromLatLng(event.latLng);
+      if (!selectedCoordinates) return;
+      if (mapsMarkerRef.current) {
+        updateCoordinates(selectedCoordinates);
+        return;
+      }
+      createMarker(selectedCoordinates);
+      updateCoordinates(selectedCoordinates);
+    });
+
+    if (placesSearchRef.current && maps.places?.Autocomplete) {
+      const autocomplete = new maps.places.Autocomplete(placesSearchRef.current, {
+        fields: ["geometry", "name", "formatted_address"],
+      });
+      autocomplete.addListener("place_changed", () => {
+        const selectedCoordinates = mapCoordinatesFromLatLng(
+          autocomplete.getPlace().geometry?.location,
+        );
+        if (!selectedCoordinates) return;
+        map.setCenter(selectedCoordinates);
+        map.setZoom(16);
+        if (!mapsMarkerRef.current) createMarker(selectedCoordinates);
+        updateCoordinates(selectedCoordinates);
+      });
+    }
+  }, [form.id, form.latitude, form.longitude, mapsLoaderState]);
 
   function clearStorePreviews() {
     setPreviews((current) => {
@@ -370,6 +459,7 @@ export default function StoreProfilePage() {
       return;
     }
 
+    const savedCoordinates = branchMapCoordinates(form.latitude, form.longitude);
     const payload: BranchPayload = {
       name: form.name.trim(),
       cityId: form.cityId || undefined,
@@ -377,6 +467,9 @@ export default function StoreProfilePage() {
       address: form.address.trim(),
       phone: form.phone.trim() || undefined,
       whatsapp: form.whatsapp.trim() || undefined,
+      ...(savedCoordinates
+        ? { latitude: savedCoordinates.lat, longitude: savedCoordinates.lng }
+        : {}),
     };
 
     setIsSaving(true);
@@ -466,6 +559,8 @@ export default function StoreProfilePage() {
       address: branch.address ?? "",
       phone: branch.phone ?? "",
       whatsapp: branch.whatsapp ?? "",
+      latitude: branch.latitude ?? null,
+      longitude: branch.longitude ?? null,
     });
     setBranchFormError("");
     setBranchSessionExpired(false);
@@ -494,6 +589,29 @@ export default function StoreProfilePage() {
       return;
     }
     setBranchFormError(caught instanceof MerchantApiError ? caught.message : "تعذر تنفيذ الإجراء، حاول لاحقاً.");
+  }
+
+  async function loadMapsPrototype() {
+    setMapsLoaderState("loading");
+    try {
+      await loadGoogleMaps();
+      setMapsLoaderState("ready");
+    } catch {
+      setMapsLoaderState("error");
+    }
+  }
+
+  function branchMapsPrototype() {
+    const hasSavedCoordinates = branchMapCoordinates(form.latitude, form.longitude) != null;
+    return (
+      <section className="card" dir="rtl">
+        <h3>موقع الفرع — إعداد الخرائط</h3>
+        <button className="secondary-button" type="button" disabled={mapsLoaderState === "loading" || mapsLoaderState === "ready"} onClick={() => void loadMapsPrototype()}>{mapsLoaderState === "loading" ? "جارٍ التحميل…" : "تحميل خدمة الخرائط"}</button>
+        {mapsLoaderState === "ready" ? <p className="success-note">تم تحميل خدمة الخرائط بنجاح.</p> : null}
+        {mapsLoaderState === "ready" ? <><label className="field" htmlFor="branch-place-search"><span>ابحث عن موقع الفرع</span><input ref={placesSearchRef} id="branch-place-search" name="branchPlaceSearch" type="search" placeholder="اسم متجر أو شارع أو منطقة" autoComplete="off" /></label><p className="helper">{hasSavedCoordinates ? "تم عرض موقع الفرع المحفوظ على الخريطة. يمكنك البحث أو تعديل العلامة." : "ابحث عن متجر أو شارع أو منطقة، أو اختر الموقع مباشرة من الخريطة."}</p><div ref={mapsPrototypeRef} aria-label="خريطة موقع الفرع" style={{ width: "100%", height: 360, marginTop: 12, borderRadius: 12, overflow: "hidden" }} /></> : null}
+        {mapsLoaderState === "error" ? <p className="error-message">تعذر تحميل خدمة الخرائط. تحقق من إعداد المفتاح وخدمة Google Maps.</p> : null}
+      </section>
+    );
   }
 
   return (
@@ -574,6 +692,7 @@ export default function StoreProfilePage() {
         {isOwner && !form.id && isAddingBranch ? (
         <section className="card">
           <h2>إضافة فرع</h2>
+          {branchMapsPrototype()}
           <form className="form-grid" onSubmit={saveBranch} noValidate>
             <div className="two-col">
               <label className="field">
@@ -766,6 +885,7 @@ export default function StoreProfilePage() {
                       <h3>تعديل الفرع: {form.name || branch.name || "فرع"}</h3>
                       <span className="editing-state-badge">قيد التعديل</span>
                     </div>
+                    {branchMapsPrototype()}
                     <div className="two-col">
                       <label className="field">
                         <span>اسم الفرع <small className="field-mark">مطلوب</small></span>
@@ -912,6 +1032,17 @@ function branchPhoneError(value: string): string {
   if (/[^0-9+]/.test(phone) || phone.includes("+") && !phone.startsWith("+")) return "رقم الهاتف يجب أن يحتوي على أرقام فقط.";
   if (phone.length > 13) return "رقم الهاتف أطول من الحد المسموح.";
   return /^(\+218|0)?9[1-6]\d{7}$/.test(phone) ? "" : "رقم الهاتف غير صالح.";
+}
+
+function branchMapCoordinates(latitude: number | null, longitude: number | null): MapCoordinates | null {
+  if (latitude == null || longitude == null || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
+  return { lat: latitude, lng: longitude };
+}
+
+function mapCoordinatesFromLatLng(location?: GoogleLatLng | null): MapCoordinates | null {
+  if (!location) return null;
+  return branchMapCoordinates(location.lat(), location.lng());
 }
 
 function sortBranchesForDisplay(branches: MerchantBranch[]): MerchantBranch[] {

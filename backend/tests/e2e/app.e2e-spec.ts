@@ -243,8 +243,7 @@ async function captureBaselineFingerprints(
 
 async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
   const canonicalCafeCategoryId = "00000000-0000-4000-8002-000000000001";
-  const canonicalRestaurantCategoryId =
-    "00000000-0000-4000-8002-000000000005";
+  const canonicalRestaurantCategoryId = "00000000-0000-4000-8002-000000000005";
   const categoryId = E2E.ids.category;
   const subcategoryId = E2E.ids.subcategory;
   const cityId = E2E.ids.city;
@@ -353,12 +352,24 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
   await prisma.area.upsert({
     where: { id: E2E.ids.facetAreaB },
     update: { cityId, nameAr: "Facet Area B", sortOrder: 2, status: "active" },
-    create: { id: E2E.ids.facetAreaB, cityId, nameAr: "Facet Area B", sortOrder: 2, status: "active" },
+    create: {
+      id: E2E.ids.facetAreaB,
+      cityId,
+      nameAr: "Facet Area B",
+      sortOrder: 2,
+      status: "active",
+    },
   });
   await prisma.area.upsert({
     where: { id: E2E.ids.facetAreaC },
     update: { cityId, nameAr: "Facet Area C", sortOrder: 3, status: "active" },
-    create: { id: E2E.ids.facetAreaC, cityId, nameAr: "Facet Area C", sortOrder: 3, status: "active" },
+    create: {
+      id: E2E.ids.facetAreaC,
+      cityId,
+      nameAr: "Facet Area C",
+      sortOrder: 3,
+      status: "active",
+    },
   });
   await prisma.store.upsert({
     where: { id: storeId },
@@ -428,18 +439,61 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
   });
   await prisma.store.upsert({
     where: { id: E2E.ids.facetStore },
-    update: { nameAr: "Affario E2E Facet Store", normalizedName: `${E2E.marker}-facet-store`, categoryId, cityId, areaId, status: "active", isFeatured: true },
-    create: { id: E2E.ids.facetStore, nameAr: "Affario E2E Facet Store", normalizedName: `${E2E.marker}-facet-store`, categoryId, cityId, areaId, status: "active", isFeatured: true },
+    update: {
+      nameAr: "Affario E2E Facet Store",
+      normalizedName: `${E2E.marker}-facet-store`,
+      categoryId,
+      cityId,
+      areaId,
+      status: "active",
+      isFeatured: true,
+    },
+    create: {
+      id: E2E.ids.facetStore,
+      nameAr: "Affario E2E Facet Store",
+      normalizedName: `${E2E.marker}-facet-store`,
+      categoryId,
+      cityId,
+      areaId,
+      status: "active",
+      isFeatured: true,
+    },
   });
   await prisma.branch.upsert({
     where: { id: E2E.ids.facetStoreBranchAreaA },
-    update: { storeId: E2E.ids.facetStore, name: "Affario E2E Facet Store Branch A", cityId, areaId, status: "active" },
-    create: { id: E2E.ids.facetStoreBranchAreaA, storeId: E2E.ids.facetStore, name: "Affario E2E Facet Store Branch A", cityId, areaId, status: "active" },
+    update: {
+      storeId: E2E.ids.facetStore,
+      name: "Affario E2E Facet Store Branch A",
+      cityId,
+      areaId,
+      status: "active",
+    },
+    create: {
+      id: E2E.ids.facetStoreBranchAreaA,
+      storeId: E2E.ids.facetStore,
+      name: "Affario E2E Facet Store Branch A",
+      cityId,
+      areaId,
+      status: "active",
+    },
   });
   await prisma.branch.upsert({
     where: { id: E2E.ids.facetStoreBranchAreaB },
-    update: { storeId: E2E.ids.facetStore, name: "Affario E2E Facet Store Branch B", cityId, areaId: E2E.ids.facetAreaB, status: "active" },
-    create: { id: E2E.ids.facetStoreBranchAreaB, storeId: E2E.ids.facetStore, name: "Affario E2E Facet Store Branch B", cityId, areaId: E2E.ids.facetAreaB, status: "active" },
+    update: {
+      storeId: E2E.ids.facetStore,
+      name: "Affario E2E Facet Store Branch B",
+      cityId,
+      areaId: E2E.ids.facetAreaB,
+      status: "active",
+    },
+    create: {
+      id: E2E.ids.facetStoreBranchAreaB,
+      storeId: E2E.ids.facetStore,
+      name: "Affario E2E Facet Store Branch B",
+      cityId,
+      areaId: E2E.ids.facetAreaB,
+      status: "active",
+    },
   });
   await prisma.store.upsert({
     where: { id: inactiveStoreId },
@@ -517,18 +571,57 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
   });
   await prisma.branch.upsert({
     where: { id: E2E.ids.facetBranchAreaA },
-    update: { storeId, name: "Affario E2E Facet Branch A", cityId, areaId, status: "active" },
-    create: { id: E2E.ids.facetBranchAreaA, storeId, name: "Affario E2E Facet Branch A", cityId, areaId, status: "active" },
+    update: {
+      storeId,
+      name: "Affario E2E Facet Branch A",
+      cityId,
+      areaId,
+      status: "active",
+    },
+    create: {
+      id: E2E.ids.facetBranchAreaA,
+      storeId,
+      name: "Affario E2E Facet Branch A",
+      cityId,
+      areaId,
+      status: "active",
+    },
   });
   await prisma.branch.upsert({
     where: { id: E2E.ids.facetBranchAreaB },
-    update: { storeId, name: "Affario E2E Facet Branch B", cityId, areaId: E2E.ids.facetAreaB, status: "active" },
-    create: { id: E2E.ids.facetBranchAreaB, storeId, name: "Affario E2E Facet Branch B", cityId, areaId: E2E.ids.facetAreaB, status: "active" },
+    update: {
+      storeId,
+      name: "Affario E2E Facet Branch B",
+      cityId,
+      areaId: E2E.ids.facetAreaB,
+      status: "active",
+    },
+    create: {
+      id: E2E.ids.facetBranchAreaB,
+      storeId,
+      name: "Affario E2E Facet Branch B",
+      cityId,
+      areaId: E2E.ids.facetAreaB,
+      status: "active",
+    },
   });
   await prisma.branch.upsert({
     where: { id: E2E.ids.facetInactiveBranchAreaC },
-    update: { storeId, name: "Affario E2E Facet Branch C", cityId, areaId: E2E.ids.facetAreaC, status: "inactive" },
-    create: { id: E2E.ids.facetInactiveBranchAreaC, storeId, name: "Affario E2E Facet Branch C", cityId, areaId: E2E.ids.facetAreaC, status: "inactive" },
+    update: {
+      storeId,
+      name: "Affario E2E Facet Branch C",
+      cityId,
+      areaId: E2E.ids.facetAreaC,
+      status: "inactive",
+    },
+    create: {
+      id: E2E.ids.facetInactiveBranchAreaC,
+      storeId,
+      name: "Affario E2E Facet Branch C",
+      cityId,
+      areaId: E2E.ids.facetAreaC,
+      status: "inactive",
+    },
   });
   await prisma.branch.upsert({
     where: { id: inactiveBranchId },
@@ -1039,7 +1132,10 @@ async function cleanupE2eFixtures(prisma: PrismaService): Promise<void> {
     where: { id: E2E.ids.category, slug: `${E2E.marker}-restaurants` },
   });
   await prisma.area.deleteMany({
-    where: { id: { in: [E2E.ids.area, E2E.ids.facetAreaB, E2E.ids.facetAreaC] }, cityId: E2E.ids.city },
+    where: {
+      id: { in: [E2E.ids.area, E2E.ids.facetAreaB, E2E.ids.facetAreaC] },
+      cityId: E2E.ids.city,
+    },
   });
   await prisma.area.deleteMany({
     where: {
@@ -1290,7 +1386,8 @@ describe("App auth and smoke endpoints", () => {
         );
       }
     } finally {
-      if (e2eMediaRoot) await rm(e2eMediaRoot, { recursive: true, force: true });
+      if (e2eMediaRoot)
+        await rm(e2eMediaRoot, { recursive: true, force: true });
       delete process.env.MEDIA_UPLOAD_ROOT;
       resetRuntime();
       if (app) await app.close();
@@ -1392,16 +1489,20 @@ describe("App auth and smoke endpoints", () => {
     expect(JSON.stringify(offers.body)).not.toContain("reviewedByAdminUserId");
     expect(JSON.stringify(offers.body)).not.toContain("passwordHash");
 
-    const facetCount = (body: { data: { facets: { areas: Array<{ id: string; count: number }> } } }, areaId: string) =>
-      body.data.facets.areas.find((area) => area.id === areaId)?.count;
+    const facetCount = (
+      body: {
+        data: { facets: { areas: Array<{ id: string; count: number }> } };
+      },
+      areaId: string,
+    ) => body.data.facets.areas.find((area) => area.id === areaId)?.count;
 
     const duplicateFacet = await request(server)
       .get("/public/offers")
       .query({ cityId: E2E.ids.city, q: "facet duplicate" })
       .expect(200);
-    expect(duplicateFacet.body.data.items.map((offer: { id: string }) => offer.id)).toEqual([
-      E2E.ids.facetDuplicateDeal,
-    ]);
+    expect(
+      duplicateFacet.body.data.items.map((offer: { id: string }) => offer.id),
+    ).toEqual([E2E.ids.facetDuplicateDeal]);
     expect(facetCount(duplicateFacet.body, E2E.ids.area)).toBe(1);
     expect(facetCount(duplicateFacet.body, E2E.ids.facetAreaB)).toBe(0);
 
@@ -1409,9 +1510,9 @@ describe("App auth and smoke endpoints", () => {
       .get("/public/offers")
       .query({ cityId: E2E.ids.city, q: "facet multi" })
       .expect(200);
-    expect(multiAreaFacet.body.data.items.map((offer: { id: string }) => offer.id)).toEqual([
-      E2E.ids.facetMultiAreaDeal,
-    ]);
+    expect(
+      multiAreaFacet.body.data.items.map((offer: { id: string }) => offer.id),
+    ).toEqual([E2E.ids.facetMultiAreaDeal]);
     // A store-level offer is represented once for each distinct active branch
     // area, never once per branch row.
     expect(facetCount(multiAreaFacet.body, E2E.ids.area)).toBe(1);
@@ -1427,12 +1528,20 @@ describe("App auth and smoke endpoints", () => {
 
     const filteredFacet = await request(server)
       .get("/public/offers")
-      .query({ cityId: E2E.ids.city, q: "facet multi", categoryId: E2E.ids.category })
+      .query({
+        cityId: E2E.ids.city,
+        q: "facet multi",
+        categoryId: E2E.ids.category,
+      })
       .expect(200);
     expect(facetCount(filteredFacet.body, E2E.ids.facetAreaB)).toBe(1);
     const disjunctiveAreaFacet = await request(server)
       .get("/public/offers")
-      .query({ cityId: E2E.ids.city, q: "facet multi", areaId: E2E.ids.facetAreaB })
+      .query({
+        cityId: E2E.ids.city,
+        q: "facet multi",
+        areaId: E2E.ids.facetAreaB,
+      })
       .expect(200);
     expect(disjunctiveAreaFacet.body.data.pagination.total).toBe(1);
     expect(disjunctiveAreaFacet.body.data.facets.areasTotal).toBe(1);
@@ -1447,18 +1556,18 @@ describe("App auth and smoke endpoints", () => {
       .get("/public/stores")
       .query({ cityId: E2E.ids.city, q: "facet-store", featured: true })
       .expect(200);
-    expect(facetStore.body.data.items.map((store: { id: string }) => store.id)).toEqual([
-      E2E.ids.facetStore,
-    ]);
+    expect(
+      facetStore.body.data.items.map((store: { id: string }) => store.id),
+    ).toEqual([E2E.ids.facetStore]);
     expect(facetCount(facetStore.body, E2E.ids.area)).toBe(1);
     expect(facetCount(facetStore.body, E2E.ids.facetAreaB)).toBe(0);
     const storesWithOffers = await request(server)
       .get("/public/stores")
       .query({ cityId: E2E.ids.city, q: "facet-store", hasActiveOffers: true })
       .expect(200);
-    expect(storesWithOffers.body.data.items.map((store: { id: string }) => store.id)).toEqual([
-      E2E.ids.facetStore,
-    ]);
+    expect(
+      storesWithOffers.body.data.items.map((store: { id: string }) => store.id),
+    ).toEqual([E2E.ids.facetStore]);
 
     await request(server)
       .get("/public/offers")
@@ -1874,6 +1983,112 @@ describe("App auth and smoke endpoints", () => {
       })
       .expect(201);
     runtime.storeRequestIds.add(suggestion.body.data.id);
+
+    await request(server)
+      .post("/store-suggestions")
+      .send({
+        storeName: "Invalid guest lead",
+        cityId: E2E.ids.city,
+        areaId: E2E.ids.area,
+        categoryId: "00000000-0000-4000-8004-000000000099",
+        phone: "0912345678",
+      })
+      .expect(400);
+    await request(server)
+      .post("/store-suggestions")
+      .send({
+        storeName: "Invalid guest phone",
+        cityId: E2E.ids.city,
+        areaId: E2E.ids.area,
+        categoryId: E2E.ids.category,
+        phone: "invalid",
+      })
+      .expect(400);
+    await request(server)
+      .post("/store-suggestions")
+      .send({
+        storeName: "Guest lead without context",
+        cityId: E2E.ids.city,
+        areaId: E2E.ids.area,
+        categoryId: E2E.ids.category,
+      })
+      .expect(400);
+    const guestLead = {
+      storeName: `${E2E.storeRequestName} guest`,
+      cityId: E2E.ids.city,
+      areaId: E2E.ids.area,
+      categoryId: E2E.ids.category,
+      phone: "0912345678",
+      whatsapp: "0923456789",
+      contactPersonName: "Guest contact",
+      branchCount: 2,
+      notes: "Guest suggestion e2e",
+      submitterName: "Guest submitter",
+      submitterPhone: "0934567890",
+    };
+    const guestSuggestion = await request(server)
+      .post("/store-suggestions")
+      .send(guestLead)
+      .expect(201)
+      .expect(({ body }) => {
+        expect(body).toEqual({
+          success: true,
+          data: { id: expect.any(String), status: "new", requestCount: 1 },
+          requestId: expect.any(String),
+        });
+        expect(JSON.stringify(body)).not.toContain("Guest submitter");
+        expect(JSON.stringify(body)).not.toContain("0934567890");
+      });
+    runtime.storeRequestIds.add(guestSuggestion.body.data.id);
+    const duplicateGuestSuggestion = await request(server)
+      .post("/store-suggestions")
+      .send({
+        ...guestLead,
+        whatsapp: "0945678901",
+        contactPersonName: "Replacement contact",
+        branchCount: 7,
+        submitterName: "Guest duplicate submitter",
+        submitterPhone: "0956789012",
+      })
+      .expect(201)
+      .expect(({ body }) => {
+        expect(body).toEqual({
+          success: true,
+          data: { id: guestSuggestion.body.data.id, status: "new", requestCount: 2 },
+          requestId: expect.any(String),
+        });
+      });
+    const persistedGuestRequest = await prisma.storeRequest.findUniqueOrThrow({
+      where: { id: guestSuggestion.body.data.id },
+    });
+    expect(persistedGuestRequest).toMatchObject({
+      requestCount: 2,
+      whatsapp: "0923456789",
+      contactPersonName: "Guest contact",
+      branchCount: 2,
+    });
+    const persistedGuestSubmissions =
+      await prisma.storeRequestSubmission.findMany({
+        where: { storeRequestId: guestSuggestion.body.data.id },
+        orderBy: { createdAt: "asc" },
+      });
+    expect(persistedGuestSubmissions).toHaveLength(2);
+    expect(persistedGuestSubmissions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          userId: null,
+          source: "user_app_guest",
+          submitterName: "Guest submitter",
+          submitterPhone: "0934567890",
+        }),
+        expect.objectContaining({
+          userId: null,
+          source: "user_app_guest",
+          submitterName: "Guest duplicate submitter",
+          submitterPhone: "0956789012",
+        }),
+      ]),
+    );
     await request(server)
       .get("/users/me/suggest-stores")
       .set("Authorization", `Bearer ${userToken}`)
@@ -2126,7 +2341,9 @@ describe("App auth and smoke endpoints", () => {
       .get(logoUpload.body.data.imageUrl)
       .set("Origin", "https://untrusted.example")
       .expect(200);
-    expect(disallowedOriginResponse.headers["access-control-allow-origin"]).toBeUndefined();
+    expect(
+      disallowedOriginResponse.headers["access-control-allow-origin"],
+    ).toBeUndefined();
 
     await request(server)
       .patch("/merchant/store/media")
@@ -2155,13 +2372,19 @@ describe("App auth and smoke endpoints", () => {
       .post("/media/uploads")
       .set("Authorization", `Bearer ${staffToken}`)
       .field("purpose", "store_logo")
-      .attach("file", png, { filename: "staff-logo.png", contentType: "image/png" })
+      .attach("file", png, {
+        filename: "staff-logo.png",
+        contentType: "image/png",
+      })
       .expect(403);
     await request(server)
       .post("/media/uploads")
       .set("Authorization", `Bearer ${staffToken}`)
       .field("purpose", "store_cover")
-      .attach("file", jpeg, { filename: "staff-cover.jpg", contentType: "image/jpeg" })
+      .attach("file", jpeg, {
+        filename: "staff-cover.jpg",
+        contentType: "image/jpeg",
+      })
       .expect(403);
     await request(server)
       .patch("/merchant/store/media")
@@ -2179,8 +2402,12 @@ describe("App auth and smoke endpoints", () => {
         expect(body.data.logoImageUrl).toBeNull();
         expect(body.data.coverImageId).toBe(coverUpload.body.data.id);
       });
-    const retainedLogo = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: logoUpload.body.data.id } });
-    await expect(access(join(e2eMediaRoot, retainedLogo.storageKey))).resolves.toBeUndefined();
+    const retainedLogo = await prisma.mediaAsset.findUniqueOrThrow({
+      where: { id: logoUpload.body.data.id },
+    });
+    await expect(
+      access(join(e2eMediaRoot, retainedLogo.storageKey)),
+    ).resolves.toBeUndefined();
     await request(server)
       .patch("/merchant/store/media")
       .set("Authorization", `Bearer ${ownerToken}`)
@@ -2208,8 +2435,12 @@ describe("App auth and smoke endpoints", () => {
         expect(body.data.coverImageId).toBeNull();
         expect(body.data.logoImageId).toBe(logoUpload.body.data.id);
       });
-    const retainedCover = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: coverUpload.body.data.id } });
-    await expect(access(join(e2eMediaRoot, retainedCover.storageKey))).resolves.toBeUndefined();
+    const retainedCover = await prisma.mediaAsset.findUniqueOrThrow({
+      where: { id: coverUpload.body.data.id },
+    });
+    await expect(
+      access(join(e2eMediaRoot, retainedCover.storageKey)),
+    ).resolves.toBeUndefined();
     await request(server)
       .patch("/merchant/store/media")
       .set("Authorization", `Bearer ${ownerToken}`)
@@ -2304,7 +2535,12 @@ describe("App auth and smoke endpoints", () => {
     const auditActions = await prisma.auditLog.findMany({
       where: {
         action: {
-          in: ["media_uploaded", "store_media_updated", "store_media_unlinked", "offer_media_updated"],
+          in: [
+            "media_uploaded",
+            "store_media_updated",
+            "store_media_unlinked",
+            "offer_media_updated",
+          ],
         },
       },
       select: { action: true },

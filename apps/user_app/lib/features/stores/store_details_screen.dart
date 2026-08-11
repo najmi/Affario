@@ -11,6 +11,7 @@ import '../../core/widgets/app_section_header.dart';
 import '../../core/widgets/deal_card.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/favorite_action_button.dart';
+import '../../core/widgets/responsive_details_action_grid.dart';
 import '../../core/widgets/share_options_sheet.dart';
 import '../deals/deal_details_sheet.dart';
 
@@ -212,10 +213,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
+                ResponsiveDetailsActionGrid(
                   children: [
                     _StoreActionButton(
                       icon: Icons.chat_outlined,
@@ -338,11 +336,16 @@ class _StoreActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 118,
+      width: double.infinity,
       child: OutlinedButton.icon(
         onPressed: onPressed,
         icon: Icon(icon, size: 18),
-        label: Text(label),
+        label: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.clip,
+          softWrap: false,
+        ),
       ),
     );
   }

@@ -40,7 +40,8 @@ MockDeal offerToMock(PublicOffer offer) {
     // Keep the nested public-offer value intact. StoreLogoAvatar resolves this
     // API-relative URL exactly once at render time.
     storeLogoImageUrl: offer.store?.logoImageUrl,
-    storeLogoThumbnailUrl: offer.store?.logoThumbnailUrl ?? offer.store?.logoImageUrl,
+    storeLogoThumbnailUrl:
+        offer.store?.logoThumbnailUrl ?? offer.store?.logoImageUrl,
     categoryId: offer.category?.id,
     shareUrl: offer.shareUrl,
     deepLink: offer.deepLink,
@@ -60,11 +61,15 @@ MockStore storeSummaryToMock(PublicStoreSummary store) {
     branches: 0,
     hasActiveDeals: store.activeOfferCount > 0,
     logoImageUrl: ImageUrlHelper.resolve(store.logoImageUrl),
-    logoThumbnailUrl: ImageUrlHelper.resolve(store.logoThumbnailUrl) ?? ImageUrlHelper.resolve(store.logoImageUrl),
+    logoThumbnailUrl: ImageUrlHelper.resolve(store.logoThumbnailUrl) ??
+        ImageUrlHelper.resolve(store.logoImageUrl),
     coverImageUrl: ImageUrlHelper.resolve(store.coverImageUrl),
-    coverCardImageUrl: ImageUrlHelper.resolve(store.coverCardImageUrl) ?? ImageUrlHelper.resolve(store.coverImageUrl),
+    coverCardImageUrl: ImageUrlHelper.resolve(store.coverCardImageUrl) ??
+        ImageUrlHelper.resolve(store.coverImageUrl),
     activeOfferCount: store.activeOfferCount,
     address: safeLocationText(store.address),
+    nearestBranchId: store.nearestBranchId,
+    distanceKm: store.distanceKm,
     shareUrl: '/stores/${store.id}',
   );
 }
@@ -79,9 +84,11 @@ MockStore storeToMock(PublicStore store) {
     branches: store.branches.length,
     hasActiveDeals: store.offers.isNotEmpty || store.activeOfferCount > 0,
     logoImageUrl: ImageUrlHelper.resolve(store.logoImageUrl),
-    logoThumbnailUrl: ImageUrlHelper.resolve(store.logoThumbnailUrl) ?? ImageUrlHelper.resolve(store.logoImageUrl),
+    logoThumbnailUrl: ImageUrlHelper.resolve(store.logoThumbnailUrl) ??
+        ImageUrlHelper.resolve(store.logoImageUrl),
     coverImageUrl: ImageUrlHelper.resolve(store.coverImageUrl),
-    coverCardImageUrl: ImageUrlHelper.resolve(store.coverCardImageUrl) ?? ImageUrlHelper.resolve(store.coverImageUrl),
+    coverCardImageUrl: ImageUrlHelper.resolve(store.coverCardImageUrl) ??
+        ImageUrlHelper.resolve(store.coverImageUrl),
     activeOfferCount: store.activeOfferCount,
     phone: store.phone,
     whatsapp: store.whatsapp,

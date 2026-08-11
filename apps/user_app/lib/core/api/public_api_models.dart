@@ -79,6 +79,21 @@ class PublicLocationCatalog {
   final List<PublicCity> cities;
 }
 
+class StoreSuggestionResult {
+  const StoreSuggestionResult(
+      {required this.id, required this.status, required this.requestCount});
+  factory StoreSuggestionResult.fromJson(Object? json) {
+    final value = _map(json);
+    return StoreSuggestionResult(
+        id: _string(value['id']) ?? '',
+        status: _string(value['status']) ?? '',
+        requestCount: _int(value['requestCount']));
+  }
+  final String id;
+  final String status;
+  final int requestCount;
+}
+
 String? _firstImageUrl(Map<String, Object?> value) {
   final image = _map(value['image'] ?? value['primaryImage']);
   final media = _map(value['media'] ?? value['mediaAsset']);
@@ -367,6 +382,8 @@ class PublicStoreSummary {
     this.cityId,
     this.areaId,
     this.address,
+    this.nearestBranchId,
+    this.distanceKm,
     this.isFeatured = false,
     this.activeOfferCount = 0,
   });
@@ -388,6 +405,8 @@ class PublicStoreSummary {
       cityId: _string(value['cityId']),
       areaId: _string(value['areaId']),
       address: _string(value['address']),
+      nearestBranchId: _string(value['nearestBranchId']),
+      distanceKm: _double(value['distanceKm']),
       isFeatured: _bool(value['isFeatured']),
       activeOfferCount: _int(value['activeOfferCount']),
     );
@@ -405,6 +424,8 @@ class PublicStoreSummary {
   final String? cityId;
   final String? areaId;
   final String? address;
+  final String? nearestBranchId;
+  final double? distanceKm;
   final bool isFeatured;
   final int activeOfferCount;
 }

@@ -1,8 +1,16 @@
-import { HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  UnauthorizedException,
+} from "@nestjs/common";
 
 @Injectable()
 export class AbuseProtectionService {
-  private readonly failedLogins = new Map<string, { count: number; lockedUntil?: number }>();
+  private readonly failedLogins = new Map<
+    string,
+    { count: number; lockedUntil?: number }
+  >();
   private suspiciousRefreshCount = 0;
   private readonly otpRequests = new Map<string, number[]>();
   private readonly globalOtpRequests = new Map<string, number[]>();
@@ -39,14 +47,29 @@ export class AbuseProtectionService {
   }
 
   assertOtpRequestAllowed(phone: string, ipAddress?: string): void {
-    this.assertRollingLimit(`otp:phone:${phone}`, this.otpRequests, 3, 60 * 60 * 1000);
+    this.assertRollingLimit(
+      `otp:phone:${phone}`,
+      this.otpRequests,
+      3,
+      60 * 60 * 1000,
+    );
     if (ipAddress) {
-      this.assertRollingLimit(`otp:ip:${ipAddress}`, this.otpRequests, 10, 60 * 60 * 1000);
+      this.assertRollingLimit(
+        `otp:ip:${ipAddress}`,
+        this.otpRequests,
+        10,
+        60 * 60 * 1000,
+      );
     }
   }
 
   assertGlobalOtpDailyLimit(limit = 500): void {
-    this.assertRollingLimit('otp:global', this.globalOtpRequests, limit, 24 * 60 * 60 * 1000);
+    this.assertRollingLimit(
+      "otp:global",
+      this.globalOtpRequests,
+      limit,
+      24 * 60 * 60 * 1000,
+    );
   }
 
   assertStoreSuggestionAllowed(userId: string): void {
@@ -58,10 +81,29 @@ export class AbuseProtectionService {
     );
   }
 
+  assertGuestStoreSuggestionAllowed(ipAddress?: string): void {
+    this.assertRollingLimit(
+      `suggestion:guest:ip:${ipAddress ?? "unknown"}`,
+      this.storeSuggestions,
+      5,
+      15 * 60 * 1000,
+    );
+  }
+
   assertMediaUploadAllowed(userId: string, ipAddress?: string): void {
-    this.assertRollingLimit(`media:user:${userId}`, this.mediaUploads, 30, 60 * 60 * 1000);
+    this.assertRollingLimit(
+      `media:user:${userId}`,
+      this.mediaUploads,
+      30,
+      60 * 60 * 1000,
+    );
     if (ipAddress) {
-      this.assertRollingLimit(`media:ip:${ipAddress}`, this.mediaUploads, 100, 60 * 60 * 1000);
+      this.assertRollingLimit(
+        `media:ip:${ipAddress}`,
+        this.mediaUploads,
+        100,
+        60 * 60 * 1000,
+      );
     }
   }
 
@@ -72,9 +114,14 @@ export class AbuseProtectionService {
     windowMs: number,
   ): void {
     const cutoff = Date.now() - windowMs;
-    const attempts = (storage.get(key) ?? []).filter((timestamp) => timestamp >= cutoff);
+    const attempts = (storage.get(key) ?? []).filter(
+      (timestamp) => timestamp >= cutoff,
+    );
     if (attempts.length >= limit) {
-      throw new HttpException('Rate limit exceeded', HttpStatus.TOO_MANY_REQUESTS);
+      throw new HttpException(
+        "Rate limit exceeded",
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
     attempts.push(Date.now());
     storage.set(key, attempts);

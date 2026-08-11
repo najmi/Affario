@@ -37,7 +37,8 @@ class SearchLocationContext {
   bool get hasSpecificLocation => cityId != null || areaId != null;
 
   String? get label {
-    if (!hasSpecificLocation) return '\u0643\u0644 \u0627\u0644\u0645\u0646\u0627\u0637\u0642';
+    if (!hasSpecificLocation)
+      return '\u0643\u0644 \u0627\u0644\u0645\u0646\u0627\u0637\u0642';
     final cityLabel = city?.trim();
     final areaLabel = area?.trim();
     if (cityLabel == null || cityLabel.isEmpty) return null;
@@ -153,8 +154,9 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() => _showScrollToTop = shouldShow);
   }
 
-  ScrollController get _activeScrollController =>
-      _selectedResultTab == 0 ? _offersScrollController : _storesScrollController;
+  ScrollController get _activeScrollController => _selectedResultTab == 0
+      ? _offersScrollController
+      : _storesScrollController;
 
   void _updateScrollToTopVisibility() {
     final controller = _activeScrollController;
@@ -245,8 +247,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (mounted) setState(() {});
     } catch (error) {
       _offersPagination.fail(requestGeneration: generation, error: error);
-      if (mounted && !nextPage)
-        setState(() => _error = 'تعذر تحميل النتائج');
+      if (mounted && !nextPage) setState(() => _error = 'تعذر تحميل النتائج');
     }
   }
 
@@ -305,8 +306,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (mounted) setState(() {});
     } catch (error) {
       _storesPagination.fail(requestGeneration: generation, error: error);
-      if (mounted && !nextPage)
-        setState(() => _error = 'تعذر تحميل النتائج');
+      if (mounted && !nextPage) setState(() => _error = 'تعذر تحميل النتائج');
     }
   }
 
@@ -452,24 +452,24 @@ class _SearchScreenState extends State<SearchScreen> {
                 child: Stack(
                   children: [
                     _SearchResultTabs(
-                  offersController: _offersScrollController,
-                  storesController: _storesScrollController,
-                  deals: _offersPagination.items,
-                  stores: _storesPagination.items,
-                  offersLoading: _offersPagination.isInitialLoading,
-                  storesLoading: _storesPagination.isInitialLoading,
-                  error: _error,
-                  offersLoadingMore: _offersPagination.isLoadingMore,
-                  storesLoadingMore: _storesPagination.isLoadingMore,
-                  offersRetry: _offersPagination.nextPageError == null
-                      ? null
-                      : () => _loadOffers(_query, nextPage: true),
-                  storesRetry: _storesPagination.nextPageError == null
-                      ? null
-                      : () => _loadStores(_query, nextPage: true),
-                  onRetry: () => _startSearch(_searchController.text),
-                  onClear: _clearSearch,
-                  location: SearchLocationContext.fromState(_locationState),
+                      offersController: _offersScrollController,
+                      storesController: _storesScrollController,
+                      deals: _offersPagination.items,
+                      stores: _storesPagination.items,
+                      offersLoading: _offersPagination.isInitialLoading,
+                      storesLoading: _storesPagination.isInitialLoading,
+                      error: _error,
+                      offersLoadingMore: _offersPagination.isLoadingMore,
+                      storesLoadingMore: _storesPagination.isLoadingMore,
+                      offersRetry: _offersPagination.nextPageError == null
+                          ? null
+                          : () => _loadOffers(_query, nextPage: true),
+                      storesRetry: _storesPagination.nextPageError == null
+                          ? null
+                          : () => _loadStores(_query, nextPage: true),
+                      onRetry: () => _startSearch(_searchController.text),
+                      onClear: _clearSearch,
+                      location: SearchLocationContext.fromState(_locationState),
                     ),
                     PositionedDirectional(
                       end: 18,
@@ -880,10 +880,8 @@ class _SearchResultList<T> extends StatelessWidget {
         }
         if (retryMore != null) {
           return Center(
-              child:
-                  TextButton(
-                      onPressed: retryMore,
-                      child: const Text('إعادة المحاولة')));
+              child: TextButton(
+                  onPressed: retryMore, child: const Text('إعادة المحاولة')));
         }
         return const SizedBox.shrink();
       },

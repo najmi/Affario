@@ -17,10 +17,12 @@ import '../../core/utils/refresh_throttle.dart';
 import '../../core/widgets/app_section_header.dart';
 import '../../core/widgets/category_card.dart';
 import '../../core/widgets/empty_state.dart';
+import '../../core/widgets/favorite_action_button.dart';
 import '../../core/widgets/home_deal_card.dart';
 import '../../core/widgets/share_options_sheet.dart';
-import '../../core/widgets/smart_chip.dart';
+import '../../core/widgets/store_logo_avatar.dart';
 import '../deals/deal_details_sheet.dart';
+import '../stores/store_details_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -28,6 +30,7 @@ class HomeScreen extends StatefulWidget {
     this.onOpenOffers,
     this.onOpenOffersTab,
     this.onOpenFavoritesTab,
+    this.onOpenStoresTab,
     this.publicApiService,
     this.initialBannerPage = 0,
   });
@@ -42,6 +45,7 @@ class HomeScreen extends StatefulWidget {
   })? onOpenOffers;
   final VoidCallback? onOpenOffersTab;
   final VoidCallback? onOpenFavoritesTab;
+  final VoidCallback? onOpenStoresTab;
   final PublicApiService? publicApiService;
   final int initialBannerPage;
 
@@ -51,6 +55,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   static const _contentInset = 18.0;
+  static const _homeAccent = Color(0xFF0F766E);
   late final PublicApiService _api;
   late final bool _ownsApi;
   final _refreshThrottle = RefreshThrottle();
@@ -64,6 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _sort = 'latest';
   List<Category> _backendCategories = const [];
   List<MockDeal> _offers = const [];
+  List<MockStore> _homeStores = const [];
   int _offersTotal = 0;
   final List<_BannerItem> _banners = _imageBanners;
   String? _lastLocationRequestKey;
@@ -176,6 +182,9 @@ class _HomeScreenState extends State<HomeScreen> {
         _offers = _filterOffersForArea(
           offersResponse.data.items.map(offerToMock),
         );
+        _homeStores = homeResponse.data.stores.map(storeSummaryToMock).toList(
+              growable: false,
+            );
         _offersTotal = offersResponse.data.pagination.total;
         _selectedCategoryKey = selectedCategoryId == null ? null : selectedKey;
         _loading = false;
@@ -352,6 +361,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _openStores() => widget.onOpenStoresTab?.call();
+
   String get _offersSectionTitle {
     final selectedCategory = _selectedCategoryKey == null
         ? null
@@ -372,16 +383,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final categoryItems = _buildHomeCategoryItems(_backendCategories);
+    final homeStores = _homeStores.take(6).toList(growable: false);
 
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFEFF5FF), Color(0xFFF8FAFF), Color(0xFFFFFFFF)],
-          stops: [0.0, 0.38, 1.0],
-        ),
-      ),
+      decoration: const BoxDecoration(color: Color(0xFFFAFBFA)),
       child: RefreshIndicator(
         onRefresh: () => _refreshThrottle.run(_refreshHome),
         child: ListView(
@@ -389,195 +394,407 @@ class _HomeScreenState extends State<HomeScreen> {
           padding:
               const EdgeInsets.fromLTRB(_contentInset, 12, _contentInset, 26),
           children: [
-          AnimatedBuilder(
-            animation: _cityState,
-            builder: (context, _) => _HomeHeader(
-              location: _cityState.locationLabel,
-              onLocationTap: _pickHomeLocation,
-              onNotificationsTap: _showNoNotificationsMessage,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '\u0627\u0633\u062a\u0643\u0634\u0641 \u0627\u0644\u0639\u0631\u0648\u0636',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        color: AppColors.blueDark,
-                        fontWeight: FontWeight.w900,
-                        height: 1.1,
-                      ),
-                ),
+            AnimatedBuilder(
+              animation: _cityState,
+              builder: (context, _) => _HomeHeader(
+                location: _cityState.locationLabel,
+                onLocationTap: _pickHomeLocation,
+                onNotificationsTap: _showNoNotificationsMessage,
               ),
-              Flexible(
-                child: TextButton(
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '\u0627\u0633\u062a\u0643\u0634\u0641 \u0627\u0644\u0639\u0631\u0648\u0636',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          color: AppColors.blueDark,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          height: 1.1,
+                          letterSpacing: -0.1,
+                        ),
+                  ),
+                ),
+                TextButton(
                   onPressed: _selectAllCategories,
+                  style: TextButton.styleFrom(
+                    minimumSize: Size.zero,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 8,
+                    ),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   child: const Text(
                     '\u0639\u0631\u0636 \u0643\u0644 \u0627\u0644\u0641\u0626\u0627\u062a',
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    softWrap: false,
+                    style: TextStyle(fontSize: 12.5),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 112,
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final visibleCards = constraints.maxWidth < 380 ? 4.05 : 4.45;
-                  final cardWidth = ((constraints.maxWidth - 32) / visibleCards)
-                      .clamp(78.0, 88.0);
+              ],
+            ),
+            const SizedBox(height: 7),
+            SizedBox(
+              height: 102,
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final visibleCards =
+                        constraints.maxWidth < 380 ? 4.05 : 4.45;
+                    final cardWidth =
+                        ((constraints.maxWidth - 32) / visibleCards)
+                            .clamp(78.0, 88.0);
 
-                  return ListView.separated(
-                    controller: _categoryScrollController,
-                    scrollDirection: Axis.horizontal,
-                    itemCount: categoryItems.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10),
-                    itemBuilder: (context, index) {
-                      final item = categoryItems[index];
-                      final isAll = index == 0;
-                      return SizedBox(
-                        width: cardWidth,
-                        child: CategoryCard(
-                          category: item.category,
-                          compact: true,
-                          selected: isAll
-                              ? _selectedCategoryKey == null
-                              : item.key == _selectedCategoryKey,
-                          onTap: isAll
-                              ? _selectAllCategories
-                              : () => _selectCategory(item),
-                        ),
-                      );
-                    },
+                    return ListView.separated(
+                      controller: _categoryScrollController,
+                      scrollDirection: Axis.horizontal,
+                      itemCount: categoryItems.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                      itemBuilder: (context, index) {
+                        final item = categoryItems[index];
+                        final isAll = index == 0;
+                        return SizedBox(
+                          width: cardWidth,
+                          child: CategoryCard(
+                            category: item.category,
+                            compact: true,
+                            flat: true,
+                            selected: isAll
+                                ? _selectedCategoryKey == null
+                                : item.key == _selectedCategoryKey,
+                            onTap: isAll
+                                ? _selectAllCategories
+                                : () => _selectCategory(item),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(height: 13),
+            _CampaignBannerCarousel(
+              items: _banners,
+              onAction: _handleBannerAction,
+              initialPage: widget.initialBannerPage,
+            ),
+            const SizedBox(height: 13),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _HomeSortChip(
+                      label:
+                          '\u0627\u0644\u0623\u0639\u0644\u0649 \u062e\u0635\u0645\u0627\u064b',
+                      selected: _sort == 'highest_discount',
+                      onTap: () => _toggleHomeSort('highest_discount')),
+                  const SizedBox(width: 8),
+                  _HomeSortChip(
+                      label:
+                          '\u0627\u0644\u0623\u0642\u0631\u0628 \u0627\u0646\u062a\u0647\u0627\u0621\u064b',
+                      selected: _sort == 'ending_soon',
+                      onTap: () => _toggleHomeSort('ending_soon')),
+                  const SizedBox(width: 8),
+                  _HomeSortChip(
+                      label:
+                          '\u0627\u0644\u0623\u0643\u062b\u0631 \u0634\u064a\u0648\u0639\u0627\u064b',
+                      selected: _sort == 'popular',
+                      onTap: () => _toggleHomeSort('popular')),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            AppSectionHeader(
+              title: _offersSectionTitle,
+              countLabel: _offersSectionCountLabel,
+              actionLabel: 'عرض الكل',
+              onAction: _openAllOffers,
+            ),
+            const SizedBox(height: 12),
+            if (_loading)
+              const _HomeStateMessage(
+                message:
+                    '\u062c\u0627\u0631\u064a \u062a\u062d\u0645\u064a\u0644 \u0627\u0644\u0639\u0631\u0648\u0636...',
+              )
+            else if (_error != null)
+              EmptyState(
+                title: _error!,
+                message: 'تحقق من اتصالك ثم أعد المحاولة.',
+                icon: Icons.wifi_off_outlined,
+                actionLabel: 'إعادة المحاولة',
+                onAction: _loadHome,
+              )
+            else if (_offers.isEmpty && _cityState.area != null)
+              EmptyState(
+                title:
+                    '\u0644\u0627 \u062a\u0648\u062c\u062f \u0639\u0631\u0648\u0636 \u0641\u064a ${_cityState.area} \u062d\u0627\u0644\u064a\u0627\u064b',
+                message:
+                    '\u062c\u0631\u0651\u0628 \u0645\u0646\u0637\u0642\u0629 \u0623\u062e\u0631\u0649 \u0623\u0648 \u0627\u0639\u0631\u0636 \u0639\u0631\u0648\u0636 \u0643\u0644 \u0627\u0644\u0645\u0646\u0627\u0637\u0642',
+                icon: Icons.location_off_outlined,
+                actionLabel:
+                    '\u062a\u063a\u064a\u064a\u0631 \u0627\u0644\u0645\u0646\u0637\u0642\u0629',
+                onAction: _pickHomeLocation,
+                secondaryActionLabel:
+                    '\u0639\u0631\u0636 \u0643\u0644 \u0627\u0644\u0645\u0646\u0627\u0637\u0642',
+                onSecondaryAction: () => _cityState.setArea(null),
+              )
+            else if (_offers.isEmpty)
+              EmptyState(
+                title: _selectedCategoryKey == null
+                    ? 'لا توجد عروض حالياً'
+                    : 'لا توجد عروض مطابقة حالياً',
+                message: _selectedCategoryKey == null
+                    ? 'جرّب تحديث الصفحة أو العودة لاحقاً.'
+                    : 'جرّب إزالة الفلاتر أو عرض كل العروض',
+                icon: Icons.local_offer_outlined,
+                actionLabel: _selectedCategoryKey == null
+                    ? 'إعادة المحاولة'
+                    : 'عرض الكل',
+                onAction: _selectedCategoryKey == null
+                    ? _loadHome
+                    : _selectAllCategories,
+              )
+            else
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final cardWidth = ((constraints.maxWidth - 10) / 2)
+                      .clamp(148.0, 166.0)
+                      .toDouble();
+                  final cardHeight = HomeDealCard.heightForWidth(
+                    context,
+                    cardWidth,
+                  );
+
+                  return SizedBox(
+                    width: constraints.maxWidth,
+                    height: cardHeight,
+                    child: Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: EdgeInsets.zero,
+                        clipBehavior: Clip.hardEdge,
+                        itemCount: _offers.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 10),
+                        itemBuilder: (context, index) {
+                          final deal = _offers[index];
+                          return SizedBox(
+                            width: cardWidth,
+                            height: cardHeight,
+                            child: HomeDealCard(
+                              deal: deal,
+                              onTap: () => showPublicDealDetailsSheet(
+                                context,
+                                deal.id,
+                                initialDeal: deal,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   );
                 },
               ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          _CampaignBannerCarousel(
-            items: _banners,
-            onAction: _handleBannerAction,
-            initialPage: widget.initialBannerPage,
-          ),
-          const SizedBox(height: 16),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                SmartChip(
-                    label:
-                        '\u0627\u0644\u0623\u0639\u0644\u0649 \u062e\u0635\u0645\u0627\u064b',
-                    selected: _sort == 'highest_discount',
-                    onTap: () => _toggleHomeSort('highest_discount')),
-                const SizedBox(width: 8),
-                SmartChip(
-                    label:
-                        '\u0627\u0644\u0623\u0642\u0631\u0628 \u0627\u0646\u062a\u0647\u0627\u0621\u064b',
-                    selected: _sort == 'ending_soon',
-                    onTap: () => _toggleHomeSort('ending_soon')),
-                const SizedBox(width: 8),
-                SmartChip(
-                    label:
-                        '\u0627\u0644\u0623\u0643\u062b\u0631 \u0634\u064a\u0648\u0639\u0627\u064b',
-                    selected: _sort == 'popular',
-                    onTap: () => _toggleHomeSort('popular')),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          AppSectionHeader(
-            title: _offersSectionTitle,
-            countLabel: _offersSectionCountLabel,
-            actionLabel: 'عرض الكل',
-            onAction: _openAllOffers,
-          ),
-          const SizedBox(height: 12),
-          if (_loading)
-            const _HomeStateMessage(
-              message:
-                  '\u062c\u0627\u0631\u064a \u062a\u062d\u0645\u064a\u0644 \u0627\u0644\u0639\u0631\u0648\u0636...',
-            )
-          else if (_error != null)
-            EmptyState(
-              title: _error!,
-              message: 'تحقق من اتصالك ثم أعد المحاولة.',
-              icon: Icons.wifi_off_outlined,
-              actionLabel: 'إعادة المحاولة',
-              onAction: _loadHome,
-            )
-          else if (_offers.isEmpty && _cityState.area != null)
-            EmptyState(
-              title:
-                  '\u0644\u0627 \u062a\u0648\u062c\u062f \u0639\u0631\u0648\u0636 \u0641\u064a ${_cityState.area} \u062d\u0627\u0644\u064a\u0627\u064b',
-              message:
-                  '\u062c\u0631\u0651\u0628 \u0645\u0646\u0637\u0642\u0629 \u0623\u062e\u0631\u0649 \u0623\u0648 \u0627\u0639\u0631\u0636 \u0639\u0631\u0648\u0636 \u0643\u0644 \u0627\u0644\u0645\u0646\u0627\u0637\u0642',
-              icon: Icons.location_off_outlined,
-              actionLabel:
-                  '\u062a\u063a\u064a\u064a\u0631 \u0627\u0644\u0645\u0646\u0637\u0642\u0629',
-              onAction: _pickHomeLocation,
-              secondaryActionLabel:
-                  '\u0639\u0631\u0636 \u0643\u0644 \u0627\u0644\u0645\u0646\u0627\u0637\u0642',
-              onSecondaryAction: () => _cityState.setArea(null),
-            )
-          else if (_offers.isEmpty)
-            EmptyState(
-              title: _selectedCategoryKey == null
-                  ? 'لا توجد عروض حالياً'
-                  : 'لا توجد عروض مطابقة حالياً',
-              message: _selectedCategoryKey == null
-                  ? 'جرّب تحديث الصفحة أو العودة لاحقاً.'
-                  : 'جرّب إزالة الفلاتر أو عرض كل العروض',
-              icon: Icons.local_offer_outlined,
-              actionLabel:
-                  _selectedCategoryKey == null ? 'إعادة المحاولة' : 'عرض الكل',
-              onAction: _selectedCategoryKey == null
-                  ? _loadHome
-                  : _selectAllCategories,
-            )
-          else
-            LayoutBuilder(
-              builder: (context, constraints) => SizedBox(
-                width: constraints.maxWidth,
-                height: 224,
+            if (!_loading && _error == null && homeStores.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              AppSectionHeader(
+                title: 'اكتشف المتاجر',
+                actionLabel: 'عرض الكل',
+                onAction: _openStores,
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 180,
                 child: Directionality(
                   textDirection: TextDirection.rtl,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    padding: EdgeInsets.zero,
-                    clipBehavior: Clip.hardEdge,
-                    itemCount: _offers.length,
+                    itemCount: homeStores.length,
                     separatorBuilder: (_, __) => const SizedBox(width: 10),
-                    itemBuilder: (context, index) {
-                      final deal = _offers[index];
-                      return SizedBox(
-                        width: ((constraints.maxWidth - 10) / 2)
-                            .clamp(148.0, 166.0),
-                        child: HomeDealCard(
-                          deal: deal,
-                          onTap: () => showPublicDealDetailsSheet(
-                            context,
-                            deal.id,
-                            initialDeal: deal,
+                    itemBuilder: (context, index) => SizedBox(
+                      width: 128,
+                      child: _HomeStoreCard(
+                        store: homeStores[index],
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (context) => StoreDetailsScreen(
+                              store: homeStores[index],
+                            ),
                           ),
                         ),
-                      );
-                    },
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),
     );
   }
+}
+
+class _HomeStoreCard extends StatelessWidget {
+  const _HomeStoreCard({required this.store, required this.onTap});
+
+  final MockStore store;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final coverUrl = _preferredStoreImageUrl(
+      store.coverCardImageUrl,
+      store.coverImageUrl,
+    );
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(15)),
+                child: SizedBox(
+                  height: 74,
+                  width: double.infinity,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      coverUrl == null
+                          ? const _HomeStoreCoverFallback()
+                          : Image.network(
+                              coverUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  const _HomeStoreCoverFallback(),
+                            ),
+                      Positioned(
+                        top: 6,
+                        left: 6,
+                        child: FavoriteActionButton(
+                          type: FavoriteTargetType.store,
+                          id: store.id,
+                          compact: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 5, 8, 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    StoreLogoAvatar(
+                      storeName: store.name,
+                      imageUrl: _preferredStoreImageUrl(
+                        store.logoThumbnailUrl,
+                        store.logoImageUrl,
+                      ),
+                      size: 28,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            store.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(
+                                  color: AppColors.ink,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            store.category,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: AppColors.muted,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          if (store.activeOfferCount > 0) ...[
+                            const SizedBox(height: 2),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.local_offer_outlined,
+                                  size: 13,
+                                  color: AppColors.red,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '${store.activeOfferCount} عروض',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelSmall
+                                      ?.copyWith(
+                                        color: AppColors.red,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeStoreCoverFallback extends StatelessWidget {
+  const _HomeStoreCoverFallback();
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: AppColors.blue.withAlpha(18),
+        child: const Center(
+          child: Icon(Icons.storefront_outlined, color: AppColors.blue),
+        ),
+      );
+}
+
+String? _preferredStoreImageUrl(String? preferred, String? fallback) {
+  if (preferred?.trim().isNotEmpty ?? false) return preferred;
+  if (fallback?.trim().isNotEmpty ?? false) return fallback;
+  return null;
 }
 
 class _HomeCategoryItem {
@@ -673,60 +890,61 @@ class _HomeHeader extends StatelessWidget {
         textDirection: TextDirection.ltr,
         child: Row(
           children: [
-          _SoftIconButton(
-            icon: Icons.notifications_none_rounded,
-            tooltip: '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a',
-            onPressed: onNotificationsTap,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: onLocationTap,
-                child: Container(
-                  height: 46,
-                  padding: const EdgeInsets.symmetric(horizontal: 11),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: AppColors.line),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.place_outlined,
-                        color: AppColors.muted,
-                        size: 17,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          location,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
+            _SoftIconButton(
+              icon: Icons.notifications_none_rounded,
+              tooltip: '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a',
+              onPressed: onNotificationsTap,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: onLocationTap,
+                  child: Container(
+                    height: 46,
+                    padding: const EdgeInsets.symmetric(horizontal: 11),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: AppColors.line),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.place_outlined,
+                          color: AppColors.muted,
+                          size: 17,
                         ),
-                      ),
-                      const SizedBox(width: 2),
-                      const Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        color: AppColors.muted,
-                        size: 18,
-                      ),
-                    ],
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            location,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: AppColors.muted,
+                          size: 18,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          _SoftIconButton(
-            icon: Icons.search_rounded,
-            tooltip: '\u0627\u0644\u0628\u062d\u062b',
-            onPressed: () => Navigator.of(context).pushNamed(AppRoutes.search),
-          ),
+            const SizedBox(width: 8),
+            _SoftIconButton(
+              icon: Icons.search_rounded,
+              tooltip: '\u0627\u0644\u0628\u062d\u062b',
+              onPressed: () =>
+                  Navigator.of(context).pushNamed(AppRoutes.search),
+            ),
           ],
         ),
       ),
@@ -756,11 +974,11 @@ class _SoftIconButton extends StatelessWidget {
           width: 46,
           height: 46,
           decoration: BoxDecoration(
-            color: AppColors.blue.withAlpha(18),
+            color: Colors.white,
             shape: BoxShape.circle,
-            border: Border.all(color: AppColors.blue.withAlpha(22)),
+            border: Border.all(color: AppColors.line),
           ),
-          child: Icon(icon, color: AppColors.blue, size: 23),
+          child: Icon(icon, color: _HomeScreenState._homeAccent, size: 22),
         ),
       ),
     );
@@ -938,7 +1156,7 @@ class _CampaignBannerCarouselState extends State<_CampaignBannerCarousel> {
     return Column(
       children: [
         AspectRatio(
-          aspectRatio: 3,
+          aspectRatio: 15 / 4,
           child: Directionality(
             textDirection: TextDirection.rtl,
             child: PageView.builder(
@@ -953,20 +1171,20 @@ class _CampaignBannerCarouselState extends State<_CampaignBannerCarousel> {
             ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             for (var index = 0; index < widget.items.length; index++)
               AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
-                width: index == _page ? 18 : 7,
-                height: 7,
+                width: index == _page ? 16 : 6,
+                height: 6,
                 margin: const EdgeInsets.symmetric(horizontal: 3),
                 decoration: BoxDecoration(
                   color: index == _page
-                      ? AppColors.blue
-                      : AppColors.blue.withAlpha(46),
+                      ? _HomeScreenState._homeAccent
+                      : _HomeScreenState._homeAccent.withAlpha(42),
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
@@ -993,19 +1211,67 @@ class _CampaignBanner extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(26),
+            borderRadius: BorderRadius.circular(18),
             onTap: onTap,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(26),
-              child: Image.asset(
-                item.assetPath,
-                key: ValueKey(item.assetPath),
-                fit: BoxFit.cover,
-                width: double.infinity,
-                height: double.infinity,
-                filterQuality: FilterQuality.medium,
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: Image.asset(
+                  item.assetPath,
+                  key: ValueKey(item.assetPath),
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  height: double.infinity,
+                  filterQuality: FilterQuality.high,
+                ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeSortChip extends StatelessWidget {
+  const _HomeSortChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const accent = _HomeScreenState._homeAccent;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+          decoration: BoxDecoration(
+            color: selected ? accent.withAlpha(24) : Colors.white,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected ? accent : AppColors.line,
+              width: selected ? 1.4 : 1,
+            ),
+          ),
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: selected ? accent : AppColors.ink,
+                  fontWeight: FontWeight.w800,
+                ),
           ),
         ),
       ),

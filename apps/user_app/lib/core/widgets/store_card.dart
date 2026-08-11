@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../../app/theme/app_colors.dart';
 import '../mock_data/mock_models.dart';
@@ -25,47 +25,50 @@ class StoreCard extends StatelessWidget {
             if (store.coverCardImageUrl != null)
               _StoreCardCover(url: store.coverCardImageUrl!),
             Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              StoreLogoAvatar(
-                storeName: store.name,
-                imageUrl: store.logoThumbnailUrl ?? store.logoImageUrl,
-                size: 56,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      store.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  StoreLogoAvatar(
+                    storeName: store.name,
+                    imageUrl: store.logoThumbnailUrl ?? store.logoImageUrl,
+                    size: 56,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          store.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _storeMeta(store),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: AppColors.muted,
+                                  ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _storeMeta(store),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.muted,
-                          ),
-                    ),
-                  ],
-                ),
+                  ),
+                  Icon(
+                    store.hasActiveDeals
+                        ? Icons.local_offer_outlined
+                        : Icons.info_outline,
+                    color:
+                        store.hasActiveDeals ? AppColors.red : AppColors.muted,
+                  ),
+                ],
               ),
-              Icon(
-                store.hasActiveDeals
-                    ? Icons.local_offer_outlined
-                    : Icons.info_outline,
-                color: store.hasActiveDeals ? AppColors.red : AppColors.muted,
-              ),
-            ],
-          ),
             ),
           ],
         ),

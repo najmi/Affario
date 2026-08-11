@@ -195,7 +195,18 @@ export class PilotOfferSubmissionDto {
 }
 
 export class PilotSubmissionStatusDto {
-  @IsIn(['pending_review', 'needs_edit', 'approved', 'rejected', 'published'])
+  @IsIn([
+    'pending_review',
+    'needs_edit',
+    'approved',
+    'rejected',
+    'published',
+    'new',
+    'contacted',
+    'interested',
+    'onboarded',
+    'not_interested',
+  ])
   status!: string;
 
   @IsOptional()

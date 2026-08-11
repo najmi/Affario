@@ -6,24 +6,32 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   testWidgets('renders city-only search context', (tester) async {
     await tester.pumpWidget(_contextWidget(
-      const SearchLocationContext(city: '\u0637\u0631\u0627\u0628\u0644\u0633', cityId: 'tripoli'),
+      const SearchLocationContext(
+          city: '\u0637\u0631\u0627\u0628\u0644\u0633', cityId: 'tripoli'),
     ));
 
-    expect(find.text('\u0627\u0644\u0628\u062d\u062b \u0641\u064a: \u0637\u0631\u0627\u0628\u0644\u0633'), findsOneWidget);
+    expect(
+        find.text(
+            '\u0627\u0644\u0628\u062d\u062b \u0641\u064a: \u0637\u0631\u0627\u0628\u0644\u0633'),
+        findsOneWidget);
   });
 
   testWidgets('renders all locations when no specific location is selected',
       (tester) async {
     await tester.pumpWidget(_contextWidget(const SearchLocationContext()));
 
-    expect(find.text('\u0627\u0644\u0628\u062d\u062b \u0641\u064a: \u0643\u0644 \u0627\u0644\u0645\u0646\u0627\u0637\u0642'), findsOneWidget);
+    expect(
+        find.text(
+            '\u0627\u0644\u0628\u062d\u062b \u0641\u064a: \u0643\u0644 \u0627\u0644\u0645\u0646\u0627\u0637\u0642'),
+        findsOneWidget);
   });
 
   testWidgets('renders city and area search context', (tester) async {
     await tester.pumpWidget(_contextWidget(
       const SearchLocationContext(
         city: '\u0637\u0631\u0627\u0628\u0644\u0633',
-        area: '\u0632\u0627\u0648\u064a\u0629 \u0627\u0644\u062f\u0647\u0645\u0627\u0646\u064a',
+        area:
+            '\u0632\u0627\u0648\u064a\u0629 \u0627\u0644\u062f\u0647\u0645\u0627\u0646\u064a',
         cityId: 'tripoli',
         areaId: 'dahmani',
       ),
@@ -55,7 +63,8 @@ void main() {
     expect(
       searchNoResultsTitle(const SearchLocationContext(
         city: '\u0637\u0631\u0627\u0628\u0644\u0633',
-        area: '\u0632\u0627\u0648\u064a\u0629 \u0627\u0644\u062f\u0647\u0645\u0627\u0646\u064a',
+        area:
+            '\u0632\u0627\u0648\u064a\u0629 \u0627\u0644\u062f\u0647\u0645\u0627\u0646\u064a',
         cityId: 'tripoli',
         areaId: 'dahmani',
       )),

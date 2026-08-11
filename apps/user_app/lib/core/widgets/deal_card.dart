@@ -71,7 +71,8 @@ class DealCard extends StatelessWidget {
                             children: [
                               StoreLogoAvatar(
                                 storeName: deal.storeName,
-                                imageUrl: deal.storeLogoThumbnailUrl ?? deal.storeLogoImageUrl,
+                                imageUrl: deal.storeLogoThumbnailUrl ??
+                                    deal.storeLogoImageUrl,
                                 size: 22,
                               ),
                               const SizedBox(width: 6),

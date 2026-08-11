@@ -74,6 +74,8 @@ export type MerchantBranch = {
   address?: string | null;
   phone?: string | null;
   whatsapp?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   openingHours?: string | null;
   status?: string | null;
   createdAt?: string | null;
@@ -87,6 +89,8 @@ export type BranchPayload = {
   address: string;
   phone?: string;
   whatsapp?: string;
+  latitude?: number;
+  longitude?: number;
 };
 
 export type MerchantOffer = {

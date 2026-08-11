@@ -70,14 +70,16 @@ class _LocationScreenState extends State<LocationScreen> {
         (city) => city.id == _locationState.cityId,
       );
 
-  List<PublicArea> _visibleAreas(List<PublicArea> areas) => _visibleByAvailability(
+  List<PublicArea> _visibleAreas(List<PublicArea> areas) =>
+      _visibleByAvailability(
         areas,
         (area) => area.activeOffersCount,
         (area) => area.id == _locationState.areaId,
         _showZeroCountAreas,
       );
 
-  List<PublicArea> _hiddenAreas(List<PublicArea> areas) => _hiddenByAvailability(
+  List<PublicArea> _hiddenAreas(List<PublicArea> areas) =>
+      _hiddenByAvailability(
         areas,
         (area) => area.activeOffersCount,
         (area) => area.id == _locationState.areaId,
@@ -153,14 +155,16 @@ class _LocationScreenState extends State<LocationScreen> {
                   children: [
                     for (final city in visibleCities)
                       ChoiceChip(
-                        label: Text('${city.name} — ${_availabilityLabel(city.activeOffersCount)}'),
+                        label: Text(
+                            '${city.name} — ${_availabilityLabel(city.activeOffersCount)}'),
                         selected: _locationState.cityId == city.id,
                         onSelected: (_) => _selectCity(city),
                       ),
                     if (hiddenCities.isNotEmpty && !_showZeroCountCities)
                       ActionChip(
                         label: const Text('عرض مدن أخرى'),
-                        onPressed: () => setState(() => _showZeroCountCities = true),
+                        onPressed: () =>
+                            setState(() => _showZeroCountCities = true),
                       ),
                   ],
                 ),
@@ -193,14 +197,16 @@ class _LocationScreenState extends State<LocationScreen> {
                     ),
                     for (final area in visibleAreas)
                       ChoiceChip(
-                        label: Text('${area.name} — ${_availabilityLabel(area.activeOffersCount)}'),
+                        label: Text(
+                            '${area.name} — ${_availabilityLabel(area.activeOffersCount)}'),
                         selected: _locationState.areaId == area.id,
                         onSelected: (_) => _selectArea(area),
                       ),
                     if (hiddenAreas.isNotEmpty && !_showZeroCountAreas)
                       ActionChip(
                         label: const Text('عرض مناطق أخرى'),
-                        onPressed: () => setState(() => _showZeroCountAreas = true),
+                        onPressed: () =>
+                            setState(() => _showZeroCountAreas = true),
                       ),
                   ],
                 ),
@@ -222,15 +228,17 @@ List<T> _visibleByAvailability<T>(
   int Function(T item) countOf,
   bool Function(T item) isSelected,
   bool showZeroCount,
-) => [
-  ...items.where((item) => countOf(item) > 0),
-  ...items.where(
-    (item) => countOf(item) == 0 && (showZeroCount || isSelected(item)),
-  ),
-];
+) =>
+    [
+      ...items.where((item) => countOf(item) > 0),
+      ...items.where(
+        (item) => countOf(item) == 0 && (showZeroCount || isSelected(item)),
+      ),
+    ];
 
 List<T> _hiddenByAvailability<T>(
   List<T> items,
   int Function(T item) countOf,
   bool Function(T item) isSelected,
-) => items.where((item) => countOf(item) == 0 && !isSelected(item)).toList();
+) =>
+    items.where((item) => countOf(item) == 0 && !isSelected(item)).toList();

@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../../features/deals/deals_list_screen.dart';
 import '../../features/auth/auth_session.dart';
@@ -31,6 +31,7 @@ class _AppShellState extends State<AppShell> {
         onOpenOffers: _openOffersTab,
         onOpenOffersTab: _showOffersTab,
         onOpenFavoritesTab: _showFavoritesTab,
+        onOpenStoresTab: _showStoresTab,
       ),
       const StoresListScreen(),
       DealsListScreen(key: _offersKey),
@@ -55,8 +56,7 @@ class _AppShellState extends State<AppShell> {
       sort: sort,
       createdToday: createdToday,
       endingToday: endingToday,
-      preserveCategory:
-          categoryWasSpecified != true &&
+      preserveCategory: categoryWasSpecified != true &&
           (sort != null || createdToday != null || endingToday != null) &&
           categoryId == null &&
           categoryLabel == null,
@@ -69,6 +69,10 @@ class _AppShellState extends State<AppShell> {
 
   void _showFavoritesTab() {
     setState(() => _currentIndex = 1);
+  }
+
+  void _showStoresTab() {
+    setState(() => _currentIndex = 3);
   }
 
   @override

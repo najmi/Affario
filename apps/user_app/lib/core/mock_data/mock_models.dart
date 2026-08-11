@@ -42,6 +42,8 @@ class MockStore {
     this.address,
     this.latitude,
     this.longitude,
+    this.nearestBranchId,
+    this.distanceKm,
     this.shareUrl,
   });
 
@@ -61,6 +63,8 @@ class MockStore {
   final String? address;
   final double? latitude;
   final double? longitude;
+  final String? nearestBranchId;
+  final double? distanceKm;
   final String? shareUrl;
 }
 

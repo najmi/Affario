@@ -7,13 +7,16 @@ void main() {
   test('contextually resolves the ambiguous cafe token', () {
     expect(_intent('\u0643\u0627\u0641\u064a').categoryConfig?.key, 'cafes');
     expect(
-      _intent('\u0643\u0627\u0641\u064a', context: '\u0643\u0627\u0641\u064a \u0637\u0631\u0627\u0628\u0644\u0633')
+      _intent('\u0643\u0627\u0641\u064a',
+              context:
+                  '\u0643\u0627\u0641\u064a \u0637\u0631\u0627\u0628\u0644\u0633')
           .categoryConfig
           ?.key,
       'cafes',
     );
     expect(
-      _intent('\u0647\u0630\u0627 \u0627\u0644\u0639\u0631\u0636 \u0643\u0627\u0641\u064a').categoryConfig,
+      _intent('\u0647\u0630\u0627 \u0627\u0644\u0639\u0631\u0636 \u0643\u0627\u0641\u064a')
+          .categoryConfig,
       isNull,
     );
   });

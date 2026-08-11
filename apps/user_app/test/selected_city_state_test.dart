@@ -73,7 +73,8 @@ void main() {
     expect(state.areaId, 'andalus');
   });
 
-  test('restores catalog names and rejects an area from another city', () async {
+  test('restores catalog names and rejects an area from another city',
+      () async {
     final store = _MemoryStore(
       const SelectedLocationPreference(
         cityId: 'e2e',
@@ -127,7 +128,8 @@ class _MemoryStore implements SelectedCityStore {
   Future<void> clearSelectedCity() async {}
 
   @override
-  Future<SelectedLocationPreference?> readSelectedLocation() async => preference;
+  Future<SelectedLocationPreference?> readSelectedLocation() async =>
+      preference;
 
   @override
   Future<String?> readSelectedCity() async => preference?.cityLabel;
@@ -136,8 +138,7 @@ class _MemoryStore implements SelectedCityStore {
   Future<void> writeSelectedCity(String city) async {}
 
   @override
-  Future<void> writeSelectedLocation(
-      SelectedLocationPreference value) async {
+  Future<void> writeSelectedLocation(SelectedLocationPreference value) async {
     preference = value;
   }
 }

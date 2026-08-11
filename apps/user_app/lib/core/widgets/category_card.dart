@@ -10,12 +10,14 @@ class CategoryCard extends StatelessWidget {
     required this.category,
     this.selected = false,
     this.compact = false,
+    this.flat = false,
     this.onTap,
   });
 
   final MockCategory category;
   final bool selected;
   final bool compact;
+  final bool flat;
   final VoidCallback? onTap;
 
   @override
@@ -31,15 +33,17 @@ class CategoryCard extends StatelessWidget {
           color: selected ? visual.iconColor.withAlpha(150) : AppColors.line,
           width: selected ? 1.5 : 1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: selected
-                ? visual.iconColor.withAlpha(28)
-                : AppColors.blue.withAlpha(12),
-            blurRadius: selected ? 20 : 16,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        boxShadow: flat
+            ? null
+            : [
+                BoxShadow(
+                  color: selected
+                      ? visual.iconColor.withAlpha(28)
+                      : AppColors.blue.withAlpha(12),
+                  blurRadius: selected ? 20 : 16,
+                  offset: const Offset(0, 8),
+                ),
+              ],
       ),
       child: Material(
         color: Colors.transparent,

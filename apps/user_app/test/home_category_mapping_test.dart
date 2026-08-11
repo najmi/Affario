@@ -1,5 +1,6 @@
 import 'package:affario_user_app/core/api/public_api_models.dart';
 import 'package:affario_user_app/core/models/category_display_config.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -32,7 +33,8 @@ void main() {
     }
   });
 
-  test('Home category counts preserve nonzero and true zero backend values', () {
+  test('Home category counts preserve nonzero and true zero backend values',
+      () {
     final categories = categoriesWithCounts([
       7,
       0,
@@ -49,7 +51,9 @@ void main() {
     );
 
     expect(
-      categories.singleWhere((category) => category.id == cafesId).activeOffersCount,
+      categories
+          .singleWhere((category) => category.id == cafesId)
+          .activeOffersCount,
       7,
     );
     expect(
@@ -60,7 +64,8 @@ void main() {
     );
   });
 
-  test('all count sums unique backend categories without altering mappings', () {
+  test('all count sums unique backend categories without altering mappings',
+      () {
     final categories = [
       ...categoriesWithCounts(
         List<int>.filled(affarioCategoryVisuals.length - 1, 2),
@@ -98,20 +103,25 @@ void main() {
     final cafes = affarioCategoryVisuals[1];
 
     final cityCafe = cityCategories.singleWhere(
-      (category) => category.id == matchingBackendCategoryId(cafes, cityCategories),
+      (category) =>
+          category.id == matchingBackendCategoryId(cafes, cityCategories),
     );
     final areaCafe = areaCategories.singleWhere(
-      (category) => category.id == matchingBackendCategoryId(cafes, areaCategories),
+      (category) =>
+          category.id == matchingBackendCategoryId(cafes, areaCategories),
     );
 
     expect(cityCafe.activeOffersCount, 1);
     expect(areaCafe.activeOffersCount, 4);
   });
 
-  test('primary category consumers preserve Backend order for full and subset lists', () {
+  test(
+      'primary category consumers preserve Backend order for full and subset lists',
+      () {
     final categories = [
       const Category(id: 'cafe', nameAr: 'Cafe', slug: 'cafes'),
-      const Category(id: 'restaurant', nameAr: 'Restaurant', slug: 'restaurants'),
+      const Category(
+          id: 'restaurant', nameAr: 'Restaurant', slug: 'restaurants'),
       const Category(id: 'daily', nameAr: 'Daily', slug: 'daily-shopping'),
       const Category(id: 'health', nameAr: 'Health', slug: 'health-pharmacy'),
     ];
@@ -126,5 +136,32 @@ void main() {
 
     expect(fullOrder, ['cafe', 'restaurant', 'daily', 'health']);
     expect(storesSubset, ['restaurant', 'health']);
+  });
+
+  test(
+      'new taxonomy categories resolve their shared slugs and cross-free health icon',
+      () {
+    final stationery = affarioCategoryVisuals.singleWhere(
+      (config) => config.key == 'stationery_office',
+    );
+    final motherBaby = affarioCategoryVisuals.singleWhere(
+      (config) => config.key == 'mother_baby',
+    );
+    final health = affarioCategoryVisuals.singleWhere(
+      (config) => config.key == 'health_pharmacy',
+    );
+    final options = buildCategoryFilterOptions(const [
+      Category(
+          id: 'stationery',
+          nameAr: 'قرطاسية وأدوات مكتبية',
+          slug: 'stationery-office'),
+      Category(id: 'mother-baby', nameAr: 'أم وطفل', slug: 'mother-baby'),
+    ]);
+
+    expect(stationery.backendSlug, 'stationery-office');
+    expect(motherBaby.backendSlug, 'mother-baby');
+    expect(health.icon, Icons.vaccines_outlined);
+    expect(options.map((option) => option.categoryId),
+        ['stationery', 'mother-baby']);
   });
 }

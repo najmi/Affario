@@ -844,6 +844,26 @@ textarea {
   align-content: start;
 }
 
+.lead-workspace {
+  height: calc(100dvh - 18rem);
+  min-height: 0;
+  overflow: hidden;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.lead-list-pane,
+.lead-detail-pane {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.lead-detail-pane {
+  align-content: start;
+}
+
 .compact-preview {
   min-height: 120px;
 }
@@ -1013,6 +1033,17 @@ textarea {
   .detail-info-grid,
   .detail-grid {
     grid-template-columns: 1fr;
+  }
+
+  .lead-workspace {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .lead-list-pane,
+  .lead-detail-pane {
+    overflow: visible;
   }
 
   .pipeline-grid,

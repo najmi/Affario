@@ -52,7 +52,8 @@ class SelectedCityState extends ChangeNotifier {
     _loaded = true;
     final preference = await _store.readSelectedLocation();
     _restoredPreference = preference;
-    _city = _fallbackCity(preference?.cityLabel ?? await _store.readSelectedCity());
+    _city =
+        _fallbackCity(preference?.cityLabel ?? await _store.readSelectedCity());
     _cityId = null;
     _area = null;
     _areaId = null;
@@ -148,7 +149,9 @@ class SelectedCityState extends ChangeNotifier {
   }
 
   PublicCity? _defaultCatalogCity() =>
-      _cities.where((item) => item.name == AppStrings.defaultCity).firstOrNull ??
+      _cities
+          .where((item) => item.name == AppStrings.defaultCity)
+          .firstOrNull ??
       _cities.firstOrNull;
 
   String? _blankToNull(String? value) {

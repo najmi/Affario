@@ -55,8 +55,7 @@ class PublicApiService {
         if ((createdToday == true || endingToday == true) &&
             dayStartUtc != null)
           'dayStartUtc': dayStartUtc.toUtc().toIso8601String(),
-        if ((createdToday == true || endingToday == true) &&
-            dayEndUtc != null)
+        if ((createdToday == true || endingToday == true) && dayEndUtc != null)
           'dayEndUtc': dayEndUtc.toUtc().toIso8601String(),
         'page': page,
         'limit': limit,
@@ -81,6 +80,8 @@ class PublicApiService {
     int? hasOfferMinDiscount,
     bool? hasActiveOffers,
     bool? featured,
+    double? lat,
+    double? lng,
     int? page,
     int? limit,
   }) {
@@ -96,6 +97,8 @@ class PublicApiService {
         'hasOfferMinDiscount': hasOfferMinDiscount,
         'hasActiveOffers': hasActiveOffers,
         'featured': featured,
+        'lat': lat,
+        'lng': lng,
         'page': page,
         'limit': limit,
       },
@@ -118,6 +121,12 @@ class PublicApiService {
           .map(Category.fromJson)
           .toList(growable: false),
     );
+  }
+
+  Future<ApiEnvelope<StoreSuggestionResult>> submitStoreSuggestion(
+      Map<String, Object?> payload) {
+    return _client.post('/store-suggestions',
+        body: payload, parser: StoreSuggestionResult.fromJson);
   }
 
   Future<ApiEnvelope<List<Subcategory>>> fetchSubcategories(

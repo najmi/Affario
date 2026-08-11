@@ -19,7 +19,7 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: Colors.white,
-      fontFamily: 'Arial',
+      fontFamily: 'Tajawal',
       textTheme: const TextTheme(
         headlineLarge:
             TextStyle(fontSize: 28, fontWeight: FontWeight.w900, height: 1.15),
@@ -39,7 +39,7 @@ class AppTheme {
         labelLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
         labelMedium: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
         labelSmall: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-      ),
+      ).apply(fontFamily: 'Tajawal'),
       appBarTheme: const AppBarTheme(
         centerTitle: true,
         elevation: 0,

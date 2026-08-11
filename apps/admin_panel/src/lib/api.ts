@@ -103,6 +103,12 @@ export type OpsSubmission = {
   internalNotes?: string | null;
   publicNote?: string | null;
   imageUrl?: string | null;
+  storeName?: string | null;
+  requestCount?: number | null;
+  categoryId?: string | null; cityId?: string | null; areaId?: string | null; address?: string | null;
+  phone?: string | null; whatsapp?: string | null; contactPersonName?: string | null; branchCount?: number | null;
+  instagramUrl?: string | null; facebookUrl?: string | null; googleMapsUrl?: string | null; updatedAt?: string | null;
+  latestSubmission?: { source?: string | null; createdAt?: string | null; submitterName?: string | null; submitterPhone?: string | null; notes?: string | null } | null;
   startDate?: string | null;
   endDate?: string | null;
 };

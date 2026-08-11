@@ -1,11 +1,14 @@
 import {
   IsNotEmpty,
+  IsInt,
   IsOptional,
   IsString,
   IsUrl,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { libyanPhonePattern } from '../../user-auth/dto/user-auth.dto';
@@ -53,6 +56,24 @@ export class SuggestStoreDto {
   phone?: string;
 
   @IsOptional()
+  @Matches(libyanPhonePattern)
+  whatsapp?: string;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(120)
+  contactPersonName?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  branchCount?: number;
+
+  @IsOptional()
   @IsUrl({ require_protocol: true })
   instagramUrl?: string;
 
@@ -68,4 +89,16 @@ export class SuggestStoreDto {
   @IsString()
   @MaxLength(500)
   notes?: string;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(120)
+  submitterName?: string;
+
+  @IsOptional()
+  @Matches(libyanPhonePattern)
+  submitterPhone?: string;
 }

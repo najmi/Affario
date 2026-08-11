@@ -5,10 +5,24 @@ import { PrismaService } from '../database/prisma.service';
 import { OfferPublishingService } from '../offers/offer-publishing.service';
 import { MediaService } from '../media/media.service';
 import {
+  GeographicCoordinates,
+  haversineDistanceKm,
+} from '../common/utils/haversine-distance';
+import {
   PublicLocationQueryDto,
   PublicOffersQueryDto,
   PublicStoresQueryDto,
 } from './dto/public-query.dto';
+
+export interface NearestActiveBranchesInput extends GeographicCoordinates {
+  storeIds: readonly string[];
+}
+
+export interface NearestActiveBranch {
+  storeId: string;
+  branchId: string;
+  distanceKm: number;
+}
 
 @Injectable()
 export class PublicApiService {
@@ -18,6 +32,56 @@ export class PublicApiService {
     private readonly categories: CategoriesService,
     private readonly media: MediaService,
   ) {}
+
+  async nearestActiveBranchesForStores(
+    input: NearestActiveBranchesInput,
+  ): Promise<NearestActiveBranch[]> {
+    const storeIds = [...new Set(input.storeIds)];
+    if (storeIds.length === 0) return [];
+
+    const branches = await this.prisma.branch.findMany({
+      where: {
+        storeId: { in: storeIds },
+        status: 'active',
+        latitude: { not: null },
+        longitude: { not: null },
+      },
+      select: {
+        id: true,
+        storeId: true,
+        latitude: true,
+        longitude: true,
+      },
+    });
+    const nearestByStore = new Map<string, NearestActiveBranch>();
+    const userCoordinates: GeographicCoordinates = {
+      latitude: input.latitude,
+      longitude: input.longitude,
+    };
+
+    for (const branch of branches) {
+      const branchCoordinates = this.validCoordinates(
+        branch.latitude,
+        branch.longitude,
+      );
+      if (!branchCoordinates) continue;
+
+      const distanceKm = haversineDistanceKm(userCoordinates, branchCoordinates);
+      const nearest = nearestByStore.get(branch.storeId);
+      if (!nearest || distanceKm < nearest.distanceKm) {
+        nearestByStore.set(branch.storeId, {
+          storeId: branch.storeId,
+          branchId: branch.id,
+          distanceKm,
+        });
+      }
+    }
+
+    return storeIds.flatMap((storeId) => {
+      const nearest = nearestByStore.get(storeId);
+      return nearest ? [nearest] : [];
+    });
+  }
 
   async locations() {
     await this.publishing.markExpiredOffers();
@@ -132,10 +196,35 @@ export class PublicApiService {
         _count: { _all: true },
       }),
     ]);
-    const stores = await this.prisma.store.findMany({
-      where: { id: { in: deals.map((deal) => deal.storeId) }, status: 'active' },
-      orderBy: [{ isFeatured: 'desc' }, { nameAr: 'asc' }],
-      take: 12,
+    const storeIds = deals.map((deal) => deal.storeId);
+    const rankedStoreIds = storeIds.length === 0
+      ? []
+      : (
+          await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT id
+            FROM stores
+            WHERE id IN (${Prisma.join(storeIds.map((id) => Prisma.sql`${id}::uuid`))})
+              AND status = 'active'
+            ORDER BY
+              CASE
+                WHEN cover_image_id IS NOT NULL AND logo_image_id IS NOT NULL THEN 0
+                WHEN cover_image_id IS NOT NULL OR logo_image_id IS NOT NULL THEN 1
+                ELSE 2
+              END ASC,
+              is_featured DESC,
+              name_ar ASC
+            LIMIT 12
+          `)
+        ).map((store) => store.id);
+    const fetchedStores = rankedStoreIds.length === 0
+      ? []
+      : await this.prisma.store.findMany({
+          where: { id: { in: rankedStoreIds }, status: 'active' },
+        });
+    const storesById = new Map(fetchedStores.map((store) => [store.id, store]));
+    const stores = rankedStoreIds.flatMap((storeId) => {
+      const store = storesById.get(storeId);
+      return store ? [store] : [];
     });
 
     return {
@@ -386,18 +475,72 @@ export class PublicApiService {
           ]
         : undefined,
     };
+    const nearbyPage =
+      query.lat != null && query.lng != null
+        ? await this.nearbyStorePage({
+            query,
+            searchTerms,
+            categoryIds,
+            locationIds,
+            qualifyingStoreIds,
+          })
+        : null;
     const [total, stores] = await Promise.all([
       this.prisma.store.count({ where }),
-      this.prisma.store.findMany({
-        where,
-        orderBy: [{ isFeatured: 'desc' }, { nameAr: 'asc' }],
-        skip: (query.page - 1) * query.limit,
-        take: query.limit,
-      }),
+      nearbyPage
+        ? this.prisma.store.findMany({
+            where: { ...where, id: { in: nearbyPage.map((item) => item.id) } },
+          })
+        : this.prisma.store.findMany({
+            where,
+            orderBy: [{ isFeatured: 'desc' }, { nameAr: 'asc' }],
+            skip: (query.page - 1) * query.limit,
+            take: query.limit,
+          }),
     ]);
 
+    const orderedStores = nearbyPage
+      ? nearbyPage.flatMap((item) => {
+          const store = stores.find((candidate) => candidate.id === item.id);
+          return store ? [store] : [];
+        })
+      : stores;
+
+    const items = await Promise.all(orderedStores.map((store) => this.storeSummary(store)));
+    let nearestByStore: Map<string, NearestActiveBranch> | null = null;
+    if (nearbyPage) {
+      nearestByStore = new Map(
+        nearbyPage.flatMap((item) =>
+          item.nearestBranchId == null || item.distanceKm == null
+            ? []
+            : [[item.id, { storeId: item.id, branchId: item.nearestBranchId, distanceKm: item.distanceKm }]],
+        ),
+      );
+    } else if (query.lat != null && query.lng != null) {
+      nearestByStore = new Map(
+        (
+          await this.nearestActiveBranchesForStores({
+            latitude: query.lat,
+            longitude: query.lng,
+            storeIds: orderedStores.map((store) => store.id),
+          })
+        ).map((nearest) => [nearest.storeId, nearest]),
+      );
+    }
+
     return {
-      items: await Promise.all(stores.map((store) => this.storeSummary(store))),
+      items: nearestByStore
+        ? items.map((store) => {
+            const nearest = nearestByStore.get(store.id);
+            return nearest
+              ? {
+                  ...store,
+                  nearestBranchId: nearest.branchId,
+                  distanceKm: nearest.distanceKm,
+                }
+              : store;
+          })
+        : items,
       pagination: this.pagination(query.page, query.limit, total),
       facets: await this.storeFacets(query),
     };
@@ -445,6 +588,61 @@ export class PublicApiService {
       })),
       offers: await this.mapOffers(deals),
     };
+  }
+
+  private async nearbyStorePage(input: {
+    query: PublicStoresQueryDto;
+    searchTerms: string[];
+    categoryIds: string[];
+    locationIds: { cityIds: string[]; areaIds: string[] };
+    qualifyingStoreIds: string[] | null;
+  }): Promise<Array<{ id: string; nearestBranchId: string | null; distanceKm: number | null }>> {
+    const { query, searchTerms, categoryIds, locationIds, qualifyingStoreIds } = input;
+    const conditions: Prisma.Sql[] = [Prisma.sql`s."status" = 'active'`];
+    if (query.categoryId) conditions.push(Prisma.sql`s."category_id" = ${query.categoryId}::uuid`);
+    if (query.cityId) conditions.push(Prisma.sql`s."city_id" = ${query.cityId}::uuid`);
+    if (query.areaId) conditions.push(Prisma.sql`s."area_id" = ${query.areaId}::uuid`);
+    if (query.featured) conditions.push(Prisma.sql`s."is_featured" = true`);
+    if (qualifyingStoreIds != null) {
+      conditions.push(
+        qualifyingStoreIds.length
+          ? Prisma.sql`s."id" IN (${Prisma.join(qualifyingStoreIds.map((id) => Prisma.sql`${id}::uuid`))})`
+          : Prisma.sql`false`,
+      );
+    }
+    if (searchTerms.length) {
+      const matches = searchTerms.flatMap((term) => [
+        Prisma.sql`s."name_ar" ILIKE ${`%${term}%`}`,
+        Prisma.sql`s."normalized_name" ILIKE ${`%${term}%`}`,
+        Prisma.sql`s."description" ILIKE ${`%${term}%`}`,
+        Prisma.sql`s."address" ILIKE ${`%${term}%`}`,
+      ]);
+      if (categoryIds.length) matches.push(Prisma.sql`s."category_id" IN (${Prisma.join(categoryIds.map((id) => Prisma.sql`${id}::uuid`))})`);
+      if (locationIds.cityIds.length) matches.push(Prisma.sql`s."city_id" IN (${Prisma.join(locationIds.cityIds.map((id) => Prisma.sql`${id}::uuid`))})`);
+      if (locationIds.areaIds.length) matches.push(Prisma.sql`s."area_id" IN (${Prisma.join(locationIds.areaIds.map((id) => Prisma.sql`${id}::uuid`))})`);
+      conditions.push(Prisma.sql`(${Prisma.join(matches, ' OR ')})`);
+    }
+
+    return this.prisma.$queryRaw(Prisma.sql`
+      SELECT s."id", nearest."id" AS "nearestBranchId", nearest."distanceKm"
+      FROM "stores" s
+      LEFT JOIN LATERAL (
+        SELECT b."id", 6371.0088 * acos(LEAST(1.0, GREATEST(-1.0,
+          cos(radians(${query.lat!})) * cos(radians(b."latitude"::double precision)) *
+          cos(radians(b."longitude"::double precision) - radians(${query.lng!})) +
+          sin(radians(${query.lat!})) * sin(radians(b."latitude"::double precision))
+        ))) AS "distanceKm"
+        FROM "branches" b
+        WHERE b."store_id" = s."id" AND b."status" = 'active'
+          AND b."latitude" IS NOT NULL AND b."longitude" IS NOT NULL
+        ORDER BY "distanceKm" ASC, b."id" ASC
+        LIMIT 1
+      ) nearest ON true
+      WHERE ${Prisma.join(conditions, ' AND ')}
+      ORDER BY (nearest."distanceKm" IS NULL) ASC, nearest."distanceKm" ASC NULLS LAST,
+        s."is_featured" DESC, s."name_ar" ASC
+      OFFSET ${(query.page - 1) * query.limit} LIMIT ${query.limit}
+    `) as Promise<Array<{ id: string; nearestBranchId: string | null; distanceKm: number | null }>>;
   }
 
   private sqlIn(column: Prisma.Sql, values: Array<string | number>): Prisma.Sql {
@@ -1049,5 +1247,25 @@ export class PublicApiService {
 
   private number(value: Prisma.Decimal | null): number | null {
     return value === null ? null : Number(value);
+  }
+
+  private validCoordinates(
+    latitude: Prisma.Decimal | null,
+    longitude: Prisma.Decimal | null,
+  ): GeographicCoordinates | null {
+    const numericLatitude = this.number(latitude);
+    const numericLongitude = this.number(longitude);
+    if (numericLatitude === null || numericLongitude === null) return null;
+    if (
+      !Number.isFinite(numericLatitude) ||
+      !Number.isFinite(numericLongitude) ||
+      numericLatitude < -90 ||
+      numericLatitude > 90 ||
+      numericLongitude < -180 ||
+      numericLongitude > 180
+    ) {
+      return null;
+    }
+    return { latitude: numericLatitude, longitude: numericLongitude };
   }
 }

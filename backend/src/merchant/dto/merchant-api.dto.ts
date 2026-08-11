@@ -10,11 +10,36 @@ import {
   Max,
   MaxLength,
   Min,
+  Validate,
+  ValidationArguments,
+  ValidatorConstraint,
+  ValidatorConstraintInterface,
 } from 'class-validator';
 
 const phonePattern = /^(\+218|0)?9[1-6]\d{7}$/;
 
+@ValidatorConstraint({ name: 'coordinatePair', async: false })
+class CoordinatePairConstraint implements ValidatorConstraintInterface {
+  validate(_: unknown, args: ValidationArguments): boolean {
+    const branch = args.object as {
+      latitude?: number | null;
+      longitude?: number | null;
+    };
+    const hasLatitude = branch.latitude !== undefined && branch.latitude !== null;
+    const hasLongitude =
+      branch.longitude !== undefined && branch.longitude !== null;
+    return hasLatitude === hasLongitude;
+  }
+
+  defaultMessage(): string {
+    return 'latitude and longitude must be provided together';
+  }
+}
+
 export class BranchMutationDto {
+  @Validate(CoordinatePairConstraint)
+  declare coordinatePair?: never;
+
   @ApiProperty({ example: 'Tripoli Main Branch' })
   @IsString()
   @MaxLength(120)
@@ -40,14 +65,14 @@ export class BranchMutationDto {
   @IsNumber()
   @Min(-90)
   @Max(90)
-  latitude?: number;
+  latitude?: number | null;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsNumber()
   @Min(-180)
   @Max(180)
-  longitude?: number;
+  longitude?: number | null;
 
   @ApiPropertyOptional()
   @IsOptional()
