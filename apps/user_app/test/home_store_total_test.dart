@@ -14,18 +14,18 @@ void main() {
     expect(PublicHomeResponse.fromJson(const {}).storesTotal, isNull);
   });
 
-  testWidgets('Normal Home displays the backend stores total, not preview length',
+  testWidgets(
+      'Normal Home displays the backend stores total, not preview length',
       (tester) async {
     final api = _HomeStoreTotalApi();
 
     await tester.pumpWidget(
       MaterialApp(home: Scaffold(body: HomeScreen(publicApiService: api))),
     );
-    await tester.pump();
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('متاجر على أفاريو'), findsOneWidget);
-    expect(find.text('(26)'), findsOneWidget);
+    expect(find.text('متاجر على أفاريو (26)'), findsOneWidget);
     expect(api.fetchStoresCalls, 0);
   });
 }

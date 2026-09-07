@@ -3,8 +3,8 @@ import 'package:affario_user_app/features/search/search_text_normalizer.dart';
 
 void main() {
   test('normalizes Arabic variants consistently', () {
-    expect(SearchTextNormalizer.normalize('  قَهْوة  '), 'قهوة');
-    expect(SearchTextNormalizer.normalize('أدوية'), 'ادوية');
+    expect(SearchTextNormalizer.normalize('  قَهْوة  '), 'قهوه');
+    expect(SearchTextNormalizer.normalize('أدوية'), 'ادويه');
     expect(SearchTextNormalizer.normalize('مدرسة'), 'مدرسه');
   });
   test('normalizes Arabic digit percent forms', () {

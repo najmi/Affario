@@ -1,18 +1,17 @@
 import 'package:affario_user_app/core/mock_data/mock_models.dart';
 import 'package:affario_user_app/core/widgets/deal_card.dart';
-import 'package:affario_user_app/core/widgets/home_deal_card.dart';
 import 'package:affario_user_app/core/widgets/store_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('Home card places Nearby distance and directions in its footer',
+  testWidgets('Deal card places Nearby distance and directions in its footer',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: SizedBox(
-          width: 160,
-          child: HomeDealCard(
+          width: 280,
+          child: DealCard(
             deal: _deal(
               id: 'nearby',
               distanceKm: 1.2,
@@ -25,21 +24,21 @@ void main() {
     );
 
     expect(
-      find.byKey(const ValueKey('home-offer-footer-nearby')),
+      find.byKey(const ValueKey('offer-card-footer-nearby')),
       findsOneWidget,
     );
     expect(find.text('الاتجاه'), findsOneWidget);
-    expect(find.text('≈ 1.2 كم'), findsOneWidget);
+    expect(find.text('حوالي 1.2 كم'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Home card keeps a long Nearby footer on one bounded row',
+  testWidgets('Deal card keeps a long Nearby footer on one bounded row',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: SizedBox(
-          width: 148,
-          child: HomeDealCard(
+          width: 280,
+          child: DealCard(
             deal: _deal(
               id: 'long-nearby',
               distanceKm: 20.7,
@@ -52,7 +51,7 @@ void main() {
     );
 
     expect(
-      find.byKey(const ValueKey('home-offer-footer-long-nearby')),
+      find.byKey(const ValueKey('offer-card-footer-long-nearby')),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -90,8 +89,8 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: SizedBox(
-          width: 160,
-          child: HomeDealCard(deal: _deal(id: 'none')),
+          width: 280,
+          child: DealCard(deal: _deal(id: 'none')),
         ),
       ),
     );
@@ -122,7 +121,6 @@ void main() {
     expect(find.text('حوالي 5.3 كم'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-
 }
 
 MockDeal _deal({

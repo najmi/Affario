@@ -41,7 +41,7 @@ void main() {
     expect(
       UnifiedSearchRequestBuilder.build(query, categoryIntentMapped: false)
           .text,
-      'قهوة',
+      'قهوه',
     );
   });
 

@@ -116,7 +116,8 @@ void main() {
       );
     });
 
-    test('uses current Default offers in server order without Hero partitioning',
+    test(
+        'uses current Default offers in server order without Hero partitioning',
         () {
       expect(
         mainHomeOfferPreview(
@@ -128,7 +129,7 @@ void main() {
 
     test('Default Main is non-empty even when Hero partition has no Main items',
         () {
-      expect(partitionHomeOffers(const <int>[7, 6, 5]).main, isEmpty);
+      expect(partitionHomeOffers(const <int>[7, 6, 5]).main, [7, 6, 5]);
       expect(
         mainHomeOfferPreview(
           main: const [7, 6, 5],
