@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SWAGGER_ACCESS_TOKEN } from '../common/constants/swagger.constants';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -8,6 +8,8 @@ import { AuthPrincipal } from '../common/types/auth-principal';
 import { RequestWithContext } from '../common/types/request-with-context';
 import {
   PilotOfferMutationDto,
+  CategoryOrderDto,
+  CategoryMoveDto,
   PilotOfferSubmissionDto,
   PilotStoreMutationDto,
   PilotStoreSubmissionDto,
@@ -27,9 +29,31 @@ export class PilotOpsController {
     return this.envelope(await this.pilotOps.dashboard(), request);
   }
 
+  @Get('analytics')
+  async analytics(@Req() request: RequestWithContext) {
+    return this.envelope(await this.pilotOps.analytics(), request);
+  }
+
   @Get('references')
   async references(@Req() request: RequestWithContext) {
     return this.envelope(await this.pilotOps.references(), request);
+  }
+
+  @Patch('categories/:id/order')
+  async updateCategoryOrder(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: CategoryOrderDto,
+    @Req() request: RequestWithContext,
+  ) {
+    return this.envelope(
+      await this.pilotOps.updateCategoryOrder(id, body.sortOrder),
+      request,
+    );
+  }
+
+  @Patch('categories/:id/move')
+  async moveCategory(@Param('id', new ParseUUIDPipe()) id: string, @Body() body: CategoryMoveDto, @Req() request: RequestWithContext) {
+    return this.envelope(await this.pilotOps.moveCategory(id, body.direction), request);
   }
 
   @Get('stores')

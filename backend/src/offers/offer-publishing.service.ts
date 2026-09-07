@@ -25,7 +25,7 @@ export class OfferPublishingService {
   }
 
   async publishableWhere(now = new Date()): Promise<Prisma.DealWhereInput> {
-    const today = this.dateOnly(now);
+    const today = this.publishingDateValue(now);
     const [stores, categories, branches] = await Promise.all([
       this.prisma.store.findMany({ where: { status: 'active' }, select: { id: true } }),
       this.prisma.category.findMany({ where: { status: 'active' }, select: { id: true } }),
@@ -39,11 +39,23 @@ export class OfferPublishingService {
       storeId: { in: stores.map((store) => store.id) },
       categoryId: { in: categories.map((category) => category.id) },
       OR: [
-        { branchId: null },
-        { scope: { not: 'branch' } },
-        { branchId: { in: branches.map((branch) => branch.id) } },
+        { scope: 'store', branchId: null },
+        { scope: 'branch', branchId: { in: branches.map((branch) => branch.id) } },
       ],
     };
+  }
+
+  async activationWhere(now = new Date()): Promise<Prisma.DealWhereInput> {
+    const { status: _activeStatus, ...where } = await this.publishableWhere(now);
+    return where;
+  }
+
+  publishingDate(now = new Date()): string {
+    return this.dateOnly(now).toISOString().slice(0, 10);
+  }
+
+  private publishingDateValue(now: Date): Date {
+    return new Date(`${this.publishingDate(now)}T00:00:00.000Z`);
   }
 
   private dateOnly(value: Date): Date {

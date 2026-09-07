@@ -54,6 +54,90 @@ void main() {
     expect(intent.searchText, isNull);
   });
 
+  test('resolves expanded category aliases with conservative normalization',
+      () {
+    for (final value in const [
+      '\u0645\u0642\u0647\u0649',
+      '\u0645\u0642\u0627\u0647\u064A',
+      '\u0643\u0627\u0641\u064A',
+      '\u0644\u0627\u062A\u064A\u0647',
+      '\u0643\u0627\u0628\u062A\u0634\u064A\u0646\u0648',
+      '\u0627\u0633\u0628\u0631\u064A\u0633\u0648',
+      '\u0645\u0648\u0643\u0627',
+      '\u0645\u064F\u0642\u0652\u0647\u064B\u0649',
+    ]) {
+      expect(_intent(value).categoryConfig?.key, 'cafes');
+    }
+    expect(
+        _intent('\u0645\u0637\u0639\u0645').categoryConfig?.key, 'restaurants');
+    expect(_intent('\u0635\u064A\u062F\u0644\u064A\u0629').categoryConfig?.key,
+        'health_pharmacy');
+    expect(_intent('\u0645\u0643\u062A\u0628\u0629').categoryConfig?.key,
+        'stationery_office');
+    expect(_intent('\u0627\u0645 \u0648\u0637\u0641\u0644').categoryConfig?.key,
+        'mother_baby');
+    expect(
+        _intent('\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A\u0627\u062A')
+            .categoryConfig
+            ?.key,
+        'electronics');
+    expect(
+        _intent('\u0646\u0628\u0627\u062A\u0627\u062A').categoryConfig, isNull);
+  });
+
+  test('covers one high-signal forcing alias for every public category', () {
+    const cases = <String, String>{
+      'قهوة': 'cafes',
+      'شاورما': 'restaurants',
+      'بقالة': 'daily_shopping',
+      'فيتامين': 'health_pharmacy',
+      'دفاتر': 'stationery_office',
+      'مكياج': 'beauty_care',
+      'حفاضات': 'mother_baby',
+      'معجنات': 'bakery_sweets',
+      'فساتين': 'fashion',
+      'سماعات': 'electronics',
+      'تليفون': 'mobile_computer',
+      'غسالة': 'home_appliances',
+      'ديكور': 'home',
+      'صيانة': 'services',
+      'بطارية': 'cars',
+      'كرة قدم': 'fitness',
+      'سينما': 'entertainment',
+      'تدريب': 'education',
+      'قطط': 'pets',
+    };
+    for (final entry in cases.entries) {
+      expect(_intent(entry.key).categoryConfig?.key, entry.value);
+    }
+  });
+
+  test('does not force ambiguous category words', () {
+    for (final value in const [
+      'عصير',
+      'كريب',
+      'عناية',
+      'أطفال',
+      'بيت',
+      'خدمات',
+      'رياضة'
+    ]) {
+      expect(_intent(value).categoryConfig, isNull);
+    }
+    expect(_intent('هذا العرض كافي').categoryConfig, isNull);
+  });
+
+  test('keeps multi-category drink and crepe intents for backend matching', () {
+    for (final value in const [
+      '\u0639\u0635\u064A\u0631',
+      '\u0643\u0631\u064A\u0628'
+    ]) {
+      final intent = _intent(value);
+      expect(intent.categoryConfig, isNull);
+      expect(intent.searchText, value);
+    }
+  });
+
   test('uses the numeric discount percentage as a minimum threshold', () {
     final intent = _intent('30%');
     final matchingDeals = intent.filterDealsByDiscount([

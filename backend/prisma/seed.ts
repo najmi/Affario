@@ -1,5 +1,6 @@
 import { randomBytes, scryptSync } from 'crypto';
 import { PrismaClient } from '@prisma/client';
+import { assertSafeSeedEnvironment } from '../src/config/production-security';
 
 const prisma = new PrismaClient();
 
@@ -10,6 +11,7 @@ function hashPassword(password: string): string {
 }
 
 async function main(): Promise<void> {
+  assertSafeSeedEnvironment();
   const roles = [
     ['00000000-0000-4000-8000-000000000001', 'super_admin', 'Super Admin'],
     ['00000000-0000-4000-8000-000000000002', 'operations_manager', 'Operations Manager'],

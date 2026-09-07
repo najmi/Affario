@@ -4,23 +4,31 @@ import '../../app/theme/app_colors.dart';
 import '../mock_data/mock_models.dart';
 import 'affario_network_image.dart';
 import 'favorite_action_button.dart';
+import 'offer_navigation_action.dart';
 import 'store_logo_avatar.dart';
+import '../utils/distance_formatter.dart';
+import '../utils/offer_status_cue.dart';
 
 class DealCard extends StatelessWidget {
   const DealCard({
     super.key,
     required this.deal,
     this.onTap,
+    this.showDistance = false,
   });
 
   final MockDeal deal;
   final VoidCallback? onTap;
+  final bool showDistance;
 
   @override
   Widget build(BuildContext context) {
+    final unavailableLabel = _unavailableLabel(deal.status);
+    final isUnavailable = unavailableLabel != null;
+    final distance = showDistance ? formatDistanceKm(deal.distanceKm) : null;
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isUnavailable ? AppColors.surface : Colors.white,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppColors.line),
         boxShadow: [
@@ -42,7 +50,8 @@ class DealCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _DealImage(
-                  discountLabel: deal.discountLabel,
+                  deal: deal,
+                  discountLabel: isUnavailable ? '' : deal.discountLabel,
                   imageUrl: deal.imageUrl,
                 ),
                 const SizedBox(height: 11),
@@ -66,6 +75,10 @@ class DealCard extends StatelessWidget {
                                   height: 1.25,
                                 ),
                           ),
+                          if (unavailableLabel != null) ...[
+                            const SizedBox(height: 5),
+                            _UnavailableBadge(label: unavailableLabel),
+                          ],
                           const SizedBox(height: 5),
                           Row(
                             children: [
@@ -99,6 +112,7 @@ class DealCard extends StatelessWidget {
                     FavoriteActionButton(
                       type: FavoriteTargetType.offer,
                       id: deal.id,
+                      offer: deal,
                       compact: true,
                     ),
                   ],
@@ -114,6 +128,18 @@ class DealCard extends StatelessWidget {
                         icon: Icons.schedule, label: deal.endsIn, isHot: true),
                   ],
                 ),
+                if (!isUnavailable &&
+                    (distance != null ||
+                        OfferNavigationAction.isAvailable(deal))) ...[
+                  const SizedBox(height: 4),
+                  _DealFooter(
+                    dealId: deal.id,
+                    distance: distance,
+                    navigationAction: OfferNavigationAction.isAvailable(deal)
+                        ? OfferNavigationAction(deal: deal)
+                        : null,
+                  ),
+                ],
               ],
             ),
           ),
@@ -123,9 +149,50 @@ class DealCard extends StatelessWidget {
   }
 }
 
-class _DealImage extends StatelessWidget {
-  const _DealImage({required this.discountLabel, this.imageUrl});
+String? _unavailableLabel(String? status) {
+  switch (status) {
+    case 'paused':
+      return 'متوقف مؤقتًا';
+    case 'expired':
+      return 'انتهى العرض';
+    case 'unavailable':
+    case 'pending_review':
+      return 'غير متاح حاليًا';
+  }
+  return null;
+}
 
+class _UnavailableBadge extends StatelessWidget {
+  const _UnavailableBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: AppColors.muted.withAlpha(22),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+            color: AppColors.muted,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+}
+
+class _DealImage extends StatelessWidget {
+  const _DealImage({
+    required this.deal,
+    required this.discountLabel,
+    this.imageUrl,
+  });
+
+  final MockDeal deal;
   final String discountLabel;
   final String? imageUrl;
 
@@ -133,6 +200,7 @@ class _DealImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = discountLabel.trim();
     final hasDiscountLabel = label.isNotEmpty;
+    final statusCue = offerStatusCue(deal);
 
     return Stack(
       children: [
@@ -187,6 +255,63 @@ class _DealImage extends StatelessWidget {
               ),
             ),
           ),
+        if (statusCue != null)
+          PositionedDirectional(
+            bottom: 9,
+            start: 9,
+            child: _OfferStatusBadge(cue: statusCue),
+          ),
+      ],
+    );
+  }
+}
+
+class _OfferStatusBadge extends StatelessWidget {
+  const _OfferStatusBadge({required this.cue});
+  final OfferStatusCue cue;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color:
+              cue == OfferStatusCue.endingSoon ? AppColors.red : AppColors.blue,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          offerStatusCueLabel(cue),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+}
+
+class _DealFooter extends StatelessWidget {
+  const _DealFooter({
+    required this.dealId,
+    this.distance,
+    this.navigationAction,
+  });
+
+  final String dealId;
+  final String? distance;
+  final Widget? navigationAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final action = navigationAction;
+    return Row(
+      key: ValueKey('offer-card-footer-$dealId'),
+      children: [
+        if (distance != null)
+          Expanded(
+            child: _Meta(icon: Icons.near_me_outlined, label: distance!),
+          ),
+        if (distance != null && action != null) const SizedBox(width: 6),
+        if (action != null) action,
       ],
     );
   }

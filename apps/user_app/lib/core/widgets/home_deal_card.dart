@@ -4,28 +4,41 @@ import '../../app/theme/app_colors.dart';
 import '../mock_data/mock_models.dart';
 import 'affario_network_image.dart';
 import 'favorite_action_button.dart';
+import 'offer_navigation_action.dart';
 import 'store_logo_avatar.dart';
+import '../utils/distance_formatter.dart';
+import '../utils/offer_status_cue.dart';
 
 class HomeDealCard extends StatelessWidget {
   const HomeDealCard({
     super.key,
     required this.deal,
     this.onTap,
+    this.showDistance = false,
   });
 
   final MockDeal deal;
   final VoidCallback? onTap;
+  final bool showDistance;
 
   static const _horizontalPadding = 8.0;
   static const _imageAspectRatio = 1.5;
 
-  static double heightForWidth(BuildContext context, double cardWidth) {
+  static double heightForWidth(
+    BuildContext context,
+    double cardWidth, {
+    required bool hasFooterActions,
+  }) {
     final textScale =
         MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.2).toDouble();
     final imageHeight =
         (cardWidth - (_horizontalPadding * 2)) / _imageAspectRatio;
 
-    return imageHeight + 140 + (50 * (textScale - 1));
+    // The horizontal Home list needs a finite height. Derive the content
+    // allowance from the bounded card rows instead of assuming the optional
+    // Nearby/directions row will always fit into the expiry-only layout.
+    final contentHeight = hasFooterActions ? 176.0 : 148.0;
+    return imageHeight + contentHeight + (60 * (textScale - 1));
   }
 
   @override
@@ -36,6 +49,9 @@ class HomeDealCard extends StatelessWidget {
     final expiryLabel = _compactExpiryLabel(deal.endsIn);
     final isUrgentExpiry = expiryLabel == '\u0627\u0644\u064a\u0648\u0645' ||
         expiryLabel == '\u063a\u062f\u064b\u0627';
+    final distance =
+        showDistance ? formatDistanceKm(deal.distanceKm, compact: true) : null;
+    final hasNavigation = OfferNavigationAction.isAvailable(deal);
 
     return Container(
       decoration: BoxDecoration(
@@ -54,7 +70,7 @@ class HomeDealCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _HomeDealImage(
-                  dealId: deal.id,
+                  deal: deal,
                   discountLabel: deal.discountLabel,
                   imageUrl: deal.imageUrl,
                 ),
@@ -76,12 +92,14 @@ class HomeDealCard extends StatelessWidget {
                   storeLogoImageUrl: deal.storeLogoImageUrl,
                   location: hasLocation ? location : null,
                 ),
-                const SizedBox(height: 6),
-                _MetaRow(
-                  icon: Icons.schedule,
-                  label: expiryLabel,
-                  color: isUrgentExpiry ? AppColors.red : AppColors.muted,
-                  fontSize: 11.5,
+                const SizedBox(height: 4),
+                _HomeDealFooter(
+                  dealId: deal.id,
+                  expiryLabel: expiryLabel,
+                  isUrgentExpiry: isUrgentExpiry,
+                  distance: distance,
+                  navigationAction:
+                      hasNavigation ? OfferNavigationAction(deal: deal) : null,
                 ),
               ],
             ),
@@ -94,12 +112,12 @@ class HomeDealCard extends StatelessWidget {
 
 class _HomeDealImage extends StatelessWidget {
   const _HomeDealImage({
-    required this.dealId,
+    required this.deal,
     required this.discountLabel,
     this.imageUrl,
   });
 
-  final String dealId;
+  final MockDeal deal;
   final String discountLabel;
   final String? imageUrl;
 
@@ -107,6 +125,7 @@ class _HomeDealImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = discountLabel.trim();
     final hasDiscountLabel = label.isNotEmpty;
+    final statusCue = offerStatusCue(deal);
 
     return AspectRatio(
       aspectRatio: HomeDealCard._imageAspectRatio,
@@ -152,17 +171,89 @@ class _HomeDealImage extends StatelessWidget {
                 ),
               ),
             ),
+          if (statusCue != null)
+            PositionedDirectional(
+              bottom: 7,
+              start: 7,
+              child: _HomeOfferStatusBadge(cue: statusCue),
+            ),
           Positioned(
             top: 6,
             left: 6,
             child: FavoriteActionButton(
               type: FavoriteTargetType.offer,
-              id: dealId,
+              id: deal.id,
+              offer: deal,
               compact: true,
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _HomeOfferStatusBadge extends StatelessWidget {
+  const _HomeOfferStatusBadge({required this.cue});
+  final OfferStatusCue cue;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: cue == OfferStatusCue.endingSoon ? AppColors.red : AppColors.blue,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Text(
+          offerStatusCueLabel(cue),
+          style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+        ),
+      );
+}
+
+class _HomeDealFooter extends StatelessWidget {
+  const _HomeDealFooter({
+    required this.dealId,
+    required this.expiryLabel,
+    required this.isUrgentExpiry,
+    this.distance,
+    this.navigationAction,
+  });
+
+  final String dealId;
+  final String expiryLabel;
+  final bool isUrgentExpiry;
+  final String? distance;
+  final Widget? navigationAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final action = navigationAction;
+    final hasActionRow = distance != null || action != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _MetaRow(
+          icon: Icons.schedule,
+          label: expiryLabel,
+          color: isUrgentExpiry ? AppColors.red : AppColors.muted,
+          fontSize: 11.5,
+        ),
+        if (hasActionRow) ...[
+          const SizedBox(height: 1),
+          Row(
+            key: ValueKey('home-offer-footer-$dealId'),
+            children: [
+              if (distance != null)
+                Expanded(
+                  child: _FooterDistance(label: distance!),
+                ),
+              if (distance != null && action != null) const SizedBox(width: 4),
+              if (action != null) action,
+            ],
+          ),
+        ],
+      ],
     );
   }
 }
@@ -222,7 +313,7 @@ class _StoreLocationLine extends StatelessWidget {
               Expanded(
                 child: Text(
                   locationText,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   softWrap: true,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -237,6 +328,38 @@ class _StoreLocationLine extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _FooterDistance extends StatelessWidget {
+  const _FooterDistance({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Row(
+        children: [
+          const Icon(Icons.near_me_outlined, size: 14, color: AppColors.muted),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: AppColors.muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    height: 1.1,
+                  ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

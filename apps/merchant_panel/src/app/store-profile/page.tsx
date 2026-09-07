@@ -118,6 +118,10 @@ export default function StoreProfilePage() {
       branchFilter === "active" ? branch.status === "active" : branch.status !== "active",
     );
   }, [branchFilter, orderedBranches]);
+  const profileChecklist = useMemo(
+    () => buildProfileChecklist(store, branches),
+    [branches, store],
+  );
 
   useEffect(() => {
     if (!form.id || !editingFormRef.current) return;
@@ -636,6 +640,34 @@ export default function StoreProfilePage() {
           ) : null}
         </section>
 
+        <section
+          className="card compact-summary store-checklist"
+          aria-label="خطوات تعريف المتجر"
+        >
+          <h2>خطوات تعريف المتجر</h2>
+          <p className="helper">
+            راجع العناصر التالية لتسهيل ظهور بيانات متجرك للعملاء.
+          </p>
+          <div className="checklist-grid store-checklist-grid">
+            {profileChecklist.map((item) => (
+              <div
+                className={`check-item store-checklist-item ${
+                  item.done ? "is-complete" : "is-missing"
+                }`}
+                key={item.label}
+              >
+                <span className="checklist-icon" aria-hidden="true">
+                  {item.done ? "✓" : "○"}
+                </span>
+                <div>
+                  <strong>{item.label}</strong>
+                  <p className="muted">{item.done ? "مضاف" : "غير مضاف"}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
         {error ? (
           <p className="error-message">
             {error}{" "}
@@ -830,6 +862,9 @@ export default function StoreProfilePage() {
               >
                 <div className="branch-card-content">
                   <strong>{branch.name || "فرع بدون اسم"}</strong>
+                  {branchLocationLabel(branch, references) ? (
+                    <p className="muted">{branchLocationLabel(branch, references)}</p>
+                  ) : null}
                   <p className="muted">{branch.address || "عنوان غير متوفر"}</p>
                   <p className="muted branch-contact">
                     {branch.phone || branch.whatsapp ? (
@@ -1001,6 +1036,37 @@ export default function StoreProfilePage() {
       </div>
     </MerchantLayout>
   );
+}
+
+function buildProfileChecklist(
+  store: MerchantStore | null,
+  branches: MerchantBranch[],
+) {
+  return [
+    { label: "شعار المتجر", done: Boolean(store?.logoImageUrl) },
+    { label: "صورة الغلاف", done: Boolean(store?.coverImageUrl) },
+    { label: "وصف المتجر", done: Boolean(store?.description?.trim()) },
+    {
+      label: "وسيلة تواصل",
+      done: Boolean(store?.phone?.trim() || store?.whatsapp?.trim()),
+    },
+    { label: "ساعات العمل", done: Boolean(store?.openingHours?.trim()) },
+    {
+      label: "فرع نشط",
+      done: branches.some((branch) => branch.status === "active"),
+    },
+  ];
+}
+
+function branchLocationLabel(
+  branch: MerchantBranch,
+  references: IntakeReference,
+): string {
+  const city = references.cities.find((item) => item.id === branch.cityId)?.nameAr;
+  const area = branch.areaId
+    ? references.areas.find((item) => item.id === branch.areaId)?.nameAr
+    : undefined;
+  return [city, area].filter(Boolean).join(" · ");
 }
 
 function Detail({ label, value }: { label: string; value?: string | null }) {

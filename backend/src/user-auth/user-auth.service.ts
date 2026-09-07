@@ -1,6 +1,12 @@
 import { Buffer } from 'buffer';
 import { createHmac, randomInt, timingSafeEqual } from 'crypto';
-import { HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AbuseProtectionService } from '../abuse-protection/abuse-protection.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -52,13 +58,22 @@ export class UserAuthService {
       where: { phone, consumedAt: null },
       data: { consumedAt: new Date() },
     });
-    const providerResult = await this.otpProvider.sendOtp({
-      phone,
-      code,
-      channel,
-      reason,
-      requestId: context.requestId,
-    });
+    let providerResult;
+    try {
+      providerResult = await this.otpProvider.sendOtp({
+        phone,
+        code,
+        channel,
+        reason,
+        requestId: context.requestId,
+      });
+      if (providerResult.status === 'failed') {
+        throw new ServiceUnavailableException('OTP delivery is currently unavailable.');
+      }
+    } catch {
+      await this.auditOtpRequested(phone, channel, reason, 'failed', context);
+      throw new ServiceUnavailableException('OTP delivery is currently unavailable.');
+    }
     const challenge = await this.prisma.userOtpChallenge.create({
       data: {
         phone,

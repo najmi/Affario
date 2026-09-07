@@ -6,12 +6,14 @@ class AppSectionHeader extends StatelessWidget {
   const AppSectionHeader({
     super.key,
     required this.title,
+    this.titleMaxLines = 1,
     this.countLabel,
     this.actionLabel,
     this.onAction,
   });
 
   final String title;
+  final int titleMaxLines;
   final String? countLabel;
   final String? actionLabel;
   final VoidCallback? onAction;
@@ -23,10 +25,10 @@ class AppSectionHeader extends StatelessWidget {
         Expanded(
           child: Row(
             children: [
-              Flexible(
+              Expanded(
                 child: Text(
                   title,
-                  maxLines: 1,
+                  maxLines: titleMaxLines,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         color: AppColors.blueDark,
@@ -53,10 +55,15 @@ class AppSectionHeader extends StatelessWidget {
         if (actionLabel != null)
           TextButton(
             onPressed: onAction,
+            style: TextButton.styleFrom(
+              minimumSize: Size.zero,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
             child: Text(
               actionLabel!,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w800,
               ),
             ),

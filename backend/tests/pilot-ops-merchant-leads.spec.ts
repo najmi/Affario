@@ -20,7 +20,7 @@ function createService() {
     },
   };
   const auditLogs = { recordAdminAction: jest.fn().mockResolvedValue(undefined) };
-  return { prisma, auditLogs, service: new PilotOpsService(prisma as never, {} as never, auditLogs as never) };
+  return { prisma, auditLogs, service: new PilotOpsService(prisma as never, {} as never, auditLogs as never, {} as never) };
 }
 
 describe('PilotOpsService merchant leads', () => {

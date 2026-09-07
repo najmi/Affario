@@ -11,12 +11,29 @@ const homeStores = [
   { id: 'regular-none', nameAr: 'زاي', logoImageId: null, coverImageId: null },
 ];
 
+const additionalPublishableHomeStores = [
+  { id: 'extra-1', nameAr: 'حاء', logoImageId: null, coverImageId: null },
+  { id: 'extra-2', nameAr: 'طاء', logoImageId: null, coverImageId: null },
+  { id: 'extra-3', nameAr: 'ياء', logoImageId: null, coverImageId: null },
+  { id: 'extra-4', nameAr: 'كاف', logoImageId: null, coverImageId: null },
+  { id: 'extra-5', nameAr: 'لام', logoImageId: null, coverImageId: null },
+];
+
 describe('PublicApiService.home store ranking', () => {
   it('ranks bounded Home stores by media completeness, then featured state and name', async () => {
-    const rankedStoreIds = homeStores.map((store) => store.id);
-    const storeFindMany = jest.fn().mockResolvedValue([...homeStores].reverse());
+    const publishableStores = [...homeStores, ...additionalPublishableHomeStores];
+    const zeroOfferStore = {
+      id: 'zero-offer-store',
+      nameAr: 'متجر بلا عروض',
+      logoImageId: null,
+      coverImageId: null,
+    };
+    const rankedStoreIds = publishableStores.slice(0, 12).map((store) => store.id);
+    const storeFindMany = jest
+      .fn()
+      .mockResolvedValue([...publishableStores, zeroOfferStore].reverse());
     const dealFindMany = jest.fn().mockResolvedValue(
-      homeStores.map((store) => ({ storeId: store.id })),
+      publishableStores.map((store) => ({ storeId: store.id })),
     );
     const queryRaw = jest.fn().mockResolvedValue(rankedStoreIds.map((id) => ({ id })));
     const service = new PublicApiService(
@@ -41,6 +58,9 @@ describe('PublicApiService.home store ranking', () => {
 
     const storeIds = result.stores.map((store) => store.id);
     expect(storeIds).toEqual(rankedStoreIds);
+    expect(result.storesTotal).toBe(publishableStores.length);
+    expect(result.storesTotal).toBeGreaterThan(result.stores.length);
+    expect(storeIds).not.toContain(zeroOfferStore.id);
     expect(storeIds.indexOf('regular-both')).toBeLessThan(storeIds.indexOf('featured-one'));
     expect(storeIds.indexOf('featured-one')).toBeLessThan(storeIds.indexOf('featured-none'));
     expect(storeIds.indexOf('featured-both')).toBeLessThan(storeIds.indexOf('regular-both'));
@@ -54,6 +74,12 @@ describe('PublicApiService.home store ranking', () => {
       },
     });
     expect(storeFindMany).toHaveBeenCalledTimes(1);
+    expect(dealFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: { storeId: true },
+        distinct: ['storeId'],
+      }),
+    );
     expect(queryRaw).toHaveBeenCalledTimes(1);
     const rankingSql = queryRaw.mock.calls[0][0] as { strings: readonly string[] };
     expect(rankingSql.strings.join(' ')).toContain('WHEN cover_image_id IS NOT NULL AND logo_image_id IS NOT NULL THEN 0');

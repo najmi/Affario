@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app/theme/app_colors.dart';
 import '../../features/auth/auth_session.dart';
 import '../../features/favorites/favorites_controller.dart';
+import '../mock_data/mock_models.dart';
+import '../notifications/local_offer_expiry_reminder_service.dart';
 
 enum FavoriteTargetType { offer, store, category }
 
@@ -14,6 +18,7 @@ class FavoriteActionButton extends StatelessWidget {
     this.label,
     this.compact = false,
     this.filled = false,
+    this.offer,
   });
 
   final FavoriteTargetType type;
@@ -21,6 +26,7 @@ class FavoriteActionButton extends StatelessWidget {
   final String? label;
   final bool compact;
   final bool filled;
+  final MockDeal? offer;
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +124,14 @@ class FavoriteActionButton extends StatelessWidget {
     };
     if (!context.mounted) return;
     if (ok) {
+      if (type == FavoriteTargetType.offer && offer != null) {
+        final reminders = LocalOfferExpiryReminderService.instance;
+        if (wasFavorite) {
+          unawaited(reminders.cancelForOffer(id));
+        } else {
+          unawaited(reminders.scheduleForFavorite(offer!));
+        }
+      }
       _showMessage(context, _successMessage(type, wasFavorite));
     } else {
       _showMessage(context, controller.error ?? favoritesErrorMessage());

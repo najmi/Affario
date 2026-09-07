@@ -37,7 +37,10 @@ class AffarioApp extends StatelessWidget {
       },
       routes: {
         AppRoutes.shell: (context) => const AppShell(),
-        AppRoutes.search: (context) => const SearchScreen(),
+        AppRoutes.search: (context) => SearchScreen(
+              initialQuery:
+                  ModalRoute.of(context)?.settings.arguments as String?,
+            ),
         AppRoutes.location: (context) => const LocationScreen(),
         AppRoutes.login: (context) => const LoginScreen(),
         AppRoutes.otp: (context) => const OtpScreen(),

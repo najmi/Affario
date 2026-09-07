@@ -62,12 +62,9 @@ export class UsersService {
     });
     const items: unknown[] = [];
     for (const favorite of favorites) {
-      try {
-        items.push(await this.publicApi.offerDetail(favorite.dealId));
-      } catch (error) {
-        if (!(error instanceof NotFoundException)) {
-          throw error;
-        }
+      const offer = await this.publicApi.favoriteOffer(favorite.dealId);
+      if (offer) {
+        items.push(offer);
       }
     }
     return items;
@@ -100,12 +97,9 @@ export class UsersService {
     });
     const items: unknown[] = [];
     for (const favorite of favorites) {
-      try {
-        items.push(await this.publicApi.storeDetail(favorite.storeId));
-      } catch (error) {
-        if (!(error instanceof NotFoundException)) {
-          throw error;
-        }
+      const store = await this.publicApi.favoriteStore(favorite.storeId);
+      if (store) {
+        items.push(store);
       }
     }
     return items;

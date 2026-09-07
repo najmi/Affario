@@ -14,11 +14,11 @@ class PaginationState<T> {
   bool get hasMore => items.length < total;
   int get generation => _generation;
 
-  int reset() {
+  int reset({bool retainItems = false}) {
     _generation += 1;
-    items = const [];
+    if (!retainItems) items = const [];
     page = 0;
-    total = 0;
+    total = retainItems ? items.length : 0;
     isInitialLoading = false;
     isLoadingMore = false;
     nextPageError = null;

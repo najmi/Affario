@@ -214,10 +214,11 @@ class _FavoriteStoreCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isUnavailable = store.availabilityStatus == 'unavailable';
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isUnavailable ? AppColors.surface : Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.line),
       ),
@@ -241,12 +242,27 @@ class _FavoriteStoreCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (context) => StoreDetailsScreen(store: store),
+            onTap: isUnavailable
+                ? null
+                : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (context) => StoreDetailsScreen(store: store),
+                      ),
+                    ),
+          ),
+          if (isUnavailable) ...[
+            const SizedBox(height: 6),
+            const Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                'المتجر غير متاح حاليًا',
+                style: TextStyle(
+                  color: AppColors.muted,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
-          ),
+          ],
           Wrap(
             spacing: 8,
             runSpacing: 8,

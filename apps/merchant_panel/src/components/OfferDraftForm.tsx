@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Category,
@@ -59,7 +59,14 @@ const imageTooLargeMessage =
   "حجم الصورة كبير. يرجى اختيار صورة لا تتجاوز 3MB.";
 const unsupportedImageTypeMessage =
   "صيغة الصورة غير مدعومة. الصيغ المسموحة: JPG, PNG, WEBP.";
-const expiredEndDateMessage = "تاريخ نهاية العرض منتهي، يرجى اختيار تاريخ جديد.";
+const expiredEndDateMessage =
+  "هذا العرض منتهي. حدّث تاريخ النهاية إلى تاريخ اليوم أو تاريخ لاحق قبل إرساله للمراجعة.";
+const startDateBeforeTodayMessage =
+  "لا يمكن أن يكون تاريخ بداية العرض قبل تاريخ اليوم.";
+const endDateBeforeTodayMessage =
+  "لا يمكن أن يكون تاريخ نهاية العرض قبل تاريخ اليوم.";
+const endDateBeforeStartMessage =
+  "يجب أن يكون تاريخ نهاية العرض مساويًا لتاريخ البداية أو بعده.";
 
 export function OfferDraftForm({ offerId }: { offerId?: string }) {
   const router = useRouter();
@@ -87,6 +94,8 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
   const [isSubmittingForReview, setIsSubmittingForReview] = useState(false);
   const [postSubmitSuccess, setPostSubmitSuccess] = useState(false);
   const [actionReasons, setActionReasons] = useState<string[]>([]);
+  const persistedOfferIdRef = useRef<string | undefined>(offerId);
+  const mutationInFlightRef = useRef(false);
 
   const storeCategoryId = store?.categoryId || profile?.store?.categoryId || "";
   const hasStoreCategory = Boolean(storeCategoryId);
@@ -99,6 +108,7 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
   const mainCategory = categories.find((category) => category.id === effectiveCategoryId);
 
   useEffect(() => {
+    persistedOfferIdRef.current = offerId;
     void loadInitialData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offerId]);
@@ -123,6 +133,14 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
   const isOwner = profile?.role === "merchant_owner" || profile?.storeRole === "owner";
   const isLockedOffer = isEdit && !isEditableOffer(loadedOffer?.status);
   const isReadOnly = !isOwner || isLockedOffer || categoryMismatch;
+  const isPausedOffer = loadedOffer?.status === "paused";
+  const isPausedOfferEdited =
+    isPausedOffer && loadedOffer?.pausedHasChanges === true;
+  const hasMeaningfulChange = hasMeaningfulOfferChange(
+    initialForm,
+    form,
+    imageChangedSinceLoad,
+  );
   const offerStatusDisplay = loadedOffer ? merchantOfferStatusDisplay(loadedOffer) : null;
   const rejectionReason = loadedOffer?.status === "rejected" ? rejectionReasonText(loadedOffer) : "";
   const canPickImage = !isReadOnly && !isSaving && !isUploadingImage;
@@ -137,7 +155,23 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
         ? "صورة محفوظة للعرض"
         : "لا توجد صورة محفوظة حالياً";
   const todayInput = todayDateInput();
-  const endDateMin = form.startDate && form.startDate > todayInput ? form.startDate : todayInput;
+  const hasPersistedOffer = Boolean(persistedOfferIdRef.current);
+  const historicalStartDateIsUnchanged =
+    hasPersistedOffer &&
+    Boolean(initialForm?.startDate) &&
+    initialForm!.startDate < todayInput &&
+    form.startDate === initialForm!.startDate;
+  const historicalEndDateIsUnchanged =
+    hasPersistedOffer &&
+    Boolean(initialForm?.endDate) &&
+    initialForm!.endDate < todayInput &&
+    form.endDate === initialForm!.endDate;
+  const startDateMin = historicalStartDateIsUnchanged ? undefined : todayInput;
+  const endDateMin = historicalEndDateIsUnchanged
+    ? undefined
+    : form.startDate && form.startDate > todayInput
+      ? form.startDate
+      : todayInput;
   const readOnlyMessage = !isOwner
     ? "ليس لديك صلاحية تعديل العروض"
     : isLockedOffer
@@ -145,7 +179,13 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
       : categoryMismatch
         ? "تصنيف هذا العرض لا يطابق فئة المتجر."
         : "";
-  const canSave = useMemo(() => !isReadOnly && !isSaving, [isReadOnly, isSaving]);
+  const canSave = useMemo(
+    () =>
+      !isReadOnly &&
+      !isSaving &&
+      (!isPausedOffer || hasMeaningfulChange),
+    [hasMeaningfulChange, isPausedOffer, isReadOnly, isSaving],
+  );
   const reviewReadiness = useMemo(
     () => offerReviewReadiness(form, effectiveCategoryId, Boolean(store?.id || profile?.store?.id)),
     [effectiveCategoryId, form, profile?.store?.id, store?.id],
@@ -179,6 +219,7 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
       setCategories(loadedCategories);
       setBranches(loadedBranches);
       setLoadedOffer(offer);
+      persistedOfferIdRef.current = offer?.id ?? offerId;
       setImageError("");
       setImageMessage("");
 
@@ -221,6 +262,7 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (mutationInFlightRef.current) return;
     setError("");
     setSuccess("");
     setActionReasons([]);
@@ -231,7 +273,16 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
       setActionReasons([readOnlyMessage || "هذا العرض غير قابل للتعديل حالياً."]);
       return;
     }
-    const validationMessage = validateForm(form, effectiveCategoryId);
+    if (isPausedOffer && !hasMeaningfulChange) {
+      setActionReasons(["عدّل بيانات العرض أولاً قبل حفظه."]);
+      return;
+    }
+    const validationMessage = validateForm(
+      form,
+      effectiveCategoryId,
+      initialForm,
+      hasPersistedOffer,
+    );
     if (validationMessage) {
       setActionReasons([validationMessage]);
       setError(validationMessage);
@@ -245,6 +296,7 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
       return;
     }
 
+    mutationInFlightRef.current = true;
     setIsSaving(true);
     try {
       const savedOffer = await saveDraft(session.accessToken);
@@ -254,17 +306,27 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
       setInitialForm(savedForm);
       setForm(savedForm);
       setImageChangedSinceLoad(false);
-      setSuccess("تم حفظ العرض كمسودة. يمكنك إرساله للمراجعة عند اكتمال البيانات المطلوبة.");
-      setShowSubmitNextAction(savedOffer.status === "draft" || savedOffer.status === "needs_edit");
+      setSuccess(
+        isPausedOffer
+          ? "تم حفظ تعديلات العرض المتوقف مؤقتاً. أرسله للمراجعة لتطبيق التعديلات."
+          : "تم حفظ العرض كمسودة. يمكنك إرساله للمراجعة عند اكتمال البيانات المطلوبة.",
+      );
+      setShowSubmitNextAction(
+        savedOffer.status === "draft" ||
+          savedOffer.status === "needs_edit" ||
+          savedOffer.status === "paused",
+      );
       router.refresh();
     } catch (caught) {
       handleActionError(caught);
     } finally {
       setIsSaving(false);
+      mutationInFlightRef.current = false;
     }
   }
 
   async function handleSubmitForReviewFromForm() {
+    if (mutationInFlightRef.current) return;
     setError("");
     setSuccess("");
     setActionReasons([]);
@@ -274,8 +336,21 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
       setActionReasons([readOnlyMessage || "لا يمكن تعديل العرض بعد إرساله للمراجعة أو نشره."]);
       return;
     }
+    if (
+      isPausedOffer &&
+      !isPausedOfferEdited &&
+      !hasMeaningfulChange
+    ) {
+      setActionReasons(["عدّل العرض واحفظ التغييرات أولاً قبل إرساله للمراجعة."]);
+      return;
+    }
 
-    const validationMessage = validateForm(form, effectiveCategoryId);
+    const validationMessage = validateForm(
+      form,
+      effectiveCategoryId,
+      initialForm,
+      hasPersistedOffer,
+    );
     if (validationMessage) {
       setActionReasons([validationMessage]);
       setError(validationMessage);
@@ -295,6 +370,7 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
       return;
     }
 
+    mutationInFlightRef.current = true;
     setIsSubmittingForReview(true);
     try {
       const savedOffer = await saveDraft(session.accessToken);
@@ -315,14 +391,19 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
       handleActionError(caught);
     } finally {
       setIsSubmittingForReview(false);
+      mutationInFlightRef.current = false;
     }
   }
 
   async function saveDraft(token: string): Promise<MerchantOffer> {
     const payload = formToPayload(form, effectiveCategoryId);
-    const savedOffer = offerId
-      ? await merchantApi.updateOffer(token, offerId, payload)
+    const persistedOfferId = persistedOfferIdRef.current;
+    const savedOffer = persistedOfferId
+      ? await merchantApi.updateOffer(token, persistedOfferId, payload)
       : await merchantApi.createOffer(token, payload);
+    if (savedOffer.id) {
+      persistedOfferIdRef.current = savedOffer.id;
+    }
     clearCopiedOfferDraft();
 
     if (selectedImageFile && savedOffer.id) {
@@ -429,8 +510,14 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
 
   return (
     <MerchantLayout
-      title={isEdit ? "تعديل بيانات العرض" : "إضافة عرض جديد"}
-      eyebrow="مسودة عرض للتاجر"
+      title={
+        isPausedOffer
+          ? "تعديل العرض المتوقف مؤقتًا"
+          : isEdit
+            ? "تعديل بيانات العرض"
+            : "إضافة عرض جديد"
+      }
+      eyebrow={isPausedOffer ? "عرض متوقف مؤقتًا" : "مسودة عرض للتاجر"}
     >
       {isLoading ? (
         <section className="card">
@@ -440,7 +527,9 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
         <form className="card form-grid" onSubmit={handleSubmit} noValidate>
           <div className="compact-form-intro">
             <p className="helper">
-              يمكنك حفظ العرض كمسودة أو إرساله للمراجعة عند اكتمال البيانات.
+              {isPausedOffer
+                ? "احفظ التعديلات ثم أرسل العرض للمراجعة لتطبيقها قبل إعادة نشره."
+                : "يمكنك حفظ العرض كمسودة أو إرساله للمراجعة عند اكتمال البيانات."}
             </p>
           </div>
 
@@ -515,7 +604,9 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
                 <p className="helper">أضف صورة واضحة للعرض.</p>
                 <p className="helper">الصيغ المدعومة: JPG, PNG, WEBP.</p>
                 <p className="helper">الحد الأقصى للصورة 3MB.</p>
-                <p className="helper">الصورة موصى بها وليست شرطاً لحفظ المسودة.</p>
+                <p className="helper">
+                  الصورة موصى بها وليست شرطاً لحفظ {isPausedOffer ? "التعديلات" : "المسودة"}.
+                </p>
                 {isReadOnly && isEdit ? (
                   <p className="helper">لا يمكن تغيير صورة العرض في الحالة الحالية.</p>
                 ) : null}
@@ -639,6 +730,7 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
                 id="offer-start-date"
                 name="startDate"
                 type="date"
+                min={startDateMin}
                 value={form.startDate}
                 onChange={(event) => update("startDate", event.target.value)}
                 required
@@ -822,8 +914,16 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
           {showSubmitNextAction && !postSubmitSuccess ? (
             <section className="next-action-panel">
               <div>
-                <strong>تم حفظ العرض كمسودة</strong>
-                <p className="helper">يمكنك إرساله للمراجعة الآن أو تركه كمسودة والعودة لاحقاً.</p>
+                <strong>
+                  {isPausedOffer
+                    ? "تم حفظ تعديلات العرض المتوقف مؤقتًا"
+                    : "تم حفظ العرض كمسودة"}
+                </strong>
+                <p className="helper">
+                  {isPausedOffer
+                    ? "أرسل العرض للمراجعة لتطبيق التعديلات قبل إعادة نشره."
+                    : "يمكنك إرساله للمراجعة الآن أو تركه كمسودة والعودة لاحقاً."}
+                </p>
               </div>
             </section>
           ) : null}
@@ -831,7 +931,13 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
           <div className="actions-row">
             {!isReadOnly ? (
               <button className="primary-button" type="submit" disabled={!canSave || isSaving}>
-                {isSaving ? "جاري الحفظ..." : "حفظ المسودة"}
+                {isSaving
+                  ? "جاري الحفظ..."
+                  : isPausedOffer
+                    ? "حفظ التعديلات"
+                    : loadedOffer?.id
+                      ? "حفظ التعديلات"
+                      : "حفظ المسودة"}
               </button>
             ) : null}
             {!isReadOnly && !postSubmitSuccess ? (
@@ -880,7 +986,13 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
 }
 
 function isEditableOffer(status?: string | null): boolean {
-  return !status || status === "draft" || status === "rejected" || status === "needs_edit";
+  return (
+    !status ||
+    status === "draft" ||
+    status === "rejected" ||
+    status === "needs_edit" ||
+    status === "paused"
+  );
 }
 
 function InlineReasons({ reasons, showLogin }: { reasons: string[]; showLogin: boolean }) {
@@ -1134,7 +1246,12 @@ function formToPayload(form: FormState, categoryId: string): OfferPayload {
   return payload;
 }
 
-function validateForm(form: FormState, categoryId: string): string {
+function validateForm(
+  form: FormState,
+  categoryId: string,
+  initialForm: FormState | null,
+  hasPersistedOffer: boolean,
+): string {
   if (!form.title.trim()) {
     return "عنوان العرض مطلوب.";
   }
@@ -1144,11 +1261,18 @@ function validateForm(form: FormState, categoryId: string): string {
   if (!form.startDate || !form.endDate) {
     return !form.startDate ? "تاريخ بداية العرض مطلوب." : "تاريخ نهاية العرض مطلوب.";
   }
-  if (form.endDate && endOfDay(form.endDate).getTime() < Date.now()) {
-    return expiredEndDateMessage;
+  const today = todayDateInput();
+  const startDateChanged =
+    !hasPersistedOffer || form.startDate !== initialForm?.startDate;
+  const endDateChanged = !hasPersistedOffer || form.endDate !== initialForm?.endDate;
+  if (startDateChanged && form.startDate < today) {
+    return startDateBeforeTodayMessage;
   }
-  if (new Date(form.endDate) <= new Date(form.startDate)) {
-    return "تاريخ نهاية العرض يجب ألا يكون قبل تاريخ البداية.";
+  if (endDateChanged && form.endDate < today) {
+    return endDateBeforeTodayMessage;
+  }
+  if (form.endDate < form.startDate) {
+    return endDateBeforeStartMessage;
   }
   if (!form.discountType) {
     return "نوع الخصم مطلوب.";

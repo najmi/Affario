@@ -12,6 +12,19 @@ import {
   MinLength,
 } from 'class-validator';
 
+export class CategoryOrderDto {
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(10000)
+  sortOrder!: number;
+}
+
+export class CategoryMoveDto {
+  @IsIn(['up', 'down'])
+  direction!: 'up' | 'down';
+}
+
 export class PilotStoreMutationDto {
   @IsString()
   @MinLength(2)

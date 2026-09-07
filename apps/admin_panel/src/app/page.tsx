@@ -7,8 +7,8 @@ import { adminApi, saveAdminSession } from "@/lib/api";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const [identifier, setIdentifier] = useState("superadmin@affario.local");
-  const [password, setPassword] = useState("AffarioAdmin123!");
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 

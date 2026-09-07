@@ -27,12 +27,16 @@ MockDeal offerToMock(PublicOffer offer) {
     area: resolvedArea.displayLocation,
     discountLabel: offer.displayDiscountLabel ??
         (offer.discountValue == null ? '' : '${offer.discountValue!.round()}%'),
-    endsIn: _endsIn(offer.endDate),
+    endsIn: offerExpiryLabel(offer.endDate),
+    endDate: offer.endDate,
+    createdAt: offer.createdAt,
     availabilityNote: safeDisplayText(
       offer.availabilityNote ?? offer.terms,
       fallback:
           '\u064a\u0631\u062c\u0649 \u0627\u0644\u062a\u0623\u0643\u062f \u0645\u0646 \u062a\u0648\u0641\u0631 \u0627\u0644\u0639\u0631\u0636 \u0642\u0628\u0644 \u0627\u0644\u0632\u064a\u0627\u0631\u0629.',
     ),
+    status: offer.status ?? offer.availabilityStatus,
+    pauseReason: offer.pauseReason,
     discountPercent:
         offer.discountType == 'percentage' ? offer.discountValue : null,
     imageUrl: ImageUrlHelper.resolve(offer.imageUrl),
@@ -48,6 +52,15 @@ MockDeal offerToMock(PublicOffer offer) {
     locationAddress: resolvedArea.fullLocation,
     latitude: offer.branch?.latitude,
     longitude: offer.branch?.longitude,
+    nearestBranchId: offer.nearestBranchId,
+    distanceKm: offer.distanceKm,
+    branchScopedBranchId: offer.scope == 'branch' ? offer.branch?.id : null,
+    offerBranchName: offer.scope == 'branch' ? offer.branch?.name : null,
+    offerBranchAddress: offer.scope == 'branch' ? offer.branch?.address : null,
+    isStoreScoped: offer.scope == 'store',
+    navigationBranchId: offer.navigationBranchId ?? offer.branch?.id,
+    navigationLatitude: offer.navigationLatitude ?? offer.branch?.latitude,
+    navigationLongitude: offer.navigationLongitude ?? offer.branch?.longitude,
   );
 }
 
@@ -57,8 +70,12 @@ MockStore storeSummaryToMock(PublicStoreSummary store) {
     name: safeDisplayText(store.nameAr,
         fallback: '\u0645\u062a\u062c\u0631 Affario'),
     category: approvedCategoryLabelFromRaw(store.category?.nameAr),
-    area: safeLocationText(store.address),
-    branches: 0,
+    area: safeLocationText(
+      store.nearestBranchAreaName ??
+          store.matchedBranchAreaName ??
+          store.address,
+    ),
+    branches: store.branchCount,
     hasActiveDeals: store.activeOfferCount > 0,
     logoImageUrl: ImageUrlHelper.resolve(store.logoImageUrl),
     logoThumbnailUrl: ImageUrlHelper.resolve(store.logoThumbnailUrl) ??
@@ -71,6 +88,7 @@ MockStore storeSummaryToMock(PublicStoreSummary store) {
     nearestBranchId: store.nearestBranchId,
     distanceKm: store.distanceKm,
     shareUrl: '/stores/${store.id}',
+    availabilityStatus: store.availabilityStatus,
   );
 }
 
@@ -195,7 +213,7 @@ String _iconFromSlug(String? slug) {
   return 'category';
 }
 
-String _endsIn(String? endDate) {
+String offerExpiryLabel(String? endDate, {DateTime? now}) {
   if (endDate == null || endDate.isEmpty) {
     return '\u0633\u0627\u0631\u064a \u062d\u0627\u0644\u064a\u0627\u064b';
   }
@@ -203,9 +221,12 @@ String _endsIn(String? endDate) {
   if (date == null)
     return '\u0633\u0627\u0631\u064a \u062d\u0627\u0644\u064a\u0627\u064b';
 
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-  final endDay = DateTime(date.year, date.month, date.day);
+  // Public publishability is date-only and uses the backend's UTC day.
+  // Interpret the server's YYYY-MM-DD value in that same calendar system so
+  // a still-publishable offer is never labelled expired on the client.
+  final reference = (now ?? DateTime.now()).toUtc();
+  final today = DateTime.utc(reference.year, reference.month, reference.day);
+  final endDay = DateTime.utc(date.year, date.month, date.day);
   final days = endDay.difference(today).inDays;
 
   if (days < 0)

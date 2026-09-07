@@ -31,6 +31,20 @@ void main() {
     expect(request.minDiscount, isNull);
   });
 
+  test('an explicit category resolves an inferred category token', () {
+    final query = UnifiedSearchQuery.parse('قهوة');
+
+    expect(
+      UnifiedSearchRequestBuilder.build(query, categoryIntentMapped: true).text,
+      isNull,
+    );
+    expect(
+      UnifiedSearchRequestBuilder.build(query, categoryIntentMapped: false)
+          .text,
+      'قهوة',
+    );
+  });
+
   test('extracts a canonical area and removes it from the request text', () {
     final query = UnifiedSearchQuery.parse(
       '\u0643\u0627\u0641\u064a\u0647 \u062d\u064a \u0627\u0644\u0623\u0646\u062f\u0644\u0633',

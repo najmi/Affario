@@ -30,6 +30,18 @@ void main() {
     expect(store.offers, isEmpty);
   });
 
+  test('public offer detail retains a paused state and public-safe reason', () {
+    final offer = PublicOffer.fromJson(const {
+      'id': 'offer-1',
+      'title': 'Offer',
+      'status': 'paused',
+      'pauseReason': 'BACK_SOON',
+    });
+
+    expect(offer.status, 'paused');
+    expect(offer.pauseReason, 'BACK_SOON');
+  });
+
   test('API client parses the Affario envelope and requestId', () async {
     final client = ApiClient(
       httpClient: MockClient(

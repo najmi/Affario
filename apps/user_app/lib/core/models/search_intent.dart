@@ -1,5 +1,6 @@
 import 'category_display_config.dart';
 import '../mock_data/mock_models.dart';
+import '../search/generated_search_intents.dart';
 
 class SearchIntent {
   const SearchIntent({
@@ -20,16 +21,17 @@ class SearchIntent {
     final original = value.trim();
     final discount = _discountSearch(original);
     final textWithoutDiscount = _removeDiscountTokens(original);
-    final contextualCafe = _isContextualCafeSearch(context ?? original);
-    final category = contextualCafe
-        ? categoryVisualForKey('cafes')
-        : categoryVisualForSearchText(textWithoutDiscount);
-    final textWithoutCategory = category == null
+    final definition = _searchIntentDefinition(
+      textWithoutDiscount,
+      context: context ?? original,
+    );
+    final category =
+        definition == null ? null : categoryVisualForKey(definition.key);
+    final textWithoutCategory = definition == null
         ? textWithoutDiscount
         : _removeCategoryTerms(
             textWithoutDiscount,
-            category,
-            removeAmbiguousCafeToken: contextualCafe,
+            definition: definition,
           );
     final cleaned = textWithoutCategory.replaceAll(RegExp(r'\s+'), ' ').trim();
 
@@ -108,19 +110,48 @@ String _removeDiscountTokens(String value) {
 }
 
 String _removeCategoryTerms(
-  String value,
-  CategoryDisplayConfig category, {
-  required bool removeAmbiguousCafeToken,
+  String value, {
+  required SearchIntentDefinition definition,
 }) {
-  var result = removeCategorySearchTerms(value, category);
-  if (removeAmbiguousCafeToken) {
-    result = result
-        .replaceAll(RegExp(r'(^|\s)كافي(\s|$)'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
+  var result = value;
+  final aliases = [
+    ...definition.forcing,
+    ...definition.contextual,
+  ]..sort((a, b) => b.length.compareTo(a.length));
+  for (final alias in aliases) {
+    result = result.replaceAll(
+      RegExp('(^|\\s)${RegExp.escape(alias)}(\\s|\$)', caseSensitive: false),
+      ' ',
+    );
   }
-  return result;
+  return result.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
+
+SearchIntentDefinition? _searchIntentDefinition(
+  String value, {
+  required String context,
+}) {
+  final normalized = normalizeCategoryText(value);
+  final normalizedContext = normalizeCategoryText(context);
+  for (final definition in searchIntentDefinitions) {
+    for (final alias in definition.forcing) {
+      if (_containsIntentPhrase(normalized, normalizeCategoryText(alias))) {
+        return definition;
+      }
+    }
+    for (final alias in definition.contextual) {
+      if (_containsIntentPhrase(normalized, normalizeCategoryText(alias)) &&
+          _isContextualCafeSearch(normalizedContext)) {
+        return definition;
+      }
+    }
+  }
+  return null;
+}
+
+bool _containsIntentPhrase(String value, String phrase) =>
+    value == phrase ||
+    RegExp('(^|\\s)${RegExp.escape(phrase)}(\\s|\$)').hasMatch(value);
 
 bool _isContextualCafeSearch(String value) {
   final normalizedValue = _normalizeDigitsAndPercent(value).toLowerCase();

@@ -20,6 +20,42 @@ class PublicApiService {
         parser: PublicLocationCatalog.fromJson);
   }
 
+  Future<ApiEnvelope<PublicNearbyCategoryFacets>> fetchNearbyCategoryFacets({
+    required double lat,
+    required double lng,
+  }) {
+    return _client.get(
+      '/public/nearby-category-facets',
+      queryParameters: {'lat': lat, 'lng': lng},
+      parser: PublicNearbyCategoryFacets.fromJson,
+    );
+  }
+
+  Future<ApiEnvelope<PublicSearchCategoryAvailabilityResponse>>
+      fetchSearchCategoryAvailability({
+    String? cityId,
+    String? areaId,
+    double? lat,
+    double? lng,
+    String? q,
+    String? categoryId,
+    int? minDiscount,
+  }) {
+    return _client.get(
+      '/public/search/category-availability',
+      queryParameters: {
+        'cityId': cityId,
+        'areaId': areaId,
+        'lat': lat,
+        'lng': lng,
+        'q': _safeSearchText(q),
+        'categoryId': categoryId,
+        'minDiscount': minDiscount,
+      },
+      parser: PublicSearchCategoryAvailabilityResponse.fromJson,
+    );
+  }
+
   Future<ApiEnvelope<PaginatedResult<PublicOffer>>> fetchOffers({
     String? q,
     String? categoryId,
@@ -33,6 +69,9 @@ class PublicApiService {
     bool? endingToday,
     DateTime? dayStartUtc,
     DateTime? dayEndUtc,
+    double? lat,
+    double? lng,
+    bool? nearby,
     int? page,
     int? limit,
     String? sort,
@@ -57,6 +96,9 @@ class PublicApiService {
           'dayStartUtc': dayStartUtc.toUtc().toIso8601String(),
         if ((createdToday == true || endingToday == true) && dayEndUtc != null)
           'dayEndUtc': dayEndUtc.toUtc().toIso8601String(),
+        'lat': lat,
+        'lng': lng,
+        if (nearby == true) 'nearby': true,
         'page': page,
         'limit': limit,
         'sort': sort,
@@ -69,6 +111,20 @@ class PublicApiService {
     return _client.get(
       '/public/offers/${Uri.encodeComponent(id)}',
       parser: PublicOffer.fromJson,
+    );
+  }
+
+  Future<void> recordOfferDetailsOpen(String id) async {
+    await _client.post(
+      '/public/engagement/offers/${Uri.encodeComponent(id)}/details-open',
+      parser: (_) => null,
+    );
+  }
+
+  Future<void> recordOfferDirectionsClick(String id) async {
+    await _client.post(
+      '/public/engagement/offers/${Uri.encodeComponent(id)}/directions-click',
+      parser: (_) => null,
     );
   }
 
@@ -111,6 +167,31 @@ class PublicApiService {
     return _client.get(
       '/public/stores/${Uri.encodeComponent(id)}',
       parser: PublicStore.fromJson,
+    );
+  }
+
+  Future<void> recordStoreDetailsOpen(String id) async {
+    await _client.post(
+      '/public/engagement/stores/${Uri.encodeComponent(id)}/details-open',
+      parser: (_) => null,
+    );
+  }
+
+  Future<void> recordStoreDirectionsClick(String id) async {
+    await _client.post(
+      '/public/engagement/stores/${Uri.encodeComponent(id)}/directions-click',
+      parser: (_) => null,
+    );
+  }
+
+  Future<void> recordSearchZeroResult({
+    required String query,
+    required String scope,
+  }) async {
+    await _client.post(
+      '/public/engagement/search-zero-result',
+      body: {'query': query, 'scope': scope},
+      parser: (_) => null,
     );
   }
 

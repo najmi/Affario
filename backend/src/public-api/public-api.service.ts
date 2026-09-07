@@ -1,18 +1,29 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
-import { CategoriesService } from '../categories/categories.service';
-import { PrismaService } from '../database/prisma.service';
-import { OfferPublishingService } from '../offers/offer-publishing.service';
-import { MediaService } from '../media/media.service';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { Prisma } from "@prisma/client";
+import { CategoriesService } from "../categories/categories.service";
+import { PrismaService } from "../database/prisma.service";
+import { OfferPublishingService } from "../offers/offer-publishing.service";
+import {
+  backendOnlyExactAliases,
+  backendOnlyMultiCategoryAliases,
+  searchIntentDefinitions,
+} from "./generated-search-intents";
+import { MediaService } from "../media/media.service";
 import {
   GeographicCoordinates,
   haversineDistanceKm,
-} from '../common/utils/haversine-distance';
+} from "../common/utils/haversine-distance";
 import {
   PublicLocationQueryDto,
+  PublicNearbyCategoryFacetsQueryDto,
+  PublicSearchCategoryAvailabilityQueryDto,
   PublicOffersQueryDto,
   PublicStoresQueryDto,
-} from './dto/public-query.dto';
+} from "./dto/public-query.dto";
 
 export interface NearestActiveBranchesInput extends GeographicCoordinates {
   storeIds: readonly string[];
@@ -21,6 +32,19 @@ export interface NearestActiveBranchesInput extends GeographicCoordinates {
 export interface NearestActiveBranch {
   storeId: string;
   branchId: string;
+  distanceKm: number;
+}
+
+interface StoreBranchContext {
+  branchId: string;
+  branchName: string;
+  branchAreaId: string | null;
+  branchAreaName: string | null;
+  branchAddress: string | null;
+}
+
+interface NearbyStorePageItem extends StoreBranchContext {
+  id: string;
   distanceKm: number;
 }
 
@@ -33,6 +57,125 @@ export class PublicApiService {
     private readonly media: MediaService,
   ) {}
 
+  async nearbyCategoryFacets(query: PublicNearbyCategoryFacetsQueryDto) {
+    await this.publishing.markExpiredOffers();
+    const today = new Date();
+    const date = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
+    );
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; name: string }>
+    >(Prisma.sql`
+      WITH nearby_offer_categories AS (
+        SELECT deal.category_id
+        FROM deals deal
+        INNER JOIN stores store ON store.id = deal.store_id AND store.status = 'active'
+        INNER JOIN categories category ON category.id = deal.category_id AND category.status = 'active'
+        LEFT JOIN branches assigned_branch ON assigned_branch.id = deal.branch_id
+        JOIN LATERAL (
+          SELECT branch.id
+          FROM branches branch
+          WHERE branch.status = 'active'
+            AND branch.latitude IS NOT NULL AND branch.longitude IS NOT NULL
+            AND branch.latitude BETWEEN -90 AND 90 AND branch.longitude BETWEEN -180 AND 180
+            AND ((deal.branch_id IS NOT NULL AND branch.id = deal.branch_id)
+              OR (deal.branch_id IS NULL AND branch.store_id = deal.store_id))
+          LIMIT 1
+        ) nearest ON true
+        WHERE deal.status = 'active' AND deal.start_date <= ${date}::date AND deal.end_date >= ${date}::date
+          AND (deal.branch_id IS NULL OR deal.scope <> 'branch' OR assigned_branch.status = 'active')
+      ), nearby_store_categories AS (
+        SELECT store.category_id
+        FROM stores store
+        JOIN LATERAL (
+          SELECT branch.id
+          FROM branches branch
+          WHERE branch.store_id = store.id AND branch.status = 'active'
+            AND branch.latitude IS NOT NULL AND branch.longitude IS NOT NULL
+            AND branch.latitude BETWEEN -90 AND 90 AND branch.longitude BETWEEN -180 AND 180
+          LIMIT 1
+        ) nearest ON true
+        WHERE store.status = 'active'
+      ), category_ids AS (
+        SELECT category_id FROM nearby_offer_categories
+        UNION
+        SELECT category_id FROM nearby_store_categories
+      )
+      SELECT category.id, category.name_ar AS name
+      FROM categories category
+      INNER JOIN category_ids ON category_ids.category_id = category.id
+      WHERE category.status = 'active'
+      ORDER BY category.sort_order ASC, category.name_ar ASC
+    `);
+    return { categories: rows };
+  }
+
+  /**
+   * One public, bounded source for the empty General Search category grid.
+   * It delegates counting to the current Offer and Store facet paths so this
+   * response cannot drift from their branch-aware eligibility rules.
+   */
+  async searchCategoryAvailability(
+    query: PublicSearchCategoryAvailabilityQueryDto,
+  ) {
+    await this.assertLocation(query);
+    const nearby = query.lat != null && query.lng != null;
+    if (nearby && (query.cityId || query.areaId)) {
+      throw new BadRequestException(
+        "nearby availability cannot be combined with city or area filters",
+      );
+    }
+
+    const [offerResult, storeResult, categories] = await Promise.all([
+      this.listOffers(
+        Object.assign(new PublicOffersQueryDto(), query, {
+          nearby,
+          page: 1,
+          limit: 1,
+        }),
+      ),
+      this.listStores(
+        Object.assign(new PublicStoresQueryDto(), query, {
+          page: 1,
+          limit: 1,
+        }),
+      ),
+      this.prisma.category.findMany({
+        where: { status: "active" },
+        orderBy: [{ sortOrder: "asc" }, { nameAr: "asc" }],
+        select: { id: true },
+      }),
+    ]);
+    const offerCounts = new Map(
+      offerResult.facets.categories.map((facet) => [facet.id, facet.count]),
+    );
+    const storeCounts = new Map(
+      storeResult.facets.categories.map((facet) => [facet.id, facet.count]),
+    );
+    const areaIds = new Set([
+      ...offerResult.facets.areas.map((facet) => facet.id),
+      ...storeResult.facets.areas.map((facet) => facet.id),
+    ]);
+    const offerAreaCounts = new Map(
+      offerResult.facets.areas.map((facet) => [facet.id, facet.count]),
+    );
+    const storeAreaCounts = new Map(
+      storeResult.facets.areas.map((facet) => [facet.id, facet.count]),
+    );
+    return {
+      categories: categories.map((category) => ({
+        categoryId: category.id,
+        offerCount: offerCounts.get(category.id) ?? 0,
+        storeCount: storeCounts.get(category.id) ?? 0,
+      })),
+      areas: [...areaIds].map((areaId) => ({
+        areaId,
+        offerCount: offerAreaCounts.get(areaId) ?? 0,
+        storeCount: storeAreaCounts.get(areaId) ?? 0,
+      })),
+    };
+  }
+
   async nearestActiveBranchesForStores(
     input: NearestActiveBranchesInput,
   ): Promise<NearestActiveBranch[]> {
@@ -42,7 +185,7 @@ export class PublicApiService {
     const branches = await this.prisma.branch.findMany({
       where: {
         storeId: { in: storeIds },
-        status: 'active',
+        status: "active",
         latitude: { not: null },
         longitude: { not: null },
       },
@@ -66,7 +209,10 @@ export class PublicApiService {
       );
       if (!branchCoordinates) continue;
 
-      const distanceKm = haversineDistanceKm(userCoordinates, branchCoordinates);
+      const distanceKm = haversineDistanceKm(
+        userCoordinates,
+        branchCoordinates,
+      );
       const nearest = nearestByStore.get(branch.storeId);
       if (!nearest || distanceKm < nearest.distanceKm) {
         nearestByStore.set(branch.storeId, {
@@ -87,38 +233,41 @@ export class PublicApiService {
     await this.publishing.markExpiredOffers();
     const [cities, areas, locationCounts] = await Promise.all([
       this.prisma.city.findMany({
-        where: { status: 'active' },
-        orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
+        where: { status: "active" },
+        orderBy: [{ sortOrder: "asc" }, { nameAr: "asc" }],
         select: { id: true, nameAr: true, sortOrder: true },
       }),
       this.prisma.area.findMany({
-        where: { status: 'active' },
-        orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
+        where: { status: "active" },
+        orderBy: [{ sortOrder: "asc" }, { nameAr: "asc" }],
         select: { id: true, cityId: true, nameAr: true },
       }),
       this.activeOfferLocationCounts(),
     ]);
-    const cityCounts = new Map(locationCounts.cities.map((item) => [item.id, item.count]));
-    const areaCounts = new Map(locationCounts.areas.map((item) => [item.id, item.count]));
+    const cityCounts = new Map(
+      locationCounts.cities.map((item) => [item.id, item.count]),
+    );
+    const areaCounts = new Map(
+      locationCounts.areas.map((item) => [item.id, item.count]),
+    );
     return {
       cities: cities.map((city) => ({
         id: city.id,
         name: city.nameAr,
         activeOffersCount: cityCounts.get(city.id) ?? 0,
         areas: areas
-            .filter((area) => area.cityId === city.id)
-            .map((area) => ({
-              id: area.id,
-              name: area.nameAr,
-              activeOffersCount: areaCounts.get(area.id) ?? 0,
-            })),
+          .filter((area) => area.cityId === city.id)
+          .map((area) => ({
+            id: area.id,
+            name: area.nameAr,
+            activeOffersCount: areaCounts.get(area.id) ?? 0,
+          })),
       })),
     };
   }
 
-  private async activeOfferLocationCounts() {
-    const now = new Date();
-    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  private async activeOfferLocationCounts(now = new Date()) {
+    const today = this.publishing.publishingDate(now);
     const publishableOffers = Prisma.sql`
       WITH publishable_offers AS (
         SELECT deal.id, store.city_id AS store_city_id, store.area_id AS store_area_id,
@@ -129,8 +278,8 @@ export class PublicApiService {
         INNER JOIN categories AS category ON category.id = deal.category_id AND category.status = 'active'
         LEFT JOIN branches AS branch ON branch.id = deal.branch_id
         WHERE deal.status = 'active'
-          AND deal.start_date <= ${today}
-          AND deal.end_date >= ${today}
+          AND deal.start_date <= ${today}::date
+          AND deal.end_date >= ${today}::date
           AND (
             deal.branch_id IS NULL
             OR deal.scope <> 'branch'
@@ -162,7 +311,10 @@ export class PublicApiService {
       ),
     ]);
     return {
-      cities: cities.map((item) => ({ id: item.id, count: Number(item.count) })),
+      cities: cities.map((item) => ({
+        id: item.id,
+        count: Number(item.count),
+      })),
       areas: areas.map((item) => ({ id: item.id, count: Number(item.count) })),
     };
   }
@@ -173,34 +325,36 @@ export class PublicApiService {
     const baseWhere = await this.publishing.publishableWhere();
     const locationWhere = await this.offerLocationWhere(query);
     const where = this.andWhere(baseWhere, locationWhere);
-    const [featured, latest, categories, deals, categoryCounts] = await Promise.all([
-      this.prisma.deal.findMany({
-        where: this.andWhere(where, { isFeatured: true }),
-        orderBy: [{ shareCount: 'desc' }, { createdAt: 'desc' }],
-        take: 10,
-      }),
-      this.prisma.deal.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        take: 20,
-      }),
-      this.categories.listCategories(),
-      this.prisma.deal.findMany({
-        where,
-        select: { storeId: true },
-        distinct: ['storeId'],
-      }),
-      this.prisma.deal.groupBy({
-        by: ['categoryId'],
-        where,
-        _count: { _all: true },
-      }),
-    ]);
+    const [featured, latest, categories, deals, categoryCounts] =
+      await Promise.all([
+        this.prisma.deal.findMany({
+          where: this.andWhere(where, { isFeatured: true }),
+          orderBy: [{ shareCount: "desc" }, { createdAt: "desc" }],
+          take: 10,
+        }),
+        this.prisma.deal.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          take: 20,
+        }),
+        this.categories.listCategories(),
+        this.prisma.deal.findMany({
+          where,
+          select: { storeId: true },
+          distinct: ["storeId"],
+        }),
+        this.prisma.deal.groupBy({
+          by: ["categoryId"],
+          where,
+          _count: { _all: true },
+        }),
+      ]);
     const storeIds = deals.map((deal) => deal.storeId);
-    const rankedStoreIds = storeIds.length === 0
-      ? []
-      : (
-          await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    const rankedStoreIds =
+      storeIds.length === 0
+        ? []
+        : (
+            await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
             SELECT id
             FROM stores
             WHERE id IN (${Prisma.join(storeIds.map((id) => Prisma.sql`${id}::uuid`))})
@@ -215,12 +369,13 @@ export class PublicApiService {
               name_ar ASC
             LIMIT 12
           `)
-        ).map((store) => store.id);
-    const fetchedStores = rankedStoreIds.length === 0
-      ? []
-      : await this.prisma.store.findMany({
-          where: { id: { in: rankedStoreIds }, status: 'active' },
-        });
+          ).map((store) => store.id);
+    const fetchedStores =
+      rankedStoreIds.length === 0
+        ? []
+        : await this.prisma.store.findMany({
+            where: { id: { in: rankedStoreIds }, status: "active" },
+          });
     const storesById = new Map(fetchedStores.map((store) => [store.id, store]));
     const stores = rankedStoreIds.flatMap((storeId) => {
       const store = storesById.get(storeId);
@@ -231,7 +386,7 @@ export class PublicApiService {
       hero: null,
       cityContext: query.cityId
         ? await this.prisma.city.findFirst({
-            where: { id: query.cityId, status: 'active' },
+            where: { id: query.cityId, status: "active" },
             select: { id: true, nameAr: true },
           })
         : null,
@@ -240,9 +395,13 @@ export class PublicApiService {
       categories: categories.map((category) => ({
         ...category,
         activeOffersCount:
-            categoryCounts.find((count) => count.categoryId === category.id)?._count._all ?? 0,
+          categoryCounts.find((count) => count.categoryId === category.id)
+            ?._count._all ?? 0,
       })),
-      stores: await Promise.all(stores.map((store) => this.storeSummary(store))),
+      stores: await Promise.all(
+        stores.map((store) => this.storeSummary(store)),
+      ),
+      storesTotal: storeIds.length,
     };
   }
 
@@ -261,6 +420,48 @@ export class PublicApiService {
       this.minimumDiscountWhere(query.minDiscount),
       todayWhere,
     );
+    const nearby = query.sort === "nearby" || query.nearby === true;
+    if (nearby) {
+      if (query.lat == null || query.lng == null) {
+        throw new BadRequestException("nearby sort requires lat and lng");
+      }
+      const nearbyPage = await this.nearbyOfferPage(query);
+      const deals = nearbyPage.items.length
+        ? await this.prisma.deal.findMany({
+            where: { id: { in: nearbyPage.items.map((item) => item.id) } },
+          })
+        : [];
+      const byId = new Map(deals.map((deal) => [deal.id, deal]));
+      const mapped = await this.mapOffers(
+        nearbyPage.items.flatMap((item) => {
+          const deal = byId.get(item.id);
+          return deal ? [deal] : [];
+        }),
+      );
+      const metadataById = new Map(
+        nearbyPage.items.map((item) => [item.id, item]),
+      );
+      return {
+        items: mapped.map((item) => {
+          const metadata = metadataById.get(item.id);
+          return metadata?.nearestBranchId == null ||
+            metadata.distanceKm == null ||
+            metadata.navigationLatitude == null ||
+            metadata.navigationLongitude == null
+            ? item
+            : {
+                ...item,
+                nearestBranchId: metadata.nearestBranchId,
+                distanceKm: metadata.distanceKm,
+                navigationBranchId: metadata.nearestBranchId,
+                navigationLatitude: metadata.navigationLatitude,
+                navigationLongitude: metadata.navigationLongitude,
+              };
+        }),
+        pagination: this.pagination(query.page, query.limit, nearbyPage.total),
+        facets: await this.nearbyOfferFacets(query),
+      };
+    }
     const orderBy = this.offerOrder(query.sort, query.minDiscount);
     const [total, deals] = await Promise.all([
       this.prisma.deal.count({ where }),
@@ -294,20 +495,22 @@ export class PublicApiService {
       todayWhere,
     );
     const categoryCounts = await this.prisma.deal.groupBy({
-      by: ['categoryId'],
+      by: ["categoryId"],
       where: categoryWhere,
       _count: { _all: true },
     });
-    const categoriesTotal = await this.prisma.deal.count({ where: categoryWhere });
+    const categoriesTotal = await this.prisma.deal.count({
+      where: categoryWhere,
+    });
     const categories = await this.prisma.category.findMany({
-      where: { status: 'active' },
-      orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
+      where: { status: "active" },
+      orderBy: [{ sortOrder: "asc" }, { nameAr: "asc" }],
       select: { id: true, nameAr: true },
     });
 
     const areas = await this.prisma.area.findMany({
-      where: { cityId: query.cityId, status: 'active' },
-      orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
+      where: { cityId: query.cityId, status: "active" },
+      orderBy: [{ sortOrder: "asc" }, { nameAr: "asc" }],
       select: { id: true, nameAr: true },
     });
 
@@ -317,7 +520,10 @@ export class PublicApiService {
     const areaQuery = Object.assign(new PublicOffersQueryDto(), query, {
       areaId: undefined,
     });
-    const offerAreaCounts = await this.offerAreaFacetCounts(areaQuery, areas.map((area) => area.id));
+    const offerAreaCounts = await this.offerAreaFacetCounts(
+      areaQuery,
+      areas.map((area) => area.id),
+    );
     const areaCounts = areas.map((area) => ({
       id: area.id,
       name: area.nameAr,
@@ -346,7 +552,58 @@ export class PublicApiService {
     };
   }
 
-  private async storeFacets(query: PublicStoresQueryDto) {
+  private async nearbyOfferFacets(query: PublicOffersQueryDto) {
+    const categoryQuery = Object.assign(new PublicOffersQueryDto(), query, {
+      categoryId: undefined,
+    });
+    const conditions = await this.nearbyOfferConditions(categoryQuery);
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; name: string; count: bigint | number }>
+    >(Prisma.sql`
+      SELECT category.id, category.name_ar AS name, COUNT(DISTINCT deal.id) AS count
+      FROM deals AS deal
+      INNER JOIN stores AS store ON store.id = deal.store_id
+      INNER JOIN categories AS category ON category.id = deal.category_id
+      LEFT JOIN branches AS assigned_branch ON assigned_branch.id = deal.branch_id
+      JOIN LATERAL (
+        SELECT branch.id
+        FROM branches AS branch
+        WHERE branch.status = 'active'
+          AND branch.latitude IS NOT NULL AND branch.longitude IS NOT NULL
+          AND branch.latitude BETWEEN -90 AND 90 AND branch.longitude BETWEEN -180 AND 180
+          AND (
+            (deal.branch_id IS NOT NULL AND branch.id = deal.branch_id)
+            OR (deal.branch_id IS NULL AND branch.store_id = deal.store_id)
+          )
+        LIMIT 1
+      ) nearest ON true
+      WHERE ${Prisma.join(conditions, " AND ")}
+      GROUP BY category.id, category.name_ar
+      ORDER BY category.name_ar ASC
+    `);
+    const categories = (rows ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      count: Number(row.count),
+    }));
+    return {
+      categories,
+      areas: [],
+      categoriesTotal: categories.reduce(
+        (total, category) => total + category.count,
+        0,
+      ),
+      // Manual areas are not a Nearby eligibility context. Omitting them is
+      // preferable to returning the normal location facet counts here.
+      areasTotal: 0,
+    };
+  }
+
+  private async storeFacets(
+    query: PublicStoresQueryDto,
+    qualifyingStoreIds: string[],
+    eligibleStoreIds = qualifyingStoreIds,
+  ) {
     const searchTerms = this.searchTerms(query.q);
     const categoryIds = searchTerms.length
       ? await this.matchingCategoryIds(searchTerms)
@@ -354,48 +611,56 @@ export class PublicApiService {
     const locationIds = searchTerms.length
       ? await this.matchingLocationIds(searchTerms)
       : { cityIds: [], areaIds: [] };
-    const qualifyingStoreIds = await this.qualifyingStoreIds(
-      query.hasOfferMinDiscount,
-      query.hasActiveOffers,
-    );
-
+    const branchSearchStoreIds = searchTerms.length
+      ? [
+          ...new Set(
+            (
+              await this.activeBranchContextsForSearch(
+                searchTerms,
+                locationIds.areaIds,
+                query.cityId,
+              )
+            ).map((branch) => branch.storeId),
+          ),
+        ]
+      : [];
     const baseWhere: Prisma.StoreWhereInput = {
-      status: 'active',
+      status: "active",
       cityId: query.cityId,
-      areaId: query.areaId,
-      id: qualifyingStoreIds == null ? undefined : { in: qualifyingStoreIds },
+      id: { in: eligibleStoreIds },
       isFeatured: query.featured ? true : undefined,
       OR: searchTerms.length
         ? [
             ...this.stringSearch(searchTerms, [
-              'nameAr',
-              'normalizedName',
-              'description',
-              'address',
+              "nameAr",
+              "normalizedName",
+              "description",
+              "address",
             ]),
             { categoryId: { in: categoryIds } },
             { cityId: { in: locationIds.cityIds } },
             { areaId: { in: locationIds.areaIds } },
+            { id: { in: branchSearchStoreIds } },
           ]
         : undefined,
     };
 
     const categoryCounts = await this.prisma.store.groupBy({
-      by: ['categoryId'],
+      by: ["categoryId"],
       where: baseWhere,
       _count: { _all: true },
     });
     const categoriesTotal = await this.prisma.store.count({ where: baseWhere });
     const categories = await this.prisma.category.findMany({
-      where: { status: 'active' },
-      orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
+      where: { status: "active" },
+      orderBy: [{ sortOrder: "asc" }, { nameAr: "asc" }],
       select: { id: true, nameAr: true },
     });
 
     const areas = query.cityId
       ? await this.prisma.area.findMany({
-          where: { cityId: query.cityId, status: 'active' },
-          orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }],
+          where: { cityId: query.cityId, status: "active" },
+          orderBy: [{ sortOrder: "asc" }, { nameAr: "asc" }],
           select: { id: true, nameAr: true },
         })
       : [];
@@ -407,6 +672,7 @@ export class PublicApiService {
       categoryIds,
       locationIds,
       qualifyingStoreIds,
+      branchSearchStoreIds,
     );
     const areaCounts = areas.map((area) => ({
       id: area.id,
@@ -437,12 +703,41 @@ export class PublicApiService {
 
   async offerDetail(id: string) {
     await this.publishing.markExpiredOffers();
-    const where = this.andWhere(await this.publishing.publishableWhere(), { id });
+    const publishableWhere = await this.publishing.publishableWhere();
+    const { status: _activeStatus, ...pausedDetailEligibility } =
+      publishableWhere;
+    const where = {
+      id,
+      OR: [
+        publishableWhere,
+        { ...pausedDetailEligibility, status: "paused" },
+      ],
+    };
     const deal = await this.prisma.deal.findFirst({ where });
     if (!deal) {
       throw new NotFoundException();
     }
     return this.offerResponse(deal, true);
+  }
+
+  async favoriteOffer(id: string) {
+    await this.publishing.markExpiredOffers();
+    const deal = await this.prisma.deal.findUnique({ where: { id } });
+    if (!deal) return null;
+
+    if (deal.status === "active" || deal.status === "paused") {
+      try {
+        return await this.offerDetail(id);
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) throw error;
+      }
+    }
+
+    return {
+      id: deal.id,
+      status: deal.status === "expired" ? "expired" : "unavailable",
+      pauseReason: deal.status === "paused" ? deal.pauseReason : undefined,
+    };
   }
 
   async listStores(query: PublicStoresQueryDto) {
@@ -457,21 +752,47 @@ export class PublicApiService {
       : { cityIds: [], areaIds: [] };
     const qualifyingStoreIds = await this.qualifyingStoreIds(
       query.hasOfferMinDiscount,
-      query.hasActiveOffers,
     );
+    const matchedAreaBranches = query.areaId
+      ? await this.activeBranchContextsForArea(query.cityId!, query.areaId)
+      : [];
+    const searchMatchedBranches = searchTerms.length
+      ? await this.activeBranchContextsForSearch(
+          searchTerms,
+          locationIds.areaIds,
+          query.cityId,
+        )
+      : [];
+    const matchedBranchByStore = new Map<string, StoreBranchContext>();
+    for (const branch of [...matchedAreaBranches, ...searchMatchedBranches]) {
+      if (!matchedBranchByStore.has(branch.storeId)) {
+        matchedBranchByStore.set(branch.storeId, branch);
+      }
+    }
+    const branchSearchStoreIds = [
+      ...new Set(searchMatchedBranches.map((branch) => branch.storeId)),
+    ];
+    const eligibleStoreIds = query.areaId
+      ? qualifyingStoreIds.filter((id) => matchedBranchByStore.has(id))
+      : qualifyingStoreIds;
     const where: Prisma.StoreWhereInput = {
-      status: 'active',
+      status: "active",
       categoryId: query.categoryId,
       cityId: query.cityId,
-      areaId: query.areaId,
-      id: qualifyingStoreIds == null ? undefined : { in: qualifyingStoreIds },
+      id: { in: eligibleStoreIds },
       isFeatured: query.featured ? true : undefined,
       OR: searchTerms.length
         ? [
-            ...this.stringSearch(searchTerms, ['nameAr', 'normalizedName', 'description', 'address']),
+            ...this.stringSearch(searchTerms, [
+              "nameAr",
+              "normalizedName",
+              "description",
+              "address",
+            ]),
             { categoryId: { in: categoryIds } },
             { cityId: { in: locationIds.cityIds } },
             { areaId: { in: locationIds.areaIds } },
+            { id: { in: branchSearchStoreIds } },
           ]
         : undefined,
     };
@@ -482,84 +803,170 @@ export class PublicApiService {
             searchTerms,
             categoryIds,
             locationIds,
-            qualifyingStoreIds,
+            qualifyingStoreIds: eligibleStoreIds,
+            branchSearchStoreIds,
           })
         : null;
     const [total, stores] = await Promise.all([
-      this.prisma.store.count({ where }),
+      nearbyPage
+        ? Promise.resolve(nearbyPage.total)
+        : this.prisma.store.count({ where }),
       nearbyPage
         ? this.prisma.store.findMany({
-            where: { ...where, id: { in: nearbyPage.map((item) => item.id) } },
+            where: {
+              ...where,
+              id: { in: nearbyPage.items.map((item) => item.id) },
+            },
           })
         : this.prisma.store.findMany({
             where,
-            orderBy: [{ isFeatured: 'desc' }, { nameAr: 'asc' }],
+            orderBy: [{ isFeatured: "desc" }, { nameAr: "asc" }],
             skip: (query.page - 1) * query.limit,
             take: query.limit,
           }),
     ]);
 
     const orderedStores = nearbyPage
-      ? nearbyPage.flatMap((item) => {
+      ? nearbyPage.items.flatMap((item) => {
           const store = stores.find((candidate) => candidate.id === item.id);
           return store ? [store] : [];
         })
       : stores;
 
-    const items = await Promise.all(orderedStores.map((store) => this.storeSummary(store)));
-    let nearestByStore: Map<string, NearestActiveBranch> | null = null;
-    if (nearbyPage) {
-      nearestByStore = new Map(
-        nearbyPage.flatMap((item) =>
-          item.nearestBranchId == null || item.distanceKm == null
-            ? []
-            : [[item.id, { storeId: item.id, branchId: item.nearestBranchId, distanceKm: item.distanceKm }]],
-        ),
-      );
-    } else if (query.lat != null && query.lng != null) {
-      nearestByStore = new Map(
-        (
-          await this.nearestActiveBranchesForStores({
-            latitude: query.lat,
-            longitude: query.lng,
-            storeIds: orderedStores.map((store) => store.id),
-          })
-        ).map((nearest) => [nearest.storeId, nearest]),
-      );
-    }
+    const nearbyByStore = new Map(
+      nearbyPage?.items.map((item) => [item.id, item]) ?? [],
+    );
+    const items = await Promise.all(
+      orderedStores.map((store) =>
+        this.storeSummary(store, {
+          matchedBranch: matchedBranchByStore.get(store.id),
+          nearbyBranch: nearbyByStore.get(store.id),
+        }),
+      ),
+    );
 
     return {
-      items: nearestByStore
-        ? items.map((store) => {
-            const nearest = nearestByStore.get(store.id);
-            return nearest
-              ? {
-                  ...store,
-                  nearestBranchId: nearest.branchId,
-                  distanceKm: nearest.distanceKm,
-                }
-              : store;
-          })
-        : items,
+      items,
       pagination: this.pagination(query.page, query.limit, total),
-      facets: await this.storeFacets(query),
+      facets:
+        query.lat != null && query.lng != null
+          ? await this.nearbyStoreFacets(query, qualifyingStoreIds)
+          : await this.storeFacets(query, qualifyingStoreIds, eligibleStoreIds),
+    };
+  }
+
+  private async nearbyStoreFacets(
+    query: PublicStoresQueryDto,
+    qualifyingStoreIds: string[],
+  ) {
+    const searchTerms = this.searchTerms(query.q);
+    const categoryIds = searchTerms.length
+      ? await this.matchingCategoryIds(searchTerms)
+      : [];
+    const locationIds = searchTerms.length
+      ? await this.matchingLocationIds(searchTerms)
+      : { cityIds: [], areaIds: [] };
+    const branchSearchStoreIds = searchTerms.length
+      ? [
+          ...new Set(
+            (
+              await this.activeBranchContextsForSearch(
+                searchTerms,
+                locationIds.areaIds,
+                query.cityId,
+              )
+            ).map((branch) => branch.storeId),
+          ),
+        ]
+      : [];
+    const conditions: Prisma.Sql[] = [Prisma.sql`s."status" = 'active'`];
+    if (query.featured) conditions.push(Prisma.sql`s."is_featured" = true`);
+    conditions.push(this.sqlUuidIn(Prisma.sql`s."id"`, qualifyingStoreIds));
+    if (searchTerms.length) {
+      const matches = searchTerms.flatMap((term) => [
+        Prisma.sql`s."name_ar" ILIKE ${`%${term}%`}`,
+        Prisma.sql`s."normalized_name" ILIKE ${`%${term}%`}`,
+        Prisma.sql`s."description" ILIKE ${`%${term}%`}`,
+        Prisma.sql`s."address" ILIKE ${`%${term}%`}`,
+      ]);
+      if (categoryIds.length) {
+        matches.push(
+          Prisma.sql`s."category_id" IN (${Prisma.join(
+            categoryIds.map((id) => Prisma.sql`${id}::uuid`),
+          )})`,
+        );
+      }
+      if (locationIds.cityIds.length) {
+        matches.push(
+          Prisma.sql`s."city_id" IN (${Prisma.join(
+            locationIds.cityIds.map((id) => Prisma.sql`${id}::uuid`),
+          )})`,
+        );
+      }
+      if (locationIds.areaIds.length) {
+        matches.push(
+          Prisma.sql`s."area_id" IN (${Prisma.join(
+            locationIds.areaIds.map((id) => Prisma.sql`${id}::uuid`),
+          )})`,
+        );
+      }
+      if (branchSearchStoreIds.length) {
+        matches.push(this.sqlUuidIn(Prisma.sql`s."id"`, branchSearchStoreIds));
+      }
+      conditions.push(Prisma.sql`(${Prisma.join(matches, " OR ")})`);
+    }
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; name: string; count: bigint | number }>
+    >(Prisma.sql`
+      SELECT category.id, category.name_ar AS name, COUNT(DISTINCT s.id) AS count
+      FROM stores s
+      INNER JOIN categories category ON category.id = s.category_id
+      JOIN LATERAL (
+        SELECT branch.id
+        FROM branches branch
+        WHERE branch.store_id = s.id AND branch.status = 'active'
+          AND branch.latitude IS NOT NULL AND branch.longitude IS NOT NULL
+          AND branch.latitude BETWEEN -90 AND 90 AND branch.longitude BETWEEN -180 AND 180
+        LIMIT 1
+      ) nearest ON true
+      WHERE ${Prisma.join(conditions, " AND ")}
+      GROUP BY category.id, category.name_ar
+      ORDER BY category.name_ar ASC
+    `);
+    const categories = (rows ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      count: Number(row.count),
+    }));
+    return {
+      categories,
+      areas: [],
+      categoriesTotal: categories.reduce(
+        (total, category) => total + category.count,
+        0,
+      ),
+      areasTotal: 0,
     };
   }
 
   async storeDetail(id: string) {
     await this.publishing.markExpiredOffers();
-    const store = await this.prisma.store.findFirst({ where: { id, status: 'active' } });
+    const store = await this.prisma.store.findFirst({
+      where: { id, status: "active" },
+    });
     if (!store) {
       throw new NotFoundException();
     }
     const [branches, deals] = await Promise.all([
       this.prisma.branch.findMany({
-        where: { storeId: id, status: 'active' },
-        orderBy: { createdAt: 'asc' },
+        where: { storeId: id, status: "active" },
+        orderBy: { createdAt: "asc" },
       }),
       this.prisma.deal.findMany({
-        where: this.andWhere(await this.publishing.publishableWhere(), { storeId: id }),
-        orderBy: { createdAt: 'desc' },
+        where: this.andWhere(await this.publishing.publishableWhere(), {
+          storeId: id,
+        }),
+        orderBy: { createdAt: "desc" },
       }),
     ]);
 
@@ -590,26 +997,45 @@ export class PublicApiService {
     };
   }
 
+  async favoriteStore(id: string) {
+    await this.publishing.markExpiredOffers();
+    const store = await this.prisma.store.findUnique({ where: { id } });
+    if (!store) return null;
+    if (store.status === "active") {
+      return this.storeDetail(id);
+    }
+    return {
+      ...(await this.storeSummary(store)),
+      availabilityStatus: "unavailable",
+    };
+  }
+
   private async nearbyStorePage(input: {
     query: PublicStoresQueryDto;
     searchTerms: string[];
     categoryIds: string[];
     locationIds: { cityIds: string[]; areaIds: string[] };
-    qualifyingStoreIds: string[] | null;
-  }): Promise<Array<{ id: string; nearestBranchId: string | null; distanceKm: number | null }>> {
-    const { query, searchTerms, categoryIds, locationIds, qualifyingStoreIds } = input;
+    qualifyingStoreIds: string[];
+    branchSearchStoreIds: string[];
+  }): Promise<{
+    total: number;
+    items: NearbyStorePageItem[];
+  }> {
+    const {
+      query,
+      searchTerms,
+      categoryIds,
+      locationIds,
+      qualifyingStoreIds,
+      branchSearchStoreIds,
+    } = input;
     const conditions: Prisma.Sql[] = [Prisma.sql`s."status" = 'active'`];
-    if (query.categoryId) conditions.push(Prisma.sql`s."category_id" = ${query.categoryId}::uuid`);
-    if (query.cityId) conditions.push(Prisma.sql`s."city_id" = ${query.cityId}::uuid`);
-    if (query.areaId) conditions.push(Prisma.sql`s."area_id" = ${query.areaId}::uuid`);
+    if (query.categoryId)
+      conditions.push(Prisma.sql`s."category_id" = ${query.categoryId}::uuid`);
+    if (query.cityId)
+      conditions.push(Prisma.sql`s."city_id" = ${query.cityId}::uuid`);
     if (query.featured) conditions.push(Prisma.sql`s."is_featured" = true`);
-    if (qualifyingStoreIds != null) {
-      conditions.push(
-        qualifyingStoreIds.length
-          ? Prisma.sql`s."id" IN (${Prisma.join(qualifyingStoreIds.map((id) => Prisma.sql`${id}::uuid`))})`
-          : Prisma.sql`false`,
-      );
-    }
+    conditions.push(this.sqlUuidIn(Prisma.sql`s."id"`, qualifyingStoreIds));
     if (searchTerms.length) {
       const matches = searchTerms.flatMap((term) => [
         Prisma.sql`s."name_ar" ILIKE ${`%${term}%`}`,
@@ -617,36 +1043,259 @@ export class PublicApiService {
         Prisma.sql`s."description" ILIKE ${`%${term}%`}`,
         Prisma.sql`s."address" ILIKE ${`%${term}%`}`,
       ]);
-      if (categoryIds.length) matches.push(Prisma.sql`s."category_id" IN (${Prisma.join(categoryIds.map((id) => Prisma.sql`${id}::uuid`))})`);
-      if (locationIds.cityIds.length) matches.push(Prisma.sql`s."city_id" IN (${Prisma.join(locationIds.cityIds.map((id) => Prisma.sql`${id}::uuid`))})`);
-      if (locationIds.areaIds.length) matches.push(Prisma.sql`s."area_id" IN (${Prisma.join(locationIds.areaIds.map((id) => Prisma.sql`${id}::uuid`))})`);
-      conditions.push(Prisma.sql`(${Prisma.join(matches, ' OR ')})`);
+      if (categoryIds.length)
+        matches.push(
+          Prisma.sql`s."category_id" IN (${Prisma.join(categoryIds.map((id) => Prisma.sql`${id}::uuid`))})`,
+        );
+      if (locationIds.cityIds.length)
+        matches.push(
+          Prisma.sql`s."city_id" IN (${Prisma.join(locationIds.cityIds.map((id) => Prisma.sql`${id}::uuid`))})`,
+        );
+      if (locationIds.areaIds.length)
+        matches.push(
+          Prisma.sql`s."area_id" IN (${Prisma.join(locationIds.areaIds.map((id) => Prisma.sql`${id}::uuid`))})`,
+        );
+      if (branchSearchStoreIds.length)
+        matches.push(this.sqlUuidIn(Prisma.sql`s."id"`, branchSearchStoreIds));
+      conditions.push(Prisma.sql`(${Prisma.join(matches, " OR ")})`);
     }
 
-    return this.prisma.$queryRaw(Prisma.sql`
-      SELECT s."id", nearest."id" AS "nearestBranchId", nearest."distanceKm"
+    const items = await this.prisma.$queryRaw<NearbyStorePageItem[]>(Prisma.sql`
+      SELECT s."id", nearest."branchId", nearest."branchName",
+        nearest."branchAreaId", nearest."branchAreaName", nearest."branchAddress",
+        nearest."distanceKm"
       FROM "stores" s
-      LEFT JOIN LATERAL (
-        SELECT b."id", 6371.0088 * acos(LEAST(1.0, GREATEST(-1.0,
+      JOIN LATERAL (
+        SELECT b."id" AS "branchId", b."name" AS "branchName",
+          b."area_id" AS "branchAreaId", area."name_ar" AS "branchAreaName",
+          b."address" AS "branchAddress",
+          6371.0088 * acos(LEAST(1.0, GREATEST(-1.0,
           cos(radians(${query.lat!})) * cos(radians(b."latitude"::double precision)) *
           cos(radians(b."longitude"::double precision) - radians(${query.lng!})) +
           sin(radians(${query.lat!})) * sin(radians(b."latitude"::double precision))
         ))) AS "distanceKm"
         FROM "branches" b
+        LEFT JOIN "areas" area ON area."id" = b."area_id"
         WHERE b."store_id" = s."id" AND b."status" = 'active'
           AND b."latitude" IS NOT NULL AND b."longitude" IS NOT NULL
+          AND b."latitude" BETWEEN -90 AND 90 AND b."longitude" BETWEEN -180 AND 180
         ORDER BY "distanceKm" ASC, b."id" ASC
         LIMIT 1
       ) nearest ON true
-      WHERE ${Prisma.join(conditions, ' AND ')}
-      ORDER BY (nearest."distanceKm" IS NULL) ASC, nearest."distanceKm" ASC NULLS LAST,
+      WHERE ${Prisma.join(conditions, " AND ")}
+      ORDER BY nearest."distanceKm" ASC,
         s."is_featured" DESC, s."name_ar" ASC
       OFFSET ${(query.page - 1) * query.limit} LIMIT ${query.limit}
-    `) as Promise<Array<{ id: string; nearestBranchId: string | null; distanceKm: number | null }>>;
+    `);
+    const countRows = await this.prisma.$queryRaw<
+      Array<{ total: bigint | number }>
+    >(Prisma.sql`
+      SELECT COUNT(*) AS total
+      FROM "stores" s
+      JOIN LATERAL (
+        SELECT b."id"
+        FROM "branches" b
+        WHERE b."store_id" = s."id" AND b."status" = 'active'
+          AND b."latitude" IS NOT NULL AND b."longitude" IS NOT NULL
+          AND b."latitude" BETWEEN -90 AND 90 AND b."longitude" BETWEEN -180 AND 180
+        LIMIT 1
+      ) nearest ON true
+      WHERE ${Prisma.join(conditions, " AND ")}
+    `);
+    return { total: Number(countRows[0]?.total ?? 0), items };
   }
 
-  private sqlIn(column: Prisma.Sql, values: Array<string | number>): Prisma.Sql {
-    return values.length ? Prisma.sql`${column} IN (${Prisma.join(values)})` : Prisma.sql`FALSE`;
+  private async nearbyOfferPage(query: PublicOffersQueryDto): Promise<{
+    total: number;
+    items: Array<{
+      id: string;
+      nearestBranchId: string | null;
+      distanceKm: number | null;
+      navigationLatitude: number | null;
+      navigationLongitude: number | null;
+    }>;
+  }> {
+    const conditions = await this.nearbyOfferConditions(query);
+    const pageRows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        nearestBranchId: string | null;
+        distanceKm: number | null;
+        navigationLatitude: number | null;
+        navigationLongitude: number | null;
+      }>
+    >(Prisma.sql`
+      SELECT deal.id, nearest.id AS "nearestBranchId", nearest."distanceKm",
+        nearest."navigationLatitude", nearest."navigationLongitude"
+      FROM deals AS deal
+      INNER JOIN stores AS store ON store.id = deal.store_id
+      INNER JOIN categories AS category ON category.id = deal.category_id
+      LEFT JOIN branches AS assigned_branch ON assigned_branch.id = deal.branch_id
+      JOIN LATERAL (
+        SELECT branch.id,
+          branch.latitude::double precision AS "navigationLatitude",
+          branch.longitude::double precision AS "navigationLongitude",
+          6371.0088 * acos(LEAST(1.0, GREATEST(-1.0,
+            cos(radians(${query.lat!})) * cos(radians(branch.latitude::double precision)) *
+            cos(radians(branch.longitude::double precision) - radians(${query.lng!})) +
+            sin(radians(${query.lat!})) * sin(radians(branch.latitude::double precision))
+          ))) AS "distanceKm"
+        FROM branches AS branch
+        WHERE branch.status = 'active'
+          AND branch.latitude IS NOT NULL AND branch.longitude IS NOT NULL
+          AND branch.latitude BETWEEN -90 AND 90
+          AND branch.longitude BETWEEN -180 AND 180
+          AND (
+            (deal.branch_id IS NOT NULL AND branch.id = deal.branch_id)
+            OR (deal.branch_id IS NULL AND branch.store_id = deal.store_id)
+          )
+        ORDER BY "distanceKm" ASC, branch.id ASC
+        LIMIT 1
+      ) nearest ON true
+      WHERE ${Prisma.join(conditions, " AND ")}
+      ORDER BY ${this.nearbyOfferOrder(query.sort)}
+      OFFSET ${(query.page - 1) * query.limit} LIMIT ${query.limit}
+    `);
+    const countRows = await this.prisma.$queryRaw<
+      Array<{ total: bigint | number }>
+    >(
+      Prisma.sql`
+        SELECT COUNT(*) AS total
+        FROM deals AS deal
+        INNER JOIN stores AS store ON store.id = deal.store_id
+        INNER JOIN categories AS category ON category.id = deal.category_id
+        LEFT JOIN branches AS assigned_branch ON assigned_branch.id = deal.branch_id
+        JOIN LATERAL (
+          SELECT branch.id
+          FROM branches AS branch
+          WHERE branch.status = 'active'
+            AND branch.latitude IS NOT NULL AND branch.longitude IS NOT NULL
+            AND branch.latitude BETWEEN -90 AND 90 AND branch.longitude BETWEEN -180 AND 180
+            AND (
+              (deal.branch_id IS NOT NULL AND branch.id = deal.branch_id)
+              OR (deal.branch_id IS NULL AND branch.store_id = deal.store_id)
+            )
+          LIMIT 1
+        ) nearest ON true
+        WHERE ${Prisma.join(conditions, " AND ")}
+      `,
+    );
+    return { total: Number(countRows[0]?.total ?? 0), items: pageRows };
+  }
+
+  private async nearbyOfferConditions(
+    query: PublicOffersQueryDto,
+  ): Promise<Prisma.Sql[]> {
+    const now = new Date();
+    const today = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    );
+    const conditions: Prisma.Sql[] = [
+      Prisma.sql`deal.status = 'active'`,
+      Prisma.sql`store.status = 'active'`,
+      Prisma.sql`category.status = 'active'`,
+      Prisma.sql`deal.start_date <= ${today}::date`,
+      Prisma.sql`deal.end_date >= ${today}::date`,
+      Prisma.sql`(deal.branch_id IS NULL OR deal.scope <> 'branch' OR assigned_branch.status = 'active')`,
+    ];
+    if (query.categoryId)
+      conditions.push(
+        Prisma.sql`deal.category_id = ${this.sqlUuid(query.categoryId)}`,
+      );
+    if (query.storeId)
+      conditions.push(
+        Prisma.sql`deal.store_id = ${this.sqlUuid(query.storeId)}`,
+      );
+    if (query.branchId)
+      conditions.push(
+        Prisma.sql`deal.branch_id = ${this.sqlUuid(query.branchId)}`,
+      );
+    if (query.minDiscount !== undefined) {
+      conditions.push(Prisma.sql`deal.discount_type = 'percentage'`);
+      conditions.push(Prisma.sql`deal.discount_value >= ${query.minDiscount}`);
+    }
+    if (query.createdToday || query.endingToday) {
+      const start = new Date(query.dayStartUtc!);
+      const end = new Date(query.dayEndUtc!);
+      if (query.createdToday)
+        conditions.push(
+          Prisma.sql`deal.created_at >= ${start} AND deal.created_at < ${end}`,
+        );
+      if (query.endingToday)
+        conditions.push(
+          Prisma.sql`deal.end_date >= ${start} AND deal.end_date < ${end}`,
+        );
+    }
+    if (
+      !query.nearby &&
+      query.sort !== "nearby" &&
+      (query.cityId || query.areaId)
+    ) {
+      const branches = await this.prisma.branch.findMany({
+        where: { cityId: query.cityId, areaId: query.areaId, status: "active" },
+        select: { id: true, storeId: true },
+      });
+      const branchIds = branches.map((branch) => branch.id);
+      const storeIds = [...new Set(branches.map((branch) => branch.storeId))];
+      conditions.push(Prisma.sql`(
+        ${this.sqlUuidIn(Prisma.sql`deal.branch_id`, branchIds)}
+        OR (deal.branch_id IS NULL AND ${this.sqlUuidIn(Prisma.sql`deal.store_id`, storeIds)})
+      )`);
+    }
+    if (query.q) {
+      const searchTerms = this.searchTerms(query.q);
+      const discountValues = this.discountValues(searchTerms);
+      const [stores, categories, subcategories, branches, locationIds] =
+        await Promise.all([
+          this.matchingStoreIds(searchTerms),
+          this.matchingCategoryIds(searchTerms),
+          this.matchingSubcategoryIds(searchTerms),
+          this.matchingBranchIds(searchTerms),
+          this.matchingLocationIds(searchTerms),
+        ]);
+      const matches = [
+        ...[
+          "title",
+          "description",
+          "display_discount_label",
+          "discount_type",
+          "terms",
+          "availability_note",
+        ].flatMap((field) =>
+          this.sqlContains(Prisma.raw(`deal.${field}`), searchTerms),
+        ),
+        this.sqlIn(Prisma.sql`deal.discount_value`, discountValues),
+        this.sqlUuidIn(Prisma.sql`deal.store_id`, stores),
+        this.sqlUuidIn(Prisma.sql`deal.category_id`, categories),
+        this.sqlUuidIn(Prisma.sql`deal.subcategory_id`, subcategories),
+        this.sqlUuidIn(Prisma.sql`deal.branch_id`, branches),
+        this.sqlUuidIn(Prisma.sql`deal.area_id`, locationIds.areaIds),
+      ];
+      conditions.push(Prisma.sql`(${Prisma.join(matches, " OR ")})`);
+    }
+    return conditions;
+  }
+
+  private nearbyOfferOrder(sort: PublicOffersQueryDto["sort"]): Prisma.Sql {
+    if (sort === "latest") {
+      return Prisma.sql`deal.created_at DESC, deal.id DESC`;
+    }
+    if (sort === "highest_discount") {
+      return Prisma.sql`deal.discount_value DESC NULLS LAST, deal.end_date ASC, deal.created_at DESC, deal.id DESC`;
+    }
+    if (sort === "ending_soon") {
+      return Prisma.sql`deal.end_date ASC, deal.created_at DESC, deal.id DESC`;
+    }
+    return Prisma.sql`nearest."distanceKm" ASC, deal.is_featured DESC, deal.end_date ASC, deal.created_at DESC, deal.id ASC`;
+  }
+
+  private sqlIn(
+    column: Prisma.Sql,
+    values: Array<string | number>,
+  ): Prisma.Sql {
+    return values.length
+      ? Prisma.sql`${column} IN (${Prisma.join(values)})`
+      : Prisma.sql`FALSE`;
   }
 
   private sqlUuidIn(column: Prisma.Sql, values: string[]): Prisma.Sql {
@@ -670,17 +1319,20 @@ export class PublicApiService {
     if (!areaIds.length) return new Map();
     const searchTerms = this.searchTerms(query.q);
     const discountValues = this.discountValues(searchTerms);
-    const [stores, categories, subcategories, branches, locationIds] = searchTerms.length
-      ? await Promise.all([
-          this.matchingStoreIds(searchTerms),
-          this.matchingCategoryIds(searchTerms),
-          this.matchingSubcategoryIds(searchTerms),
-          this.matchingBranchIds(searchTerms),
-          this.matchingLocationIds(searchTerms),
-        ])
-      : [[], [], [], [], { cityIds: [], areaIds: [] }];
+    const [stores, categories, subcategories, branches, locationIds] =
+      searchTerms.length
+        ? await Promise.all([
+            this.matchingStoreIds(searchTerms),
+            this.matchingCategoryIds(searchTerms),
+            this.matchingSubcategoryIds(searchTerms),
+            this.matchingBranchIds(searchTerms),
+            this.matchingLocationIds(searchTerms),
+          ])
+        : [[], [], [], [], { cityIds: [], areaIds: [] }];
     const now = new Date();
-    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const today = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    );
     const where: Prisma.Sql[] = [
       Prisma.sql`deal.status = 'active'`,
       Prisma.sql`store.status = 'active'`,
@@ -692,9 +1344,14 @@ export class PublicApiService {
       Prisma.sql`deal.end_date >= ${today}::date`,
       Prisma.sql`(deal.branch_id IS NULL OR deal.scope <> 'branch' OR branch.status = 'active')`,
     ];
-    if (query.categoryId) where.push(Prisma.sql`deal.category_id = ${this.sqlUuid(query.categoryId)}`);
-    if (query.storeId) where.push(Prisma.sql`deal.store_id = ${this.sqlUuid(query.storeId)}`);
-    if (query.branchId) where.push(Prisma.sql`deal.branch_id = ${this.sqlUuid(query.branchId)}`);
+    if (query.categoryId)
+      where.push(
+        Prisma.sql`deal.category_id = ${this.sqlUuid(query.categoryId)}`,
+      );
+    if (query.storeId)
+      where.push(Prisma.sql`deal.store_id = ${this.sqlUuid(query.storeId)}`);
+    if (query.branchId)
+      where.push(Prisma.sql`deal.branch_id = ${this.sqlUuid(query.branchId)}`);
     if (query.minDiscount !== undefined) {
       where.push(Prisma.sql`deal.discount_type = 'percentage'`);
       where.push(Prisma.sql`deal.discount_value >= ${query.minDiscount}`);
@@ -702,13 +1359,26 @@ export class PublicApiService {
     if (query.createdToday || query.endingToday) {
       const start = new Date(query.dayStartUtc!);
       const end = new Date(query.dayEndUtc!);
-      if (query.createdToday) where.push(Prisma.sql`deal.created_at >= ${start} AND deal.created_at < ${end}`);
-      if (query.endingToday) where.push(Prisma.sql`deal.end_date >= ${start} AND deal.end_date < ${end}`);
+      if (query.createdToday)
+        where.push(
+          Prisma.sql`deal.created_at >= ${start} AND deal.created_at < ${end}`,
+        );
+      if (query.endingToday)
+        where.push(
+          Prisma.sql`deal.end_date >= ${start} AND deal.end_date < ${end}`,
+        );
     }
     if (searchTerms.length) {
       const matches = [
-        ...['title', 'description', 'display_discount_label', 'discount_type', 'terms', 'availability_note'].flatMap(
-          (field) => this.sqlContains(Prisma.raw(`deal.${field}`), searchTerms),
+        ...[
+          "title",
+          "description",
+          "display_discount_label",
+          "discount_type",
+          "terms",
+          "availability_note",
+        ].flatMap((field) =>
+          this.sqlContains(Prisma.raw(`deal.${field}`), searchTerms),
         ),
         this.sqlIn(Prisma.sql`deal.discount_value`, discountValues),
         this.sqlUuidIn(Prisma.sql`deal.store_id`, stores),
@@ -717,9 +1387,11 @@ export class PublicApiService {
         this.sqlUuidIn(Prisma.sql`deal.branch_id`, branches),
         this.sqlUuidIn(Prisma.sql`deal.area_id`, locationIds.areaIds),
       ];
-      where.push(Prisma.sql`(${Prisma.join(matches, ' OR ')})`);
+      where.push(Prisma.sql`(${Prisma.join(matches, " OR ")})`);
     }
-    const rows = await this.prisma.$queryRaw<Array<{ id: string; count: bigint | number }>>(
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; count: bigint | number }>
+    >(
       Prisma.sql`
         WITH qualifying_offers AS (
           SELECT deal.id, deal.store_id, deal.branch_id, branch.area_id AS branch_area_id,
@@ -728,7 +1400,7 @@ export class PublicApiService {
           INNER JOIN stores AS store ON store.id = deal.store_id
           INNER JOIN categories AS category ON category.id = deal.category_id
           LEFT JOIN branches AS branch ON branch.id = deal.branch_id
-          WHERE ${Prisma.join(where, ' AND ')}
+          WHERE ${Prisma.join(where, " AND ")}
         ), canonical_offer_areas AS (
           -- An explicitly attached branch is the single canonical location
           -- for that offer. A store-level offer is available through each
@@ -763,37 +1435,50 @@ export class PublicApiService {
     searchTerms: string[],
     categoryIds: string[],
     locationIds: { cityIds: string[]; areaIds: string[] },
-    qualifyingStoreIds: string[] | null,
+    qualifyingStoreIds: string[],
+    branchSearchStoreIds: string[],
   ): Promise<Map<string, number>> {
     if (!areaIds.length) return new Map();
     const where: Prisma.Sql[] = [Prisma.sql`store.status = 'active'`];
-    if (query.cityId) where.push(Prisma.sql`store.city_id = ${this.sqlUuid(query.cityId)}`);
-    if (query.categoryId) where.push(Prisma.sql`store.category_id = ${this.sqlUuid(query.categoryId)}`);
+    if (query.cityId)
+      where.push(Prisma.sql`store.city_id = ${this.sqlUuid(query.cityId)}`);
+    if (query.categoryId)
+      where.push(
+        Prisma.sql`store.category_id = ${this.sqlUuid(query.categoryId)}`,
+      );
     if (query.featured) where.push(Prisma.sql`store.is_featured = true`);
-    if (qualifyingStoreIds !== null) where.push(this.sqlUuidIn(Prisma.sql`store.id`, qualifyingStoreIds));
+    where.push(this.sqlUuidIn(Prisma.sql`store.id`, qualifyingStoreIds));
     if (searchTerms.length) {
       const matches = [
-        ...['name_ar', 'normalized_name', 'description', 'address'].flatMap((field) =>
-          this.sqlContains(Prisma.raw(`store.${field}`), searchTerms),
+        ...["name_ar", "normalized_name", "description", "address"].flatMap(
+          (field) =>
+            this.sqlContains(Prisma.raw(`store.${field}`), searchTerms),
         ),
         this.sqlUuidIn(Prisma.sql`store.category_id`, categoryIds),
         this.sqlUuidIn(Prisma.sql`store.city_id`, locationIds.cityIds),
         this.sqlUuidIn(Prisma.sql`store.area_id`, locationIds.areaIds),
+        this.sqlUuidIn(Prisma.sql`store.id`, branchSearchStoreIds),
       ];
-      where.push(Prisma.sql`(${Prisma.join(matches, ' OR ')})`);
+      where.push(Prisma.sql`(${Prisma.join(matches, " OR ")})`);
     }
-    const rows = await this.prisma.$queryRaw<Array<{ id: string; count: bigint | number }>>(
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; count: bigint | number }>
+    >(
       Prisma.sql`
-        SELECT store.area_id AS id, COUNT(DISTINCT store.id) AS count
+        SELECT branch.area_id AS id, COUNT(DISTINCT store.id) AS count
         FROM stores AS store
-        WHERE ${Prisma.join(where, ' AND ')}
-          AND ${this.sqlUuidIn(Prisma.sql`store.area_id`, areaIds)}
-        GROUP BY store.area_id`,
+        INNER JOIN branches AS branch
+          ON branch.store_id = store.id AND branch.status = 'active'
+        WHERE ${Prisma.join(where, " AND ")}
+          AND ${this.sqlUuidIn(Prisma.sql`branch.area_id`, areaIds)}
+        GROUP BY branch.area_id`,
     );
     return new Map(rows.map((row) => [row.id, Number(row.count)]));
   }
 
-  private async offerFilters(query: PublicOffersQueryDto): Promise<Prisma.DealWhereInput> {
+  private async offerFilters(
+    query: PublicOffersQueryDto,
+  ): Promise<Prisma.DealWhereInput> {
     const locationWhere = await this.offerLocationWhere(query);
     if (!query.q) {
       return this.andWhere(locationWhere, {
@@ -804,19 +1489,14 @@ export class PublicApiService {
     }
     const searchTerms = this.searchTerms(query.q);
     const discountValues = this.discountValues(searchTerms);
-    const [
-      stores,
-      categories,
-      subcategories,
-      branches,
-      locationIds,
-    ] = await Promise.all([
-      this.matchingStoreIds(searchTerms),
-      this.matchingCategoryIds(searchTerms),
-      this.matchingSubcategoryIds(searchTerms),
-      this.matchingBranchIds(searchTerms),
-      this.matchingLocationIds(searchTerms),
-    ]);
+    const [stores, categories, subcategories, branches, locationIds] =
+      await Promise.all([
+        this.matchingStoreIds(searchTerms),
+        this.matchingCategoryIds(searchTerms),
+        this.matchingSubcategoryIds(searchTerms),
+        this.matchingBranchIds(searchTerms),
+        this.matchingLocationIds(searchTerms),
+      ]);
 
     return this.andWhere(locationWhere, {
       categoryId: query.categoryId,
@@ -824,14 +1504,16 @@ export class PublicApiService {
       branchId: query.branchId,
       OR: [
         ...this.stringSearch(searchTerms, [
-          'title',
-          'description',
-          'displayDiscountLabel',
-          'discountType',
-          'terms',
-          'availabilityNote',
+          "title",
+          "description",
+          "displayDiscountLabel",
+          "discountType",
+          "terms",
+          "availabilityNote",
         ]),
-        ...discountValues.map((value) => ({ discountValue: { equals: value } })),
+        ...discountValues.map((value) => ({
+          discountValue: { equals: value },
+        })),
         { storeId: { in: stores } },
         { categoryId: { in: categories } },
         { subcategoryId: { in: subcategories } },
@@ -844,7 +1526,7 @@ export class PublicApiService {
   private minimumDiscountWhere(minDiscount?: number): Prisma.DealWhereInput {
     if (minDiscount === undefined) return {};
     return {
-      discountType: 'percentage',
+      discountType: "percentage",
       discountValue: { gte: minDiscount },
     };
   }
@@ -868,26 +1550,22 @@ export class PublicApiService {
     }
     return {
       createdAt: query.createdToday
-          ? { gte: startOfDay, lt: startOfNextDay }
-          : undefined,
+        ? { gte: startOfDay, lt: startOfNextDay }
+        : undefined,
       endDate: query.endingToday
-          ? { gte: startOfDay, lt: startOfNextDay }
-          : undefined,
+        ? { gte: startOfDay, lt: startOfNextDay }
+        : undefined,
     };
   }
 
-  private async qualifyingStoreIds(
-    minDiscount?: number,
-    hasActiveOffers?: boolean,
-  ): Promise<string[] | null> {
-    if (minDiscount === undefined && !hasActiveOffers) return null;
+  private async qualifyingStoreIds(minDiscount?: number): Promise<string[]> {
     const deals = await this.prisma.deal.findMany({
       where: this.andWhere(
         await this.publishing.publishableWhere(),
         this.minimumDiscountWhere(minDiscount),
       ),
       select: { storeId: true },
-      distinct: ['storeId'],
+      distinct: ["storeId"],
     });
     return deals.map((deal) => deal.storeId);
   }
@@ -900,9 +1578,14 @@ export class PublicApiService {
     const locationIds = await this.matchingLocationIds(searchTerms);
     const stores = await this.prisma.store.findMany({
       where: {
-        status: 'active',
+        status: "active",
         OR: [
-          ...this.stringSearch(searchTerms, ['nameAr', 'normalizedName', 'description', 'address']),
+          ...this.stringSearch(searchTerms, [
+            "nameAr",
+            "normalizedName",
+            "description",
+            "address",
+          ]),
           { categoryId: { in: categoryIds } },
           { cityId: { in: locationIds.cityIds } },
           { areaId: { in: locationIds.areaIds } },
@@ -919,22 +1602,24 @@ export class PublicApiService {
     }
     const categories = await this.prisma.category.findMany({
       where: {
-        status: 'active',
-        OR: this.stringSearch(searchTerms, ['nameAr', 'slug']),
+        status: "active",
+        OR: this.stringSearch(searchTerms, ["nameAr", "slug"]),
       },
       select: { id: true },
     });
     return categories.map((category) => category.id);
   }
 
-  private async matchingSubcategoryIds(searchTerms: string[]): Promise<string[]> {
+  private async matchingSubcategoryIds(
+    searchTerms: string[],
+  ): Promise<string[]> {
     if (!searchTerms.length) {
       return [];
     }
     const subcategories = await this.prisma.subcategory.findMany({
       where: {
-        status: 'active',
-        OR: this.stringSearch(searchTerms, ['nameAr', 'slug']),
+        status: "active",
+        OR: this.stringSearch(searchTerms, ["nameAr", "slug"]),
       },
       select: { id: true },
     });
@@ -948,9 +1633,9 @@ export class PublicApiService {
     const locationIds = await this.matchingLocationIds(searchTerms);
     const branches = await this.prisma.branch.findMany({
       where: {
-        status: 'active',
+        status: "active",
         OR: [
-          ...this.stringSearch(searchTerms, ['name', 'address']),
+          ...this.stringSearch(searchTerms, ["name", "address"]),
           { cityId: { in: locationIds.cityIds } },
           { areaId: { in: locationIds.areaIds } },
         ],
@@ -969,15 +1654,15 @@ export class PublicApiService {
     const [cities, areas] = await Promise.all([
       this.prisma.city.findMany({
         where: {
-          status: 'active',
-          OR: this.stringSearch(searchTerms, ['nameAr']),
+          status: "active",
+          OR: this.stringSearch(searchTerms, ["nameAr"]),
         },
         select: { id: true },
       }),
       this.prisma.area.findMany({
         where: {
-          status: 'active',
-          OR: this.stringSearch(searchTerms, ['nameAr']),
+          status: "active",
+          OR: this.stringSearch(searchTerms, ["nameAr"]),
         },
         select: { id: true },
       }),
@@ -991,11 +1676,12 @@ export class PublicApiService {
   private stringSearch<T extends string>(
     searchTerms: string[],
     fields: T[],
-  ): Array<Record<T, { contains: string; mode: 'insensitive' }>> {
-    return searchTerms.flatMap((term) =>
-      fields.map((field) => ({
-        [field]: { contains: term, mode: 'insensitive' },
-      })) as Array<Record<T, { contains: string; mode: 'insensitive' }>>,
+  ): Array<Record<T, { contains: string; mode: "insensitive" }>> {
+    return searchTerms.flatMap(
+      (term) =>
+        fields.map((field) => ({
+          [field]: { contains: term, mode: "insensitive" },
+        })) as Array<Record<T, { contains: string; mode: "insensitive" }>>,
     );
   }
 
@@ -1006,7 +1692,8 @@ export class PublicApiService {
     }
     const terms = new Set<string>([
       normalized,
-      normalized.replace(/[%٪]/g, '').trim(),
+      normalized.replace(/[%٪]/g, "").trim(),
+      ...normalized.split(" ").filter((token) => token.length >= 2),
     ]);
     for (const term of [...terms]) {
       for (const synonym of this.searchSynonyms(term)) {
@@ -1017,30 +1704,49 @@ export class PublicApiService {
   }
 
   private normalizeSearch(value?: string): string {
-    return (value ?? '')
+    return (value ?? "")
       .trim()
-      .replace(/[٠-٩]/g, (digit) => `${'٠١٢٣٤٥٦٧٨٩'.indexOf(digit)}`)
-      .replace(/[۰-۹]/g, (digit) => `${'۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)}`)
-      .replace(/٪/g, '%')
-      .replace(/[أإآ]/g, 'ا')
-      .replace(/ى/g, 'ي')
-      .replace(/ة/g, 'ه')
-      .replace(/\s+/g, ' ');
+      .replace(/[٠-٩]/g, (digit) => `${"٠١٢٣٤٥٦٧٨٩".indexOf(digit)}`)
+      .replace(/[۰-۹]/g, (digit) => `${"۰۱۲۳۴۵۶۷۸۹".indexOf(digit)}`)
+      .replace(/٪/g, "%")
+      .replace(/[أإآ]/g, "ا")
+      .replace(/ى/g, "ي")
+      .replace(/ة/g, "ه")
+      .replace(/[\u064B-\u065F\u0670]/g, "")
+      .replace(/ـ/g, "")
+      .replace(/[^\p{L}\p{N}%]+/gu, " ")
+      .replace(/\s+/g, " ");
+  }
+
+  normalizeSearchForAnalytics(value: string): string {
+    return this.normalizeSearch(value);
   }
 
   private searchSynonyms(term: string): string[] {
-    const groups = [
-      ['قهوة', 'قهوه', 'كوفي', 'كافيه', 'مقهى', 'مقهي', 'مقاهي', 'مطاعم ومقاهي', 'مطاعم', 'كافيهات'],
-      ['مطعم', 'مطاعم', 'اكل', 'أكل', 'ماكولات', 'مأكولات', 'وجبات'],
-      ['تسوق', 'سوبر', 'سوبرماركت', 'مواد غذائية', 'بقالة', 'بقاله', 'تسوق'],
-      ['جمال', 'عنايه', 'عناية', 'صالون', 'تجميل', 'سبا'],
-      ['طرابلس', 'tripoli'],
-    ];
     const normalizedTerm = this.normalizeSearch(term);
-    const matched = groups.find((group) =>
-      group.some((item) => this.normalizeSearch(item) === normalizedTerm),
+    const exactAliases = Object.entries(backendOnlyExactAliases).find(
+      ([alias]) => this.normalizeSearch(alias) === normalizedTerm,
     );
-    return matched ?? [];
+    if (exactAliases) return [...exactAliases[1]];
+    const matchingDefinition = searchIntentDefinitions.find((definition) =>
+      [
+        ...definition.forcing,
+        ...(definition.contextual ?? []),
+        ...definition.expand,
+      ].some(
+        (alias) => this.normalizeSearch(alias) === normalizedTerm,
+      ),
+    );
+    if (matchingDefinition) return [...matchingDefinition.expand, matchingDefinition.slug];
+
+    const multiCategory = Object.entries(backendOnlyMultiCategoryAliases).find(
+      ([alias]) => this.normalizeSearch(alias) === normalizedTerm,
+    );
+    if (!multiCategory) return [];
+    return multiCategory[1].flatMap((key) => {
+      const definition = searchIntentDefinitions.find((item) => item.key === key);
+      return definition == null ? [] : [definition.slug, ...definition.expand];
+    });
   }
 
   private discountValues(searchTerms: string[]): number[] {
@@ -1068,7 +1774,7 @@ export class PublicApiService {
       where: {
         cityId: query.cityId,
         areaId: query.areaId,
-        status: 'active',
+        status: "active",
       },
       select: { id: true, storeId: true },
     });
@@ -1076,7 +1782,12 @@ export class PublicApiService {
       OR: [
         // An attached branch is authoritative. Store-level offers are
         // available through active matching branches of their store.
-        { branchId: null, storeId: { in: [...new Set(branches.map((branch) => branch.storeId))] } },
+        {
+          branchId: null,
+          storeId: {
+            in: [...new Set(branches.map((branch) => branch.storeId))],
+          },
+        },
         { branchId: { in: branches.map((branch) => branch.id) } },
       ],
     };
@@ -1088,7 +1799,7 @@ export class PublicApiService {
     }
     if (query.cityId) {
       const city = await this.prisma.city.findFirst({
-        where: { id: query.cityId, status: 'active' },
+        where: { id: query.cityId, status: "active" },
         select: { id: true },
       });
       if (!city) {
@@ -1100,7 +1811,7 @@ export class PublicApiService {
         where: {
           id: query.areaId,
           cityId: query.cityId,
-          status: 'active',
+          status: "active",
         },
         select: { id: true },
       });
@@ -1111,25 +1822,32 @@ export class PublicApiService {
   }
 
   private async mapOffers(
-    deals: Awaited<ReturnType<PrismaService['deal']['findMany']>>,
+    deals: Awaited<ReturnType<PrismaService["deal"]["findMany"]>>,
   ) {
     return Promise.all(deals.map((deal) => this.offerResponse(deal)));
   }
 
   private async offerResponse(
-    deal: Awaited<ReturnType<PrismaService['deal']['findFirstOrThrow']>>,
+    deal: Awaited<ReturnType<PrismaService["deal"]["findFirstOrThrow"]>>,
     detail = false,
   ) {
     const [store, branch, category, image] = await Promise.all([
       this.prisma.store.findUniqueOrThrow({ where: { id: deal.storeId } }),
-      deal.branchId ? this.prisma.branch.findUnique({ where: { id: deal.branchId } }) : null,
-      this.prisma.category.findUniqueOrThrow({ where: { id: deal.categoryId } }),
+      deal.branchId
+        ? this.prisma.branch.findUnique({ where: { id: deal.branchId } })
+        : null,
+      this.prisma.category.findUniqueOrThrow({
+        where: { id: deal.categoryId },
+      }),
       this.prisma.dealImage.findFirst({
-        where: { dealId: deal.id, status: 'uploaded' },
-        orderBy: { createdAt: 'desc' },
+        where: { dealId: deal.id, status: "uploaded" },
+        orderBy: { createdAt: "desc" },
       }),
     ]);
-    const logo = await this.media.storeMediaUrls(store.logoImageId, 'store_logo');
+    const logo = await this.media.storeMediaUrls(
+      store.logoImageId,
+      "store_logo",
+    );
     return {
       id: deal.id,
       title: deal.title,
@@ -1169,8 +1887,11 @@ export class PublicApiService {
       priceAfter: this.number(deal.priceAfter),
       startDate: deal.startDate.toISOString().slice(0, 10),
       endDate: deal.endDate.toISOString().slice(0, 10),
+      createdAt: deal.createdAt.toISOString(),
       terms: detail ? deal.terms : undefined,
       availabilityNote: detail ? deal.availabilityNote : undefined,
+      status: detail ? deal.status : undefined,
+      pauseReason: detail && deal.status === "paused" ? deal.pauseReason : undefined,
       isFeatured: deal.isFeatured,
       popularity: deal.viewsCount + deal.shareCount + deal.saveCount,
       shareUrl: detail ? `/offers/${deal.id}` : undefined,
@@ -1179,18 +1900,27 @@ export class PublicApiService {
   }
 
   private async storeSummary(
-    store: Awaited<ReturnType<PrismaService['store']['findFirstOrThrow']>>,
+    store: Awaited<ReturnType<PrismaService["store"]["findFirstOrThrow"]>>,
+    context: {
+      matchedBranch?: StoreBranchContext;
+      nearbyBranch?: NearbyStorePageItem;
+    } = {},
   ) {
     const category = await this.prisma.category.findUnique({
       where: { id: store.categoryId },
       select: { id: true, nameAr: true, slug: true, icon: true },
     });
-    const activeOfferCount = await this.prisma.deal.count({
-      where: this.andWhere(await this.publishing.publishableWhere(), { storeId: store.id }),
-    });
-    const [logo, cover] = await Promise.all([
-      this.media.storeMediaUrls(store.logoImageId, 'store_logo'),
-      this.media.storeMediaUrls(store.coverImageId, 'store_cover'),
+    const [activeOfferCount, branchCount, logo, cover] = await Promise.all([
+      this.prisma.deal.count({
+        where: this.andWhere(await this.publishing.publishableWhere(), {
+          storeId: store.id,
+        }),
+      }),
+      this.prisma.branch.count({
+        where: { storeId: store.id, status: "active" },
+      }),
+      this.media.storeMediaUrls(store.logoImageId, "store_logo"),
+      this.media.storeMediaUrls(store.coverImageId, "store_cover"),
     ]);
     return {
       id: store.id,
@@ -1207,28 +1937,140 @@ export class PublicApiService {
       address: store.address,
       isFeatured: store.isFeatured,
       activeOfferCount,
+      branchCount,
+      ...(context.matchedBranch && {
+        matchedBranchId: context.matchedBranch.branchId,
+        matchedBranchName: context.matchedBranch.branchName,
+        matchedBranchAreaId: context.matchedBranch.branchAreaId,
+        matchedBranchAreaName: context.matchedBranch.branchAreaName,
+        matchedBranchAddress: context.matchedBranch.branchAddress,
+      }),
+      ...(context.nearbyBranch && {
+        nearestBranchId: context.nearbyBranch.branchId,
+        nearestBranchName: context.nearbyBranch.branchName,
+        nearestBranchAreaId: context.nearbyBranch.branchAreaId,
+        nearestBranchAreaName: context.nearbyBranch.branchAreaName,
+        nearestBranchAddress: context.nearbyBranch.branchAddress,
+        distanceKm: context.nearbyBranch.distanceKm,
+      }),
     };
   }
 
+  private async activeBranchContextsForArea(
+    cityId: string,
+    areaId: string,
+  ): Promise<Array<StoreBranchContext & { storeId: string }>> {
+    const [area, branches] = await Promise.all([
+      this.prisma.area.findUnique({
+        where: { id: areaId },
+        select: { nameAr: true },
+      }),
+      this.prisma.branch.findMany({
+        where: { cityId, areaId, status: "active" },
+        orderBy: { id: "asc" },
+        select: {
+          id: true,
+          storeId: true,
+          name: true,
+          areaId: true,
+          address: true,
+        },
+      }),
+    ]);
+    return branches.map((branch) => ({
+      storeId: branch.storeId,
+      branchId: branch.id,
+      branchName: branch.name,
+      branchAreaId: branch.areaId,
+      branchAreaName: area?.nameAr ?? null,
+      branchAddress: branch.address,
+    }));
+  }
+
+  private async activeBranchContextsForSearch(
+    searchTerms: string[],
+    areaIds: string[],
+    cityId?: string,
+  ): Promise<Array<StoreBranchContext & { storeId: string }>> {
+    const branches = await this.prisma.branch.findMany({
+      where: {
+        status: "active",
+        cityId,
+        OR: [
+          ...searchTerms.flatMap((term) => [
+            { name: { contains: term, mode: "insensitive" as const } },
+            { address: { contains: term, mode: "insensitive" as const } },
+          ]),
+          ...(areaIds.length ? [{ areaId: { in: areaIds } }] : []),
+        ],
+      },
+      orderBy: { id: "asc" },
+      select: {
+        id: true,
+        storeId: true,
+        name: true,
+        areaId: true,
+        address: true,
+      },
+    });
+    const areaIdsForNames = [
+      ...new Set(
+        branches.flatMap((branch) => (branch.areaId ? [branch.areaId] : [])),
+      ),
+    ];
+    const areas = areaIdsForNames.length
+      ? await this.prisma.area.findMany({
+          where: { id: { in: areaIdsForNames } },
+          select: { id: true, nameAr: true },
+        })
+      : [];
+    const areaNames = new Map(areas.map((area) => [area.id, area.nameAr]));
+    return branches.map((branch) => ({
+      storeId: branch.storeId,
+      branchId: branch.id,
+      branchName: branch.name,
+      branchAreaId: branch.areaId,
+      branchAreaName: branch.areaId
+        ? (areaNames.get(branch.areaId) ?? null)
+        : null,
+      branchAddress: branch.address,
+    }));
+  }
+
   private offerOrder(
-    sort: PublicOffersQueryDto['sort'],
+    sort: PublicOffersQueryDto["sort"],
     minDiscount?: number,
   ): Prisma.DealOrderByWithRelationInput[] {
-    if (sort === 'ending_soon') {
-      return [{ endDate: 'asc' }, { createdAt: 'desc' }, { id: 'asc' }];
+    if (sort === "ending_soon") {
+      return [{ endDate: "asc" }, { createdAt: "desc" }, { id: "desc" }];
     }
-    if (sort === 'popular') {
-      return [{ viewsCount: 'desc' }, { shareCount: 'desc' }, { saveCount: 'desc' }, { id: 'asc' }];
+    if (sort === "popular") {
+      return [
+        { viewsCount: "desc" },
+        { shareCount: "desc" },
+        { saveCount: "desc" },
+        { id: "asc" },
+      ];
     }
-    if (sort === 'highest_discount') {
+    if (sort === "highest_discount") {
       // The persisted discount value is the only truthful cross-type numeric field;
       // fixed amounts and percentages are not normalized or claimed comparable.
-      return [{ discountValue: 'desc' }, { endDate: 'asc' }, { createdAt: 'desc' }, { id: 'asc' }];
+      return [
+        { discountValue: "desc" },
+        { endDate: "asc" },
+        { createdAt: "desc" },
+        { id: "desc" },
+      ];
     }
     if (minDiscount !== undefined) {
-      return [{ discountValue: 'desc' }, { createdAt: 'desc' }, { endDate: 'asc' }, { id: 'asc' }];
+      return [
+        { discountValue: "desc" },
+        { createdAt: "desc" },
+        { endDate: "asc" },
+        { id: "asc" },
+      ];
     }
-    return [{ createdAt: 'desc' }, { id: 'asc' }];
+    return [{ createdAt: "desc" }, { id: "desc" }];
   }
 
   private andWhere(

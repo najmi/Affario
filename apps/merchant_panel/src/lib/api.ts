@@ -64,7 +64,10 @@ export type MerchantStore = {
   coverCardImageUrl?: string | null;
 };
 
-export type StoreProfilePayload = Pick<MerchantStore, "nameAr" | "description" | "address" | "phone" | "whatsapp" | "openingHours">;
+export type StoreProfilePayload = Pick<
+  MerchantStore,
+  "nameAr" | "description" | "address" | "phone" | "whatsapp" | "openingHours"
+>;
 
 export type MerchantBranch = {
   id?: string;
@@ -111,6 +114,11 @@ export type MerchantOffer = {
   endDate?: string | null;
   terms?: string | null;
   availabilityNote?: string | null;
+  pauseReason?: string | null;
+  pausedAt?: string | null;
+  pausedHasChanges?: boolean | null;
+  canReactivate?: boolean | null;
+  reactivationBlockReason?: string | null;
   rejectionReason?: string | null;
   merchantVisibleReviewNote?: string | null;
   imageId?: string | null;
@@ -122,19 +130,38 @@ export type MerchantOffer = {
   branch?: { name?: string | null; address?: string | null } | null;
 };
 
+export const pauseReasonOptions = [
+  { value: "OUT_OF_STOCK", label: "نفدت الكمية مؤقتاً" },
+  { value: "TEMPORARILY_UNAVAILABLE", label: "غير متاح مؤقتاً" },
+  { value: "UPDATING_OFFER", label: "يتم تحديث العرض" },
+  { value: "BACK_SOON", label: "سيعود العرض قريباً" },
+  { value: "PAUSED_BY_STORE", label: "إيقاف مؤقت من المتجر" },
+] as const;
+
+export type PauseReason = (typeof pauseReasonOptions)[number]["value"];
+
 export type MerchantOfferStatusDisplay = {
   label: string;
   tone: "success" | "warning" | "danger" | "neutral";
   helper: string;
 };
 
-export function merchantOfferStatusDisplay(offer: MerchantOffer): MerchantOfferStatusDisplay {
+export type MerchantPerformance = {
+  offerDetailsOpens: number;
+  storeDetailsOpens: number;
+  directionsClicks: number;
+};
+
+export function merchantOfferStatusDisplay(
+  offer: MerchantOffer,
+): MerchantOfferStatusDisplay {
   const status = offer.status ?? "";
   if (status === "draft") {
     return {
       label: "مسودة",
       tone: "warning",
-      helper: "يمكنك تعديل العرض وحفظه كمسودة أو إرساله للمراجعة عند اكتمال البيانات المطلوبة.",
+      helper:
+        "يمكنك تعديل العرض وحفظه كمسودة أو إرساله للمراجعة عند اكتمال البيانات المطلوبة.",
     };
   }
   if (status === "pending_review" || status === "pending") {
@@ -158,6 +185,13 @@ export function merchantOfferStatusDisplay(offer: MerchantOffer): MerchantOfferS
       helper: "راجع ملاحظة Affario ثم عدل العرض أو انسخه كعرض جديد.",
     };
   }
+  if (status === "paused") {
+    return {
+      label: "متوقف مؤقتاً",
+      tone: "neutral",
+      helper: "تم إيقاف هذا العرض مؤقتاً ولن يظهر للمستخدمين.",
+    };
+  }
   if (status === "expired") {
     return expiredOfferDisplay();
   }
@@ -171,7 +205,9 @@ export function merchantOfferStatusDisplay(offer: MerchantOffer): MerchantOfferS
   };
 }
 
-function approvedOfferDisplay(offer: MerchantOffer): MerchantOfferStatusDisplay {
+function approvedOfferDisplay(
+  offer: MerchantOffer,
+): MerchantOfferStatusDisplay {
   const now = new Date();
   const startDate = parseOfferDate(offer.startDate);
   const endDate = parseOfferDate(offer.endDate, true);
@@ -186,7 +222,12 @@ function approvedOfferDisplay(offer: MerchantOffer): MerchantOfferStatusDisplay 
       helper: "تمت الموافقة على العرض وسيظهر للمستخدمين عند تاريخ البداية.",
     };
   }
-  if (startDate && endDate && startDate.getTime() <= now.getTime() && endDate.getTime() >= now.getTime()) {
+  if (
+    startDate &&
+    endDate &&
+    startDate.getTime() <= now.getTime() &&
+    endDate.getTime() >= now.getTime()
+  ) {
     return {
       label: "تم النشر",
       tone: "success",
@@ -204,7 +245,8 @@ function expiredOfferDisplay(): MerchantOfferStatusDisplay {
   return {
     label: "منتهي",
     tone: "neutral",
-    helper: "انتهى هذا العرض. يمكنك نسخه كعرض جديد وتحديث التواريخ ثم إرساله للمراجعة.",
+    helper:
+      "انتهى هذا العرض. يمكنك نسخه كعرض جديد وتحديث التواريخ ثم إرساله للمراجعة.",
   };
 }
 
@@ -387,6 +429,10 @@ export const merchantApi = {
     return request<MerchantStore>("/merchant/store", { token });
   },
 
+  performance(token: string) {
+    return request<MerchantPerformance>("/merchant/performance", { token });
+  },
+
   branches(token: string) {
     return request<MerchantBranch[]>("/merchant/branches", { token });
   },
@@ -400,25 +446,34 @@ export const merchantApi = {
   },
 
   updateBranch(token: string, id: string, payload: Partial<BranchPayload>) {
-    return request<MerchantBranch>(`/merchant/branches/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      token,
-      body: JSON.stringify(payload),
-    });
+    return request<MerchantBranch>(
+      `/merchant/branches/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        token,
+        body: JSON.stringify(payload),
+      },
+    );
   },
 
   deactivateBranch(token: string, id: string) {
-    return request<MerchantBranch>(`/merchant/branches/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-      token,
-    });
+    return request<MerchantBranch>(
+      `/merchant/branches/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        token,
+      },
+    );
   },
 
   activateBranch(token: string, id: string) {
-    return request<MerchantBranch>(`/merchant/branches/${encodeURIComponent(id)}/activate`, {
-      method: "PATCH",
-      token,
-    });
+    return request<MerchantBranch>(
+      `/merchant/branches/${encodeURIComponent(id)}/activate`,
+      {
+        method: "PATCH",
+        token,
+      },
+    );
   },
 
   offers(token: string) {
@@ -426,7 +481,10 @@ export const merchantApi = {
   },
 
   offer(token: string, id: string) {
-    return request<MerchantOffer>(`/merchant/offers/${encodeURIComponent(id)}`, { token });
+    return request<MerchantOffer>(
+      `/merchant/offers/${encodeURIComponent(id)}`,
+      { token },
+    );
   },
 
   createOffer(token: string, payload: OfferPayload) {
@@ -438,44 +496,101 @@ export const merchantApi = {
   },
 
   updateOffer(token: string, id: string, payload: Partial<OfferPayload>) {
-    return request<MerchantOffer>(`/merchant/offers/${encodeURIComponent(id)}`, {
+    return request<MerchantOffer>(
+      `/merchant/offers/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        token,
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  submitOffer(token: string, id: string) {
+    return request<MerchantOffer>(
+      `/merchant/offers/${encodeURIComponent(id)}/submit`,
+      {
+        method: "PATCH",
+        token,
+      },
+    );
+  },
+
+  pauseOffer(token: string, id: string, reason: PauseReason) {
+    return request<MerchantOffer>(
+      `/merchant/offers/${encodeURIComponent(id)}/status`,
+      {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({ status: "paused", reason }),
+      },
+    );
+  },
+
+  reactivateOffer(token: string, id: string) {
+    return request<MerchantOffer>(
+      `/merchant/offers/${encodeURIComponent(id)}/status`,
+      {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({ status: "active" }),
+      },
+    );
+  },
+
+  updateStore(token: string, payload: StoreProfilePayload) {
+    return request<MerchantStore>("/merchant/store", {
       method: "PATCH",
       token,
       body: JSON.stringify(payload),
     });
   },
 
-  submitOffer(token: string, id: string) {
-    return request<MerchantOffer>(`/merchant/offers/${encodeURIComponent(id)}/submit`, {
-      method: "PATCH",
-      token,
-    });
-  },
-
-  updateStore(token: string, payload: StoreProfilePayload) {
-    return request<MerchantStore>("/merchant/store", { method: "PATCH", token, body: JSON.stringify(payload) });
-  },
-
-  uploadStoreImage(token: string, file: File, purpose: "store_logo" | "store_cover") {
+  uploadStoreImage(
+    token: string,
+    file: File,
+    purpose: "store_logo" | "store_cover",
+  ) {
     const form = new FormData();
     form.append("purpose", purpose);
     form.append("file", file);
     return uploadRequest<MediaUploadResponse>("/media/uploads", form, token);
   },
 
-  updateStoreMedia(token: string, payload: { logoImageId?: string | null; coverImageId?: string | null }) {
-    return request<MerchantStore>("/merchant/store/media", { method: "PATCH", token, body: JSON.stringify(payload) });
+  updateStoreMedia(
+    token: string,
+    payload: { logoImageId?: string | null; coverImageId?: string | null },
+  ) {
+    return request<MerchantStore>("/merchant/store/media", {
+      method: "PATCH",
+      token,
+      body: JSON.stringify(payload),
+    });
   },
 
-  processStoreImage(token: string, payload: { sourceMediaId: string; purpose: "store_logo" | "store_cover"; crop?: { x: number; y: number; width: number; height: number } }) {
-    return request<MerchantStore>("/merchant/store/media/process", { method: "POST", token, body: JSON.stringify(payload) });
+  processStoreImage(
+    token: string,
+    payload: {
+      sourceMediaId: string;
+      purpose: "store_logo" | "store_cover";
+      crop?: { x: number; y: number; width: number; height: number };
+    },
+  ) {
+    return request<MerchantStore>("/merchant/store/media/process", {
+      method: "POST",
+      token,
+      body: JSON.stringify(payload),
+    });
   },
 
   deleteDraftOffer(token: string, id: string) {
-    return request<{ id: string; status: string }>(`/merchant/offers/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-      token,
-    });
+    return request<{ id: string; status: string }>(
+      `/merchant/offers/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        token,
+      },
+    );
   },
 
   uploadOfferImage(token: string, file: File) {
@@ -486,11 +601,14 @@ export const merchantApi = {
   },
 
   attachOfferImage(token: string, offerId: string, imageId: string) {
-    return request<MerchantOffer>(`/merchant/offers/${encodeURIComponent(offerId)}/media`, {
-      method: "PATCH",
-      token,
-      body: JSON.stringify({ imageId }),
-    });
+    return request<MerchantOffer>(
+      `/merchant/offers/${encodeURIComponent(offerId)}/media`,
+      {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({ imageId }),
+      },
+    );
   },
 
   categories() {
@@ -502,37 +620,51 @@ export const merchantApi = {
   },
 
   submitStoreIntake(payload: Record<string, unknown>) {
-    return request<{ id: string; status: string; message?: string }>("/pilot-intake/store-submissions", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
+    return request<{ id: string; status: string; message?: string }>(
+      "/pilot-intake/store-submissions",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
   },
 
   merchantSubmissions(token: string) {
-    return request<MerchantPilotSubmission[]>("/pilot-merchant/submissions", { token });
+    return request<MerchantPilotSubmission[]>("/pilot-merchant/submissions", {
+      token,
+    });
   },
 
   submitMerchantStoreIntake(token: string, payload: Record<string, unknown>) {
-    return request<{ id: string; status: string; message?: string }>("/pilot-merchant/store-submissions", {
-      method: "POST",
-      token,
-      body: JSON.stringify(payload),
-    });
+    return request<{ id: string; status: string; message?: string }>(
+      "/pilot-merchant/store-submissions",
+      {
+        method: "POST",
+        token,
+        body: JSON.stringify(payload),
+      },
+    );
   },
 
   submitMerchantOfferIntake(token: string, payload: Record<string, unknown>) {
-    return request<{ id: string; status: string; message?: string }>("/pilot-merchant/offer-submissions", {
-      method: "POST",
-      token,
-      body: JSON.stringify(payload),
-    });
+    return request<{ id: string; status: string; message?: string }>(
+      "/pilot-merchant/offer-submissions",
+      {
+        method: "POST",
+        token,
+        body: JSON.stringify(payload),
+      },
+    );
   },
 
   submitOfferIntake(payload: Record<string, unknown>) {
-    return request<{ id: string; status: string; message?: string }>("/pilot-intake/offer-submissions", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
+    return request<{ id: string; status: string; message?: string }>(
+      "/pilot-intake/offer-submissions",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
   },
 
   subcategories(categoryId: string) {

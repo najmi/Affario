@@ -2,14 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/AdminLayout";
-import { adminApi, readAdminSession } from "@/lib/api";
+import { AdminAnalytics, adminApi, readAdminSession } from "@/lib/api";
 
 export default function AdminAnalyticsPage() {
-  const [metrics, setMetrics] = useState({
-    stores: 0,
-    activeOffers: 0,
-    pendingSubmissions: 0,
-  });
+  const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -19,29 +15,41 @@ export default function AdminAnalyticsPage() {
       return;
     }
     adminApi
-      .opsDashboard(session.accessToken)
-      .then(setMetrics)
+      .opsAnalytics(session.accessToken)
+      .then(setAnalytics)
       .catch(() => setError("تعذر تحميل الإحصائيات."));
   }, []);
 
   return (
-    <AdminLayout title="الإحصائيات" eyebrow="مؤشرات MVP فقط">
+    <AdminLayout title="الإحصائيات" eyebrow="مؤشرات تشغيلية">
       <div className="grid">
         {error ? <p className="error-message">{error}</p> : null}
-        <section className="metrics-grid">
-          <Metric label="المتاجر النشطة" value={metrics.stores} />
-          <Metric label="العروض النشطة" value={metrics.activeOffers} />
-          <Metric label="الطلبات بانتظار المراجعة" value={metrics.pendingSubmissions} />
-        </section>
-        <section className="card controlled-placeholder">
-          <h2>لا توجد تحليلات متقدمة في هذا الإصدار</h2>
-          <p className="helper">
-            تعرض هذه الصفحة أرقاما تشغيلية بسيطة فقط من البيانات المتاحة حاليا.
-          </p>
-        </section>
+        {analytics ? <>
+          <section className="metrics-grid">
+            <Metric label="فتح العروض" value={analytics.summary.offerDetailsOpens} />
+            <Metric label="فتح المتجر" value={analytics.summary.storeDetailsOpens} />
+            <Metric label="طلبات الاتجاه" value={analytics.summary.directionsClicks} />
+          </section>
+          <section className="card">
+            <h2>أداء المتاجر</h2>
+            <table className="data-table"><thead><tr><th>المتجر</th><th>فتح العروض</th><th>فتح المتجر</th><th>طلبات الاتجاه</th></tr></thead><tbody>
+              {analytics.stores.map((store) => <tr key={store.storeId}><td>{store.storeName}</td><td>{store.offerDetailsOpens}</td><td>{store.storeDetailsOpens}</td><td>{store.directionsClicks}</td></tr>)}
+            </tbody></table>
+          </section>
+          <section className="card">
+            <h2>عمليات بحث بدون نتائج</h2>
+            {analytics.zeroResultSearches.length === 0 ? <p className="helper">لا توجد بيانات بعد.</p> : <table className="data-table"><thead><tr><th>العبارة</th><th>النطاق</th><th>العدد</th></tr></thead><tbody>
+              {analytics.zeroResultSearches.map((item) => <tr key={`${item.scope}-${item.query}`}><td>{item.query}</td><td>{scopeLabel(item.scope)}</td><td>{item.count}</td></tr>)}
+            </tbody></table>}
+          </section>
+        </> : !error ? <p className="helper">جاري تحميل الإحصائيات...</p> : null}
       </div>
     </AdminLayout>
   );
+}
+
+function scopeLabel(scope: "GENERAL" | "OFFERS" | "STORES") {
+  return scope === "GENERAL" ? "عام" : scope === "OFFERS" ? "عروض" : "متاجر";
 }
 
 function Metric({ label, value }: { label: string; value: number }) {

@@ -79,6 +79,75 @@ class PublicLocationCatalog {
   final List<PublicCity> cities;
 }
 
+class PublicSearchCategoryAvailability {
+  const PublicSearchCategoryAvailability({
+    required this.categoryId,
+    required this.offerCount,
+    required this.storeCount,
+  });
+
+  factory PublicSearchCategoryAvailability.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicSearchCategoryAvailability(
+      categoryId: _string(value['categoryId']) ?? '',
+      offerCount: _nonNegativeInt(value['offerCount']),
+      storeCount: _nonNegativeInt(value['storeCount']),
+    );
+  }
+
+  final String categoryId;
+  final int offerCount;
+  final int storeCount;
+
+  bool get hasContent => offerCount > 0 || storeCount > 0;
+}
+
+class PublicSearchAreaAvailability {
+  const PublicSearchAreaAvailability({
+    required this.areaId,
+    required this.offerCount,
+    required this.storeCount,
+  });
+
+  factory PublicSearchAreaAvailability.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicSearchAreaAvailability(
+      areaId: _string(value['areaId']) ?? '',
+      offerCount: _nonNegativeInt(value['offerCount']),
+      storeCount: _nonNegativeInt(value['storeCount']),
+    );
+  }
+
+  final String areaId;
+  final int offerCount;
+  final int storeCount;
+
+  int get combinedCount => offerCount + storeCount;
+  bool get hasContent => combinedCount > 0;
+}
+
+class PublicSearchCategoryAvailabilityResponse {
+  const PublicSearchCategoryAvailabilityResponse({
+    required this.categories,
+    required this.areas,
+  });
+
+  factory PublicSearchCategoryAvailabilityResponse.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicSearchCategoryAvailabilityResponse(
+      categories: _list(value['categories'])
+          .map(PublicSearchCategoryAvailability.fromJson)
+          .toList(growable: false),
+      areas: _list(value['areas'])
+          .map(PublicSearchAreaAvailability.fromJson)
+          .toList(growable: false),
+    );
+  }
+
+  final List<PublicSearchCategoryAvailability> categories;
+  final List<PublicSearchAreaAvailability> areas;
+}
+
 class StoreSuggestionResult {
   const StoreSuggestionResult(
       {required this.id, required this.status, required this.requestCount});
@@ -159,6 +228,7 @@ class PublicHomeResponse {
     this.latestOffers = const [],
     this.categories = const [],
     this.stores = const [],
+    this.storesTotal,
   });
 
   factory PublicHomeResponse.fromJson(Object? json) {
@@ -179,6 +249,9 @@ class PublicHomeResponse {
       stores: _list(value['stores'])
           .map(PublicStoreSummary.fromJson)
           .toList(growable: false),
+      storesTotal: value['storesTotal'] == null
+          ? null
+          : _nonNegativeInt(value['storesTotal']),
     );
   }
 
@@ -188,6 +261,7 @@ class PublicHomeResponse {
   final List<PublicOffer> latestOffers;
   final List<Category> categories;
   final List<PublicStoreSummary> stores;
+  final int? storesTotal;
 }
 
 class PublicOffer {
@@ -207,14 +281,23 @@ class PublicOffer {
     this.priceAfter,
     this.startDate,
     this.endDate,
+    this.createdAt,
     this.terms,
     this.availabilityNote,
+    this.status,
+    this.availabilityStatus,
+    this.pauseReason,
     this.isFeatured = false,
     this.popularity = 0,
     this.imageId,
     this.imageUrl,
     this.shareUrl,
     this.deepLink,
+    this.nearestBranchId,
+    this.distanceKm,
+    this.navigationBranchId,
+    this.navigationLatitude,
+    this.navigationLongitude,
   });
 
   factory PublicOffer.fromJson(Object? json) {
@@ -243,14 +326,23 @@ class PublicOffer {
       priceAfter: _double(value['priceAfter']),
       startDate: _string(value['startDate']),
       endDate: _string(value['endDate']),
+      createdAt: _string(value['createdAt']),
       terms: _string(value['terms']),
       availabilityNote: _string(value['availabilityNote']),
+      status: _string(value['status']),
+      availabilityStatus: _string(value['availabilityStatus']),
+      pauseReason: _string(value['pauseReason']),
       isFeatured: _bool(value['isFeatured']),
       popularity: _int(value['popularity']),
       imageId: _firstImageId(value),
       imageUrl: _firstImageUrl(value),
       shareUrl: _string(value['shareUrl']),
       deepLink: _string(value['deepLink']),
+      nearestBranchId: _string(value['nearestBranchId']),
+      distanceKm: _double(value['distanceKm']),
+      navigationBranchId: _string(value['navigationBranchId']),
+      navigationLatitude: _double(value['navigationLatitude']),
+      navigationLongitude: _double(value['navigationLongitude']),
     );
   }
 
@@ -269,14 +361,23 @@ class PublicOffer {
   final double? priceAfter;
   final String? startDate;
   final String? endDate;
+  final String? createdAt;
   final String? terms;
   final String? availabilityNote;
+  final String? status;
+  final String? availabilityStatus;
+  final String? pauseReason;
   final bool isFeatured;
   final int popularity;
   final String? imageId;
   final String? imageUrl;
   final String? shareUrl;
   final String? deepLink;
+  final String? nearestBranchId;
+  final double? distanceKm;
+  final String? navigationBranchId;
+  final double? navigationLatitude;
+  final double? navigationLongitude;
 }
 
 class PublicStore {
@@ -295,6 +396,7 @@ class PublicStore {
     this.address,
     this.isFeatured = false,
     this.activeOfferCount = 0,
+    this.branchCount = 0,
     this.description,
     this.latitude,
     this.longitude,
@@ -326,6 +428,7 @@ class PublicStore {
       address: _string(value['address']),
       isFeatured: _bool(value['isFeatured']),
       activeOfferCount: _int(value['activeOfferCount']),
+      branchCount: _int(value['branchCount']),
       description: _string(value['description']),
       latitude: _double(value['latitude']),
       longitude: _double(value['longitude']),
@@ -356,6 +459,7 @@ class PublicStore {
   final String? address;
   final bool isFeatured;
   final int activeOfferCount;
+  final int branchCount;
   final String? description;
   final double? latitude;
   final double? longitude;
@@ -382,10 +486,21 @@ class PublicStoreSummary {
     this.cityId,
     this.areaId,
     this.address,
+    this.matchedBranchId,
+    this.matchedBranchName,
+    this.matchedBranchAreaId,
+    this.matchedBranchAreaName,
+    this.matchedBranchAddress,
     this.nearestBranchId,
+    this.nearestBranchName,
+    this.nearestBranchAreaId,
+    this.nearestBranchAreaName,
+    this.nearestBranchAddress,
     this.distanceKm,
     this.isFeatured = false,
     this.activeOfferCount = 0,
+    this.branchCount = 0,
+    this.availabilityStatus,
   });
 
   factory PublicStoreSummary.fromJson(Object? json) {
@@ -405,10 +520,21 @@ class PublicStoreSummary {
       cityId: _string(value['cityId']),
       areaId: _string(value['areaId']),
       address: _string(value['address']),
+      matchedBranchId: _string(value['matchedBranchId']),
+      matchedBranchName: _string(value['matchedBranchName']),
+      matchedBranchAreaId: _string(value['matchedBranchAreaId']),
+      matchedBranchAreaName: _string(value['matchedBranchAreaName']),
+      matchedBranchAddress: _string(value['matchedBranchAddress']),
       nearestBranchId: _string(value['nearestBranchId']),
+      nearestBranchName: _string(value['nearestBranchName']),
+      nearestBranchAreaId: _string(value['nearestBranchAreaId']),
+      nearestBranchAreaName: _string(value['nearestBranchAreaName']),
+      nearestBranchAddress: _string(value['nearestBranchAddress']),
       distanceKm: _double(value['distanceKm']),
       isFeatured: _bool(value['isFeatured']),
       activeOfferCount: _int(value['activeOfferCount']),
+      branchCount: _nonNegativeInt(value['branchCount']),
+      availabilityStatus: _string(value['availabilityStatus']),
     );
   }
 
@@ -424,10 +550,21 @@ class PublicStoreSummary {
   final String? cityId;
   final String? areaId;
   final String? address;
+  final String? matchedBranchId;
+  final String? matchedBranchName;
+  final String? matchedBranchAreaId;
+  final String? matchedBranchAreaName;
+  final String? matchedBranchAddress;
   final String? nearestBranchId;
+  final String? nearestBranchName;
+  final String? nearestBranchAreaId;
+  final String? nearestBranchAreaName;
+  final String? nearestBranchAddress;
   final double? distanceKm;
   final bool isFeatured;
   final int activeOfferCount;
+  final int branchCount;
+  final String? availabilityStatus;
 }
 
 class Category {
@@ -639,6 +776,21 @@ class PublicFacets {
   final List<PublicFacetOption> areas;
   final int categoriesTotal;
   final int areasTotal;
+}
+
+class PublicNearbyCategoryFacets {
+  const PublicNearbyCategoryFacets({this.categories = const []});
+
+  factory PublicNearbyCategoryFacets.fromJson(Object? json) {
+    final value = _map(json);
+    return PublicNearbyCategoryFacets(
+      categories: _list(value['categories'])
+          .map(PublicFacetOption.fromJson)
+          .toList(growable: false),
+    );
+  }
+
+  final List<PublicFacetOption> categories;
 }
 
 class PageInfo {

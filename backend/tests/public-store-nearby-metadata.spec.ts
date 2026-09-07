@@ -24,12 +24,28 @@ function createService(nearbyPage: unknown[] = []) {
     {} as never,
   );
   jest.spyOn(service as any, 'assertLocation').mockResolvedValue(undefined);
-  jest.spyOn(service as any, 'qualifyingStoreIds').mockResolvedValue(null);
+  jest.spyOn(service as any, 'qualifyingStoreIds').mockResolvedValue(
+    stores.map((store) => store.id),
+  );
   jest.spyOn(service as any, 'storeFacets').mockResolvedValue({});
-  jest.spyOn(service as any, 'storeSummary').mockImplementation(async (store: unknown) => {
-    const summary = store as { id: string; nameAr: string };
-    return { id: summary.id, nameAr: summary.nameAr };
-  });
+  jest.spyOn(service as any, 'storeSummary').mockImplementation(
+    async (store: unknown, context: unknown) => {
+      const summary = store as { id: string; nameAr: string };
+      const nearby = (context as { nearbyBranch?: Record<string, unknown> })
+        .nearbyBranch;
+      return {
+        id: summary.id,
+        nameAr: summary.nameAr,
+        ...(nearby && {
+          nearestBranchId: nearby.branchId,
+          nearestBranchName: nearby.branchName,
+          nearestBranchAreaName: nearby.branchAreaName,
+          nearestBranchAddress: nearby.branchAddress,
+          distanceKm: nearby.distanceKm,
+        }),
+      };
+    },
+  );
   return { queryRaw, service };
 }
 
@@ -49,22 +65,45 @@ describe('public store nearby metadata', () => {
 
   it('adds nearest branch metadata once for the full ordered store result', async () => {
     const { queryRaw, service } = createService([
-      { id: 'store-b', nearestBranchId: 'branch-b', distanceKm: 0.1 },
-      { id: 'store-a', nearestBranchId: 'branch-a', distanceKm: 0.3 },
-      { id: 'store-without-branch', nearestBranchId: null, distanceKm: null },
+      {
+        id: 'store-b',
+        branchId: 'branch-b',
+        branchName: 'Branch B',
+        branchAreaId: 'area-b',
+        branchAreaName: 'Area B',
+        branchAddress: 'Address B',
+        distanceKm: 0.1,
+      },
+      {
+        id: 'store-a',
+        branchId: 'branch-a',
+        branchName: 'Branch A',
+        branchAreaId: 'area-a',
+        branchAreaName: 'Area A',
+        branchAddress: 'Address A',
+        distanceKm: 0.3,
+      },
     ]);
 
     const result = await service.listStores(query({ lat: 32.8872, lng: 13.1913 }));
 
-    expect(result.items.map((store) => store.id)).toEqual(stores.map((store) => store.id));
-    expect(result.items[0]).toMatchObject({ nearestBranchId: 'branch-b' });
+    expect(result.items.map((store) => store.id)).toEqual(['store-b', 'store-a']);
+    expect(result.items[0]).toMatchObject({
+      nearestBranchId: 'branch-b',
+      nearestBranchName: 'Branch B',
+      nearestBranchAreaName: 'Area B',
+      nearestBranchAddress: 'Address B',
+    });
     expect((result.items[0] as { distanceKm?: number }).distanceKm).toEqual(
       expect.any(Number),
     );
-    expect(result.items[1]).toMatchObject({ nearestBranchId: 'branch-a' });
-    expect(result.items[2]).not.toHaveProperty('nearestBranchId');
-    expect(result.items[2]).not.toHaveProperty('distanceKm');
-    expect(queryRaw).toHaveBeenCalledTimes(1);
+    expect(result.items[1]).toMatchObject({
+      nearestBranchId: 'branch-a',
+      nearestBranchAreaName: 'Area A',
+    });
+    // Nearby uses bounded database work for the page, its total, and its
+    // category facets; it does not issue a query per returned Store.
+    expect(queryRaw).toHaveBeenCalledTimes(3);
   });
 
   it.each([{ lat: 32.8872 }, { lng: 13.1913 }])(

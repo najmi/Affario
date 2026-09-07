@@ -19,6 +19,41 @@ const statusLabels: Record<string, string> = {
 };
 const unavailable = "غير متوفر";
 
+const searchAliasGroups = [
+  ["مقهي", "مقاهي", "كافيه", "كافي"],
+  ["مطعم", "مطاعم"],
+  ["صيدليه", "صيدليات"],
+  ["قرطاسيه", "مكتبه", "مكتبات"],
+  ["حلويات", "مخبز", "مخابز"],
+] as const;
+
+const arabicSearchAliases = new Map<string, readonly string[]>(
+  searchAliasGroups.flatMap((group) => group.map((term) => [term, group] as const)),
+);
+
+function normalizeArabicSearchText(value: string) {
+  return value
+    .toLocaleLowerCase()
+    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
+    .replace(/ـ/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function matchesArabicLeadSearch(query: string, searchable: string) {
+  const normalizedQuery = normalizeArabicSearchText(query);
+  if (!normalizedQuery) return true;
+  const searchableTokens = new Set(normalizeArabicSearchText(searchable).split(" "));
+  return normalizedQuery.split(" ").every((token) => {
+    const alternatives = arabicSearchAliases.get(token) ?? [token];
+    return alternatives.some((alternative) => searchableTokens.has(alternative));
+  });
+}
+
 function statusLabel(status?: string | null) {
   return statusLabels[status ?? ""] ?? "حالة سابقة";
 }
@@ -94,8 +129,8 @@ export default function StoreRequestsPage() {
   const visibleLeads = useMemo(() => leads.filter((lead) => {
     const names = resolveNames(lead);
     const searchable = [lead.storeName, lead.title, names.category, names.city, names.area, lead.contactPersonName]
-      .filter(Boolean).join(" ").toLocaleLowerCase();
-    return (!filter || lead.status === filter) && searchable.includes(query.trim().toLocaleLowerCase());
+      .filter(Boolean).join(" ");
+    return (!filter || lead.status === filter) && matchesArabicLeadSearch(query, searchable);
   }), [filter, leads, query, references]);
 
   const hasUnsavedChanges = Boolean(selected) && (

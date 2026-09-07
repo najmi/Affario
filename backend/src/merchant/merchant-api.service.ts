@@ -4,14 +4,19 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-} from '@nestjs/common';
-import { Prisma } from '@prisma/client';
-import { AuditLogsService } from '../audit-logs/audit-logs.service';
-import { AuthPrincipal } from '../common/types/auth-principal';
-import { PrismaService } from '../database/prisma.service';
-import { OfferPublishingService } from '../offers/offer-publishing.service';
-import { OfferMediaDto, ProcessStoreMediaDto, StoreMediaDto } from '../media/dto/media.dto';
-import { MediaService } from '../media/media.service';
+} from "@nestjs/common";
+import { Prisma } from "@prisma/client";
+import { AuditLogsService } from "../audit-logs/audit-logs.service";
+import { EngagementService } from "../engagement/engagement.service";
+import { AuthPrincipal } from "../common/types/auth-principal";
+import { PrismaService } from "../database/prisma.service";
+import { OfferPublishingService } from "../offers/offer-publishing.service";
+import {
+  OfferMediaDto,
+  ProcessStoreMediaDto,
+  StoreMediaDto,
+} from "../media/dto/media.dto";
+import { MediaService } from "../media/media.service";
 import {
   BranchMutationDto,
   OfferMutationDto,
@@ -19,7 +24,7 @@ import {
   PartialBranchMutationDto,
   PartialOfferMutationDto,
   StoreProfileMutationDto,
-} from './dto/merchant-api.dto';
+} from "./dto/merchant-api.dto";
 
 interface RequestContext {
   requestId?: string;
@@ -33,14 +38,33 @@ interface MerchantAssignment {
   storeRole: string;
 }
 
-const merchantRoles = ['merchant_owner', 'merchant_staff'];
+const startDateBeforeTodayMessage =
+  'لا يمكن أن يكون تاريخ بداية العرض قبل تاريخ اليوم.';
+const endDateBeforeTodayMessage =
+  'لا يمكن أن يكون تاريخ نهاية العرض قبل تاريخ اليوم.';
+const endDateBeforeStartMessage =
+  'يجب أن يكون تاريخ نهاية العرض مساويًا لتاريخ البداية أو بعده.';
+const expiredOfferReviewMessage =
+  'هذا العرض منتهي. حدّث تاريخ النهاية إلى تاريخ اليوم أو تاريخ لاحق قبل إرساله للمراجعة.';
+
+const merchantRoles = ["merchant_owner", "merchant_staff"];
 const subcategoryCategoryMismatchMessage =
-  'التصنيف الفرعي لا يتبع التصنيف الرئيسي المحدد.';
-const createCategoryMismatchMessage = 'لا يمكن إنشاء عرض خارج فئة المتجر.';
+  "التصنيف الفرعي لا يتبع التصنيف الرئيسي المحدد.";
+const createCategoryMismatchMessage = "لا يمكن إنشاء عرض خارج فئة المتجر.";
 const updateCategoryMismatchMessage =
-  'لا يمكن تعديل العرض إلى فئة لا تتبع المتجر.';
-const missingStoreCategoryMessage =
-  'لا يمكن إنشاء عرض قبل تحديد فئة المتجر.';
+  "لا يمكن تعديل العرض إلى فئة لا تتبع المتجر.";
+const missingStoreCategoryMessage = "لا يمكن إنشاء عرض قبل تحديد فئة المتجر.";
+const publicPauseReasons = new Set([
+  "OUT_OF_STOCK",
+  "TEMPORARILY_UNAVAILABLE",
+  "UPDATING_OFFER",
+  "BACK_SOON",
+  "PAUSED_BY_STORE",
+]);
+
+function isPublicPauseReason(value?: string): value is string {
+  return value !== undefined && publicPauseReasons.has(value);
+}
 
 @Injectable()
 export class MerchantApiService {
@@ -49,13 +73,16 @@ export class MerchantApiService {
     private readonly auditLogs: AuditLogsService,
     private readonly publishing: OfferPublishingService,
     private readonly media: MediaService,
+    private readonly engagement: EngagementService,
   ) {}
 
   async getMe(user: AuthPrincipal) {
     const assignment = await this.getAssignment(user);
     const [merchant, store] = await Promise.all([
       this.prisma.merchantUser.findUniqueOrThrow({ where: { id: user.id } }),
-      this.prisma.store.findUniqueOrThrow({ where: { id: assignment.storeId } }),
+      this.prisma.store.findUniqueOrThrow({
+        where: { id: assignment.storeId },
+      }),
     ]);
 
     return {
@@ -73,20 +100,44 @@ export class MerchantApiService {
 
   async getStore(user: AuthPrincipal) {
     const assignment = await this.getAssignment(user);
-    const store = await this.prisma.store.findUniqueOrThrow({ where: { id: assignment.storeId } });
+    const store = await this.prisma.store.findUniqueOrThrow({
+      where: { id: assignment.storeId },
+    });
     const branchCount = await this.prisma.branch.count({
-      where: { storeId: assignment.storeId, status: 'active' },
+      where: { storeId: assignment.storeId, status: "active" },
     });
 
     return { ...(await this.storeMediaResponse(store)), branchCount };
   }
 
-  async updateStore(user: AuthPrincipal, body: StoreProfileMutationDto, context: RequestContext) {
+  async performance(user: AuthPrincipal) {
+    const assignment = await this.getAssignment(user);
+    return this.engagement.totalsForStore(assignment.storeId);
+  }
+
+  async updateStore(
+    user: AuthPrincipal,
+    body: StoreProfileMutationDto,
+    context: RequestContext,
+  ) {
     this.assertOwner(user);
     const assignment = await this.getAssignment(user);
-    const existing = await this.prisma.store.findUniqueOrThrow({ where: { id: assignment.storeId } });
-    const updated = await this.prisma.store.update({ where: { id: assignment.storeId }, data: body });
-    await this.record(user, context, 'store_profile_updated', 'store', updated.id, this.storeResponse(existing), this.storeResponse(updated));
+    const existing = await this.prisma.store.findUniqueOrThrow({
+      where: { id: assignment.storeId },
+    });
+    const updated = await this.prisma.store.update({
+      where: { id: assignment.storeId },
+      data: body,
+    });
+    await this.record(
+      user,
+      context,
+      "store_profile_updated",
+      "store",
+      updated.id,
+      this.storeResponse(existing),
+      this.storeResponse(updated),
+    );
     return this.storeMediaResponse(updated);
   }
 
@@ -104,10 +155,18 @@ export class MerchantApiService {
       where: { id: assignment.storeId },
     });
     if (body.logoImageId) {
-      await this.media.assertLinkableMedia(user, body.logoImageId, 'store_logo');
+      await this.media.assertLinkableMedia(
+        user,
+        body.logoImageId,
+        "store_logo",
+      );
     }
     if (body.coverImageId) {
-      await this.media.assertLinkableMedia(user, body.coverImageId, 'store_cover');
+      await this.media.assertLinkableMedia(
+        user,
+        body.coverImageId,
+        "store_cover",
+      );
     }
     const data: Prisma.StoreUpdateInput = {};
     if (body.logoImageId !== undefined) data.logoImageId = body.logoImageId;
@@ -117,19 +176,19 @@ export class MerchantApiService {
       data,
     });
     const unlinkedSlots = [
-      ...(body.logoImageId === null ? ['logo'] : []),
-      ...(body.coverImageId === null ? ['cover'] : []),
+      ...(body.logoImageId === null ? ["logo"] : []),
+      ...(body.coverImageId === null ? ["cover"] : []),
     ];
     await this.media.record(
       user,
       context,
-      unlinkedSlots.length ? 'store_media_unlinked' : 'store_media_updated',
-      'store',
+      unlinkedSlots.length ? "store_media_unlinked" : "store_media_updated",
+      "store",
       updated.id,
       {
-      logoImageId: updated.logoImageId,
-      coverImageId: updated.coverImageId,
-      unlinkedSlots,
+        logoImageId: updated.logoImageId,
+        coverImageId: updated.coverImageId,
+        unlinkedSlots,
       },
     );
     return {
@@ -146,16 +205,27 @@ export class MerchantApiService {
   ) {
     this.assertOwner(user);
     const assignment = await this.getAssignment(user);
-    const result = await this.media.processStoreMedia(user, assignment.storeId, body);
-    await this.media.record(user, context, 'store_media_processed', 'store', assignment.storeId, {
-      purpose: body.purpose,
-      sourceMediaId: body.sourceMediaId,
-      mainMediaId: result.main.id,
-      variantMediaId: result.variant.id,
-    });
+    const result = await this.media.processStoreMedia(
+      user,
+      assignment.storeId,
+      body,
+    );
+    await this.media.record(
+      user,
+      context,
+      "store_media_processed",
+      "store",
+      assignment.storeId,
+      {
+        purpose: body.purpose,
+        sourceMediaId: body.sourceMediaId,
+        mainMediaId: result.main.id,
+        variantMediaId: result.variant.id,
+      },
+    );
     const [logo, cover] = await Promise.all([
-      this.media.storeMediaUrls(result.store.logoImageId, 'store_logo'),
-      this.media.storeMediaUrls(result.store.coverImageId, 'store_cover'),
+      this.media.storeMediaUrls(result.store.logoImageId, "store_logo"),
+      this.media.storeMediaUrls(result.store.coverImageId, "store_cover"),
     ]);
     return {
       ...this.storeResponse(result.store),
@@ -170,13 +240,17 @@ export class MerchantApiService {
     const assignment = await this.getAssignment(user);
     const branches = await this.prisma.branch.findMany({
       where: { storeId: assignment.storeId },
-      orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
+      orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
     });
 
     return branches.map((branch) => this.branchResponse(branch));
   }
 
-  async createBranch(user: AuthPrincipal, body: BranchMutationDto, context: RequestContext) {
+  async createBranch(
+    user: AuthPrincipal,
+    body: BranchMutationDto,
+    context: RequestContext,
+  ) {
     this.assertOwner(user);
     const assignment = await this.getAssignment(user);
     await this.assertCityArea(body.cityId, body.areaId);
@@ -193,10 +267,18 @@ export class MerchantApiService {
         phone: body.phone,
         whatsapp: body.whatsapp,
         openingHours: body.openingHours,
-        status: 'active',
+        status: "active",
       },
     });
-    await this.record(user, context, 'branch_created', 'branch', branch.id, null, this.branchResponse(branch));
+    await this.record(
+      user,
+      context,
+      "branch_created",
+      "branch",
+      branch.id,
+      null,
+      this.branchResponse(branch),
+    );
     return this.branchResponse(branch);
   }
 
@@ -209,8 +291,8 @@ export class MerchantApiService {
     this.assertOwner(user);
     const existing = await this.getOwnedBranch(user, id);
     const cityId = body.cityId ?? existing.cityId;
-    const areaId = Object.prototype.hasOwnProperty.call(body, 'areaId')
-      ? body.areaId ?? null
+    const areaId = Object.prototype.hasOwnProperty.call(body, "areaId")
+      ? (body.areaId ?? null)
       : existing.areaId;
     await this.assertCityArea(cityId, areaId);
 
@@ -228,29 +310,61 @@ export class MerchantApiService {
         openingHours: body.openingHours,
       },
     });
-    await this.record(user, context, 'branch_updated', 'branch', id, this.branchResponse(existing), this.branchResponse(updated));
+    await this.record(
+      user,
+      context,
+      "branch_updated",
+      "branch",
+      id,
+      this.branchResponse(existing),
+      this.branchResponse(updated),
+    );
     return this.branchResponse(updated);
   }
 
-  async disableBranch(user: AuthPrincipal, id: string, context: RequestContext) {
+  async disableBranch(
+    user: AuthPrincipal,
+    id: string,
+    context: RequestContext,
+  ) {
     this.assertOwner(user);
     const existing = await this.getOwnedBranch(user, id);
     const updated = await this.prisma.branch.update({
       where: { id },
-      data: { status: 'inactive' },
+      data: { status: "inactive" },
     });
-    await this.record(user, context, 'branch_disabled', 'branch', id, this.branchResponse(existing), this.branchResponse(updated));
+    await this.record(
+      user,
+      context,
+      "branch_disabled",
+      "branch",
+      id,
+      this.branchResponse(existing),
+      this.branchResponse(updated),
+    );
     return this.branchResponse(updated);
   }
 
-  async activateBranch(user: AuthPrincipal, id: string, context: RequestContext) {
+  async activateBranch(
+    user: AuthPrincipal,
+    id: string,
+    context: RequestContext,
+  ) {
     this.assertOwner(user);
     const existing = await this.getOwnedBranch(user, id);
     const updated = await this.prisma.branch.update({
       where: { id },
-      data: { status: 'active' },
+      data: { status: "active" },
     });
-    await this.record(user, context, 'branch_activated', 'branch', id, this.branchResponse(existing), this.branchResponse(updated));
+    await this.record(
+      user,
+      context,
+      "branch_activated",
+      "branch",
+      id,
+      this.branchResponse(existing),
+      this.branchResponse(updated),
+    );
     return this.branchResponse(updated);
   }
 
@@ -258,8 +372,8 @@ export class MerchantApiService {
     await this.publishing.markExpiredOffers();
     const assignment = await this.getAssignment(user);
     const deals = await this.prisma.deal.findMany({
-      where: { storeId: assignment.storeId, status: { not: 'archived' } },
-      orderBy: { createdAt: 'desc' },
+      where: { storeId: assignment.storeId, status: { not: "archived" } },
+      orderBy: { createdAt: "desc" },
     });
 
     return Promise.all(deals.map((deal) => this.offerResponse(deal)));
@@ -270,7 +384,11 @@ export class MerchantApiService {
     return this.offerResponse(await this.getOwnedOffer(user, id));
   }
 
-  async createOffer(user: AuthPrincipal, body: OfferMutationDto, context: RequestContext) {
+  async createOffer(
+    user: AuthPrincipal,
+    body: OfferMutationDto,
+    context: RequestContext,
+  ) {
     this.assertOwner(user);
     const assignment = await this.getAssignment(user);
     await this.assertOfferCategoryMatchesStore(
@@ -279,12 +397,13 @@ export class MerchantApiService {
       createCategoryMismatchMessage,
     );
     await this.assertOfferInput(body, assignment.storeId);
+    const scope = this.resolveOfferScope(body.scope, body.branchId);
 
     const deal = await this.prisma.deal.create({
       data: {
         storeId: assignment.storeId,
         branchId: body.branchId,
-        scope: body.scope ?? (body.branchId ? 'branch' : 'store'),
+        scope,
         createdByMerchantUserId: user.id,
         title: body.title,
         description: body.description,
@@ -300,11 +419,19 @@ export class MerchantApiService {
         endDate: new Date(body.endDate),
         terms: body.terms,
         availabilityNote: body.availabilityNote,
-        status: 'draft',
+        status: "draft",
       },
     });
     const response = await this.offerResponse(deal);
-    await this.record(user, context, 'offer_created', 'deal', deal.id, null, response);
+    await this.record(
+      user,
+      context,
+      "offer_created",
+      "deal",
+      deal.id,
+      null,
+      response,
+    );
     return response;
   }
 
@@ -316,7 +443,7 @@ export class MerchantApiService {
   ) {
     this.assertOwner(user);
     const existing = await this.getOwnedOffer(user, id);
-    if (!['draft', 'rejected'].includes(existing.status)) {
+    if (!["draft", "rejected", "paused"].includes(existing.status)) {
       throw new ConflictException();
     }
     const assignment = await this.getAssignment(user);
@@ -328,16 +455,26 @@ export class MerchantApiService {
       );
     }
     const subcategoryId = this.updateSubcategoryId(existing, body);
+    const effectiveInput = {
+      ...this.offerToInput(existing),
+      ...body,
+      subcategoryId: subcategoryId ?? undefined,
+    };
     await this.assertOfferInput(
-      { ...this.offerToInput(existing), ...body, subcategoryId: subcategoryId ?? undefined },
+      effectiveInput,
       assignment.storeId,
+      existing,
+    );
+    const scope = this.resolveOfferScope(
+      effectiveInput.scope,
+      effectiveInput.branchId,
     );
 
     const updated = await this.prisma.deal.update({
       where: { id },
       data: {
-        branchId: body.branchId,
-        scope: body.scope,
+        branchId: body.branchId === undefined ? undefined : body.branchId,
+        scope: body.scope === undefined ? undefined : scope,
         title: body.title,
         description: body.description,
         categoryId: body.categoryId,
@@ -351,35 +488,50 @@ export class MerchantApiService {
         endDate: body.endDate ? new Date(body.endDate) : undefined,
         terms: body.terms,
         availabilityNote: body.availabilityNote,
-        status: existing.status === 'rejected' ? 'draft' : undefined,
+        status: existing.status === "rejected" ? "draft" : undefined,
+        pausedHasChanges:
+          existing.status === "paused" ? true : undefined,
         updatedAt: new Date(),
       },
     });
     const oldValue = await this.offerResponse(existing);
     const response = await this.offerResponse(updated);
-    await this.record(user, context, 'offer_updated', 'deal', id, oldValue, response);
+    await this.record(
+      user,
+      context,
+      "offer_updated",
+      "deal",
+      id,
+      oldValue,
+      response,
+    );
     return response;
   }
 
-  async archiveDraftOffer(user: AuthPrincipal, id: string, context: RequestContext) {
+  async archiveDraftOffer(
+    user: AuthPrincipal,
+    id: string,
+    context: RequestContext,
+  ) {
     this.assertOwner(user);
     const existing = await this.getOwnedOffer(user, id);
-    const normalizedStatus = existing.status === 'expired' || existing.endDate < this.today()
-      ? 'expired'
-      : existing.status;
-    if (!['draft', 'rejected', 'expired'].includes(normalizedStatus)) {
+    const normalizedStatus =
+      existing.status === "expired" || existing.endDate < this.today()
+        ? "expired"
+        : existing.status;
+    if (!["draft", "rejected", "expired"].includes(normalizedStatus)) {
       throw new ConflictException();
     }
 
     const updated = await this.prisma.deal.update({
       where: { id },
-      data: { status: 'archived', updatedAt: new Date() },
+      data: { status: "archived", updatedAt: new Date() },
     });
     await this.record(
       user,
       context,
-      'offer_draft_deleted',
-      'deal',
+      "offer_draft_deleted",
+      "deal",
       id,
       { status: existing.status },
       { status: updated.status },
@@ -387,31 +539,40 @@ export class MerchantApiService {
     return { id, status: updated.status };
   }
 
-  async submitOfferForReview(user: AuthPrincipal, id: string, context: RequestContext) {
+  async submitOfferForReview(
+    user: AuthPrincipal,
+    id: string,
+    context: RequestContext,
+  ) {
     this.assertOwner(user);
     const existing = await this.getOwnedOffer(user, id);
-    if (existing.status !== 'draft') {
+    const pausedWasEdited =
+      existing.status === "paused" && existing.pausedHasChanges;
+    if (existing.status !== "draft" && !pausedWasEdited) {
       throw new ConflictException();
     }
     if (existing.endDate < this.today()) {
-      throw new ConflictException();
+      throw new ConflictException(expiredOfferReviewMessage);
     }
 
     const updated = await this.prisma.deal.update({
       where: { id },
       data: {
-        status: 'pending_review',
+        status: "pending_review",
         rejectionReason: null,
         merchantVisibleReviewNote: null,
         reviewedByAdminUserId: null,
+        pauseReason: null,
+        pausedAt: null,
+        pausedHasChanges: false,
         updatedAt: new Date(),
       },
     });
     await this.record(
       user,
       context,
-      'offer_submitted_for_review',
-      'deal',
+      "offer_submitted_for_review",
+      "deal",
       id,
       { status: existing.status },
       { status: updated.status },
@@ -427,10 +588,14 @@ export class MerchantApiService {
   ) {
     this.assertOwner(user);
     const existing = await this.getOwnedOffer(user, id);
-    if (!['draft', 'rejected'].includes(existing.status)) {
+    if (!["draft", "rejected", "paused"].includes(existing.status)) {
       throw new ConflictException();
     }
-    const media = await this.media.assertLinkableMedia(user, body.imageId, 'offer_image');
+    const media = await this.media.assertLinkableMedia(
+      user,
+      body.imageId,
+      "offer_image",
+    );
     await this.prisma.$transaction([
       this.prisma.dealImage.deleteMany({ where: { dealId: id } }),
       this.prisma.dealImage.create({
@@ -447,12 +612,19 @@ export class MerchantApiService {
           storageProvider: media.storageProvider,
           storageKey: media.storageKey,
           imageUrl: media.imageUrl,
-          status: 'uploaded',
+          status: "uploaded",
         },
       }),
-      this.prisma.deal.update({ where: { id }, data: { updatedAt: new Date() } }),
+      this.prisma.deal.update({
+        where: { id },
+        data: {
+          pausedHasChanges:
+            existing.status === "paused" ? true : undefined,
+          updatedAt: new Date(),
+        },
+      }),
     ]);
-    await this.media.record(user, context, 'offer_media_updated', 'deal', id, {
+    await this.media.record(user, context, "offer_media_updated", "deal", id, {
       imageId: media.id,
     });
     return this.offerResponse(await this.getOwnedOffer(user, id));
@@ -467,31 +639,62 @@ export class MerchantApiService {
     this.assertOwner(user);
     await this.publishing.markExpiredOffers();
     const existing = await this.getOwnedOffer(user, id);
-    if (body.status !== 'paused') {
+    if (!["paused", "active"].includes(body.status)) {
       await this.record(
         user,
         context,
-        'merchant_attempted_forbidden_status_change',
-        'deal',
+        "merchant_attempted_forbidden_status_change",
+        "deal",
         id,
         { status: existing.status },
         { status: body.status },
       );
       throw new ForbiddenException();
     }
-    if (existing.status !== 'active') {
+
+    const isPause = body.status === "paused" && existing.status === "active";
+    const isReactivate =
+      body.status === "active" && existing.status === "paused";
+    if (!isPause && !isReactivate) {
+      await this.record(
+        user,
+        context,
+        "merchant_attempted_forbidden_status_change",
+        "deal",
+        id,
+        { status: existing.status },
+        { status: body.status },
+      );
       throw new ConflictException();
     }
 
+    if (isPause && !isPublicPauseReason(body.reason)) {
+      throw new BadRequestException("يرجى اختيار سبب إيقاف صالح.");
+    }
+
+    if (isReactivate) {
+      const eligibility = await this.reactivationEligibility(existing);
+      if (!eligibility.canReactivate) {
+        throw new ConflictException(eligibility.reason);
+      }
+    }
+
+    const statusChangedAt = new Date();
     const updated = await this.prisma.deal.update({
       where: { id },
-      data: { status: body.status, updatedAt: new Date() },
+      data: {
+        status: body.status,
+        pauseReason: isPause ? body.reason : null,
+        pausedAt: isPause ? statusChangedAt : null,
+        pausedHasChanges: false,
+        updatedAt: statusChangedAt,
+      },
     });
     await this.record(
       user,
       context,
-      'offer_status_changed',
-      'deal',
+      "offer_status_changed",
+      "deal",
       id,
       { status: existing.status },
       { status: updated.status },
@@ -499,17 +702,19 @@ export class MerchantApiService {
     return this.offerResponse(updated);
   }
 
-  private async getAssignment(user: AuthPrincipal): Promise<MerchantAssignment> {
-    if (user.type !== 'merchant' || !merchantRoles.includes(user.role)) {
+  private async getAssignment(
+    user: AuthPrincipal,
+  ): Promise<MerchantAssignment> {
+    if (user.type !== "merchant" || !merchantRoles.includes(user.role)) {
       throw new ForbiddenException();
     }
 
     const assignment = await this.prisma.merchantUserStore.findFirst({
       where: {
         merchantUserId: user.id,
-        status: 'active',
+        status: "active",
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: "asc" },
     });
     if (!assignment) {
       throw new ForbiddenException();
@@ -523,7 +728,7 @@ export class MerchantApiService {
   }
 
   private assertOwner(user: AuthPrincipal): void {
-    if (user.role !== 'merchant_owner') {
+    if (user.role !== "merchant_owner") {
       throw new ForbiddenException();
     }
   }
@@ -534,7 +739,15 @@ export class MerchantApiService {
       where: { id, storeId: assignment.storeId },
     });
     if (!branch) {
-      await this.record(user, {}, 'unauthorized_ownership_access_attempt', 'branch', id, null, null);
+      await this.record(
+        user,
+        {},
+        "unauthorized_ownership_access_attempt",
+        "branch",
+        id,
+        null,
+        null,
+      );
       throw new NotFoundException();
     }
     return branch;
@@ -546,48 +759,91 @@ export class MerchantApiService {
       where: { id, storeId: assignment.storeId },
     });
     if (!deal) {
-      await this.record(user, {}, 'unauthorized_ownership_access_attempt', 'deal', id, null, null);
+      await this.record(
+        user,
+        {},
+        "unauthorized_ownership_access_attempt",
+        "deal",
+        id,
+        null,
+        null,
+      );
       throw new NotFoundException();
     }
     return deal;
   }
 
-  private async assertCityArea(cityId: string, areaId?: string | null): Promise<void> {
+  private async assertCityArea(
+    cityId: string,
+    areaId?: string | null,
+  ): Promise<void> {
     const [city, area, cityArea] = await Promise.all([
-      this.prisma.city.findFirst({ where: { id: cityId, status: 'active' } }),
-      areaId ? this.prisma.area.findFirst({ where: { id: areaId, cityId, status: 'active' } }) : null,
-      this.prisma.area.findFirst({ where: { cityId, status: 'active' } }),
+      this.prisma.city.findFirst({ where: { id: cityId, status: "active" } }),
+      areaId
+        ? this.prisma.area.findFirst({
+            where: { id: areaId, cityId, status: "active" },
+          })
+        : null,
+      this.prisma.area.findFirst({ where: { cityId, status: "active" } }),
     ]);
     if (!city || (areaId && !area)) {
       throw new BadRequestException();
     }
     if (!areaId && cityArea) {
-      throw new BadRequestException('المنطقة مطلوبة.');
+      throw new BadRequestException("المنطقة مطلوبة.");
     }
   }
 
-  private async assertOfferInput(body: OfferMutationDto | PartialOfferMutationDto, storeId: string): Promise<void> {
+  private async assertOfferInput(
+    body: OfferMutationDto | PartialOfferMutationDto,
+    storeId: string,
+    existing?: { startDate: Date; endDate: Date },
+  ): Promise<void> {
     if (!body.title || !body.categoryId || !body.startDate || !body.endDate) {
       throw new BadRequestException();
     }
+    this.assertOfferScope(body.scope, body.branchId);
     const start = new Date(body.startDate);
     const end = new Date(body.endDate);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+    if (
+      Number.isNaN(start.getTime()) ||
+      Number.isNaN(end.getTime())
+    ) {
       throw new BadRequestException();
     }
-    if (body.discountType === 'percentage' && body.discountValue && body.discountValue > 100) {
+    const startDay = this.dateOnly(start);
+    const endDay = this.dateOnly(end);
+    const today = this.today();
+    const startDateChanged =
+      !existing || startDay.getTime() !== this.dateOnly(existing.startDate).getTime();
+    const endDateChanged =
+      !existing || endDay.getTime() !== this.dateOnly(existing.endDate).getTime();
+    if (startDateChanged && startDay < today) {
+      throw new BadRequestException(startDateBeforeTodayMessage);
+    }
+    if (endDateChanged && endDay < today) {
+      throw new BadRequestException(endDateBeforeTodayMessage);
+    }
+    if (endDay < startDay) {
+      throw new BadRequestException(endDateBeforeStartMessage);
+    }
+    if (
+      body.discountType === "percentage" &&
+      body.discountValue &&
+      body.discountValue > 100
+    ) {
       throw new BadRequestException();
     }
     if (
-      typeof body.priceBefore === 'number' &&
-      typeof body.priceAfter === 'number' &&
+      typeof body.priceBefore === "number" &&
+      typeof body.priceAfter === "number" &&
       body.priceAfter >= body.priceBefore
     ) {
       throw new BadRequestException();
     }
 
     const category = await this.prisma.category.findFirst({
-      where: { id: body.categoryId, status: 'active' },
+      where: { id: body.categoryId, status: "active" },
     });
     if (!category) {
       throw new BadRequestException();
@@ -597,7 +853,7 @@ export class MerchantApiService {
         where: {
           id: body.subcategoryId,
           categoryId: body.categoryId,
-          status: 'active',
+          status: "active",
         },
       });
       if (!subcategory) {
@@ -611,6 +867,23 @@ export class MerchantApiService {
       if (!branch) {
         throw new NotFoundException();
       }
+    }
+  }
+
+  private resolveOfferScope(scope: string | undefined, branchId: string | null | undefined): string {
+    return scope ?? (branchId ? "branch" : "store");
+  }
+
+  private assertOfferScope(
+    scope: string | undefined,
+    branchId: string | null | undefined,
+  ): void {
+    const resolvedScope = this.resolveOfferScope(scope, branchId);
+    if (resolvedScope === "branch" && !branchId) {
+      throw new BadRequestException("يجب تحديد فرع للعروض الخاصة بالفرع.");
+    }
+    if (resolvedScope === "store" && branchId) {
+      throw new BadRequestException("لا يمكن ربط عرض المتجر بفرع محدد.");
     }
   }
 
@@ -631,7 +904,9 @@ export class MerchantApiService {
     }
   }
 
-  private offerToInput(deal: Awaited<ReturnType<PrismaService['deal']['findFirstOrThrow']>>): OfferMutationDto {
+  private offerToInput(
+    deal: Awaited<ReturnType<PrismaService["deal"]["findFirstOrThrow"]>>,
+  ): OfferMutationDto {
     return {
       title: deal.title,
       description: deal.description ?? undefined,
@@ -652,10 +927,10 @@ export class MerchantApiService {
   }
 
   private updateSubcategoryId(
-    existing: Awaited<ReturnType<PrismaService['deal']['findFirstOrThrow']>>,
+    existing: Awaited<ReturnType<PrismaService["deal"]["findFirstOrThrow"]>>,
     body: PartialOfferMutationDto,
   ): string | null | undefined {
-    if (Object.prototype.hasOwnProperty.call(body, 'subcategoryId')) {
+    if (Object.prototype.hasOwnProperty.call(body, "subcategoryId")) {
       return body.subcategoryId ?? null;
     }
     if (body.categoryId && body.categoryId !== existing.categoryId) {
@@ -664,7 +939,9 @@ export class MerchantApiService {
     return undefined;
   }
 
-  private storeResponse(store: Awaited<ReturnType<PrismaService['store']['findUniqueOrThrow']>>) {
+  private storeResponse(
+    store: Awaited<ReturnType<PrismaService["store"]["findUniqueOrThrow"]>>,
+  ) {
     return {
       id: store.id,
       nameAr: store.nameAr,
@@ -686,10 +963,12 @@ export class MerchantApiService {
     };
   }
 
-  private async storeMediaResponse(store: Awaited<ReturnType<PrismaService['store']['findUniqueOrThrow']>>) {
+  private async storeMediaResponse(
+    store: Awaited<ReturnType<PrismaService["store"]["findUniqueOrThrow"]>>,
+  ) {
     const [logo, cover] = await Promise.all([
-      this.media.storeMediaUrls(store.logoImageId, 'store_logo'),
-      this.media.storeMediaUrls(store.coverImageId, 'store_cover'),
+      this.media.storeMediaUrls(store.logoImageId, "store_logo"),
+      this.media.storeMediaUrls(store.coverImageId, "store_cover"),
     ]);
     return {
       ...this.storeResponse(store),
@@ -700,7 +979,9 @@ export class MerchantApiService {
     };
   }
 
-  private branchResponse(branch: Awaited<ReturnType<PrismaService['branch']['findFirstOrThrow']>>) {
+  private branchResponse(
+    branch: Awaited<ReturnType<PrismaService["branch"]["findFirstOrThrow"]>>,
+  ) {
     return {
       id: branch.id,
       storeId: branch.storeId,
@@ -719,8 +1000,15 @@ export class MerchantApiService {
     };
   }
 
-  private async offerResponse(deal: Awaited<ReturnType<PrismaService['deal']['findFirstOrThrow']>>) {
-    const image = await this.primaryOfferImage(deal.id);
+  private async offerResponse(
+    deal: Awaited<ReturnType<PrismaService["deal"]["findFirstOrThrow"]>>,
+  ) {
+    const [image, reactivation] = await Promise.all([
+      this.primaryOfferImage(deal.id),
+      deal.status === "paused"
+        ? this.reactivationEligibility(deal)
+        : Promise.resolve(null),
+    ]);
     return {
       id: deal.id,
       storeId: deal.storeId,
@@ -740,6 +1028,13 @@ export class MerchantApiService {
       terms: deal.terms,
       availabilityNote: deal.availabilityNote,
       status: deal.status,
+      pauseReason: deal.pauseReason,
+      pausedAt: deal.pausedAt?.toISOString() ?? null,
+      pausedHasChanges: deal.pausedHasChanges,
+      canReactivate: reactivation?.canReactivate ?? false,
+      reactivationBlockReason: reactivation?.canReactivate
+        ? null
+        : (reactivation?.reason ?? null),
       rejectionReason: deal.rejectionReason,
       merchantVisibleReviewNote: deal.merchantVisibleReviewNote,
       reviewedByAdminUserId: deal.reviewedByAdminUserId,
@@ -750,10 +1045,85 @@ export class MerchantApiService {
     };
   }
 
-  private async primaryOfferImage(dealId: string): Promise<{ imageId: string | null; imageUrl: string | null }> {
+  private async reactivationEligibility(
+    deal: Awaited<ReturnType<PrismaService["deal"]["findFirstOrThrow"]>>,
+  ): Promise<{ canReactivate: boolean; reason: string }> {
+    if (deal.pausedHasChanges) {
+      return {
+        canReactivate: false,
+        reason: "تم تعديل العرض. أرسله للمراجعة قبل إعادة نشره.",
+      };
+    }
+
+    const publishability = await this.publishing.activationWhere();
+    const eligible = await this.prisma.deal.findFirst({
+      where: { id: deal.id, ...publishability },
+      select: { id: true },
+    });
+    if (eligible) {
+      return { canReactivate: true, reason: "" };
+    }
+
+    const today = this.today();
+    if (deal.endDate < today) {
+      return {
+        canReactivate: false,
+        reason: "يجب تحديث تاريخ العرض قبل إرساله للمراجعة.",
+      };
+    }
+    if (deal.startDate > today) {
+      return {
+        canReactivate: false,
+        reason: "لا يمكن إعادة تنشيط العرض قبل تاريخ بدايته.",
+      };
+    }
+
+    const [store, category, branch] = await Promise.all([
+      this.prisma.store.findUnique({
+        where: { id: deal.storeId },
+        select: { status: true },
+      }),
+      this.prisma.category.findUnique({
+        where: { id: deal.categoryId },
+        select: { status: true },
+      }),
+      deal.scope === "branch" && deal.branchId
+        ? this.prisma.branch.findUnique({
+            where: { id: deal.branchId },
+            select: { status: true },
+          })
+        : Promise.resolve(null),
+    ]);
+    if (branch?.status !== undefined && branch.status !== "active") {
+      return {
+        canReactivate: false,
+        reason: "لا يمكن إعادة تنشيط العرض لأن الفرع المحدد غير نشط.",
+      };
+    }
+    if (store?.status !== "active") {
+      return {
+        canReactivate: false,
+        reason: "لا يمكن إعادة تنشيط العرض لأن المتجر غير نشط.",
+      };
+    }
+    if (category?.status !== "active") {
+      return {
+        canReactivate: false,
+        reason: "لا يمكن إعادة تنشيط العرض لأن تصنيفه غير نشط.",
+      };
+    }
+    return {
+      canReactivate: false,
+      reason: "لا يمكن إعادة تنشيط العرض لأن بيانات النشر لم تعد صالحة.",
+    };
+  }
+
+  private async primaryOfferImage(
+    dealId: string,
+  ): Promise<{ imageId: string | null; imageUrl: string | null }> {
     const image = await this.prisma.dealImage.findFirst({
-      where: { dealId, status: 'uploaded' },
-      orderBy: { createdAt: 'desc' },
+      where: { dealId, status: "uploaded" },
+      orderBy: { createdAt: "desc" },
       select: { mediaAssetId: true, imageUrl: true },
     });
     return {
@@ -763,17 +1133,32 @@ export class MerchantApiService {
   }
 
   private today(): Date {
-    const now = new Date();
-    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    return this.dateOnly(new Date());
   }
 
-  private decimal(value: number | null | undefined): Prisma.Decimal | null | undefined {
-    return value === undefined ? undefined : value === null ? null : new Prisma.Decimal(value);
+  private dateOnly(value: Date): Date {
+    return new Date(
+      Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()),
+    );
+  }
+
+  private decimal(
+    value: number | null | undefined,
+  ): Prisma.Decimal | null | undefined {
+    return value === undefined
+      ? undefined
+      : value === null
+        ? null
+        : new Prisma.Decimal(value);
   }
 
   private number(value: Prisma.Decimal | null): number | null;
-  private number(value: Prisma.Decimal | null | undefined): number | null | undefined;
-  private number(value: Prisma.Decimal | null | undefined): number | null | undefined {
+  private number(
+    value: Prisma.Decimal | null | undefined,
+  ): number | null | undefined;
+  private number(
+    value: Prisma.Decimal | null | undefined,
+  ): number | null | undefined {
     if (value === null || value === undefined) {
       return value;
     }

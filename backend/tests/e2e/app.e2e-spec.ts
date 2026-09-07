@@ -523,6 +523,8 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
       cityId,
       areaId,
       status: "active",
+      latitude: 32.8872,
+      longitude: 13.1913,
     },
     create: {
       id: branchId,
@@ -531,6 +533,8 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
       cityId,
       areaId,
       status: "active",
+      latitude: 32.8872,
+      longitude: 13.1913,
     },
   });
   await prisma.branch.upsert({
@@ -902,6 +906,8 @@ async function ensureE2eIdentities(prisma: PrismaService): Promise<void> {
       cityId: E2E.ids.city,
       areaId: E2E.ids.area,
       status: "active",
+      latitude: 32.8882,
+      longitude: 13.1923,
     },
     create: {
       id: E2E.ids.secondBranch,
@@ -910,6 +916,8 @@ async function ensureE2eIdentities(prisma: PrismaService): Promise<void> {
       cityId: E2E.ids.city,
       areaId: E2E.ids.area,
       status: "active",
+      latitude: 32.8882,
+      longitude: 13.1923,
     },
   });
 
@@ -1716,7 +1724,27 @@ describe("App auth and smoke endpoints", () => {
           (store: { id: string }) => store.id,
         );
         expect(storeIds).toContain(E2E.ids.primaryStore);
+        expect(storeIds).not.toContain(E2E.ids.secondStore);
         expect(storeIds).not.toContain(E2E.ids.inactiveStore);
+      });
+    await request(server)
+      .get("/public/stores")
+      .query({ q: `${E2E.marker}-second-store` })
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.items).toEqual([]);
+        expect(body.data.pagination.total).toBe(0);
+      });
+    await request(server)
+      .get("/public/stores")
+      .query({ lat: 32.8872, lng: 13.1913 })
+      .expect(200)
+      .expect(({ body }) => {
+        const storeIds = body.data.items.map(
+          (store: { id: string }) => store.id,
+        );
+        expect(storeIds).toContain(E2E.ids.primaryStore);
+        expect(storeIds).not.toContain(E2E.ids.secondStore);
       });
     await request(server)
       .get("/public/stores?hasActiveOffers=true")
@@ -1759,6 +1787,13 @@ describe("App auth and smoke endpoints", () => {
           ),
         ).toBe(false);
         expect(body.data.merchantUsers).toBeUndefined();
+      });
+    await request(server)
+      .get(`/public/stores/${E2E.ids.secondStore}`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.id).toBe(E2E.ids.secondStore);
+        expect(body.data.offers).toEqual([]);
       });
     await request(server)
       .get(`/public/stores/${E2E.ids.inactiveStore}`)
@@ -2945,7 +2980,7 @@ describe("App auth and smoke endpoints", () => {
       .patch(`/merchant/offers/${createdOffer.body.data.id}/status`)
       .set("Authorization", `Bearer ${ownerToken}`)
       .send({ status: "active" })
-      .expect(403);
+      .expect(409);
 
     await request(server)
       .patch(`/merchant/offers/${createdOffer.body.data.id}/submit`)
@@ -3046,7 +3081,7 @@ describe("App auth and smoke endpoints", () => {
       .patch(`/merchant/offers/${offerId}/status`)
       .set("Authorization", `Bearer ${ownerToken}`)
       .send({ status: "active" })
-      .expect(403);
+      .expect(409);
     await request(server)
       .patch(`/merchant/offers/${offerId}/submit`)
       .set("Authorization", `Bearer ${staffToken}`)
@@ -3101,6 +3136,28 @@ describe("App auth and smoke endpoints", () => {
       new Date("2026-06-24T12:00:00Z"),
     );
     expect(publishable.some((deal) => deal.id === offerId)).toBe(true);
+
+    await request(server)
+      .patch(`/merchant/offers/${offerId}/status`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ status: "paused" })
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.status).toBe("paused");
+      });
+    await request(server)
+      .patch(`/merchant/offers/${offerId}/status`)
+      .set("Authorization", `Bearer ${staffToken}`)
+      .send({ status: "active" })
+      .expect(403);
+    await request(server)
+      .patch(`/merchant/offers/${offerId}/status`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ status: "active" })
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data.status).toBe("active");
+      });
 
     await request(server)
       .patch(`/admin/offers/${offerId}/pause`)

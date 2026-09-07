@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app/theme/app_colors.dart';
@@ -6,12 +8,15 @@ import '../../core/api/public_api_service.dart';
 import '../../core/api/public_browsing_adapters.dart';
 import '../../core/api/public_api_models.dart' show PublicStore;
 import '../../core/mock_data/mock_models.dart';
+import '../../core/state/recently_viewed_repository.dart';
+import '../../core/utils/detail_open_reporter.dart';
 import '../../core/widgets/affario_network_image.dart';
 import '../../core/widgets/favorite_action_button.dart';
 import '../../core/widgets/responsive_details_action_grid.dart';
 import '../../core/widgets/store_logo_avatar.dart';
 import '../../core/widgets/share_options_sheet.dart';
 import '../../core/utils/external_action_helper.dart';
+import '../../core/utils/directions_click_reporter.dart';
 import '../stores/store_details_screen.dart';
 
 void showDealDetailsSheet(BuildContext context, MockDeal deal) {
@@ -60,6 +65,7 @@ class _PublicDealDetailsLoader extends StatefulWidget {
 class _PublicDealDetailsLoaderState extends State<_PublicDealDetailsLoader> {
   final _api = PublicApiService();
   late Future<MockDeal> _future;
+  final _openReporter = DetailOpenReporter();
 
   @override
   void initState() {
@@ -76,15 +82,27 @@ class _PublicDealDetailsLoaderState extends State<_PublicDealDetailsLoader> {
   Future<MockDeal> _load() async {
     final response = await _api.fetchOfferDetail(widget.offerId);
     final deal = offerToMock(response.data);
+    _recordOpen();
+    if (mounted) {
+      unawaited(RecentlyViewedRepository.instance.recordOffer(deal));
+    }
     final storeId = response.data.store?.id;
     if (storeId == null || storeId.isEmpty) return deal;
 
     try {
       final storeResponse = await _api.fetchStoreDetail(storeId);
-      return _dealWithStoreContact(deal, storeResponse.data);
+      return _dealWithStoreContact(
+        deal,
+        storeResponse.data,
+        navigationFallback: widget.initialDeal,
+      );
     } on ApiException {
       return deal;
     }
+  }
+
+  void _recordOpen() {
+    _openReporter.record(() => _api.recordOfferDetailsOpen(widget.offerId));
   }
 
   @override
@@ -100,7 +118,7 @@ class _PublicDealDetailsLoaderState extends State<_PublicDealDetailsLoader> {
           final unavailable = snapshot.error is ApiException;
           return _DealDetailStateSheet(
             message: unavailable
-                ? 'هذا العرض لم يعد متاحاً'
+                ? 'هذا العرض غير متاح حاليًا'
                 : 'تعذر تحميل البيانات، حاول لاحقاً',
           );
         }
@@ -132,7 +150,10 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => StoreDetailsScreen(store: storeToMock(response.data)),
+          builder: (_) => StoreDetailsScreen(
+            store: storeToMock(response.data),
+            offerBranchId: widget.deal.branchScopedBranchId,
+          ),
         ),
       );
     } finally {
@@ -143,6 +164,16 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
   @override
   Widget build(BuildContext context) {
     final deal = widget.deal;
+    final isPaused = deal.status == 'paused';
+    final isTemporarilyUnavailable =
+        deal.status == 'unavailable' || deal.status == 'pending_review';
+    final isUnavailable = isPaused || isTemporarilyUnavailable || deal.status == 'expired';
+    final hasNavigationDestination =
+        !isUnavailable &&
+            ExternalActionHelper.hasNavigationDestination(
+      latitude: deal.navigationLatitude,
+      longitude: deal.navigationLongitude,
+    );
 
     return SafeArea(
       top: false,
@@ -164,12 +195,12 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                 const _SheetHandle(),
                 const SizedBox(height: 10),
                 _HeroImage(
-                  dealId: deal.id,
-                  discountLabel: deal.discountLabel,
+                  deal: deal,
+                  discountLabel: isPaused ? '' : deal.discountLabel,
                   imageUrl: deal.imageUrl,
                   onShare: () => showShareDealSheet(context, deal),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 9),
                 Text(
                   deal.title,
                   maxLines: 2,
@@ -180,12 +211,13 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                         height: 1.18,
                       ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 InkWell(
+                  key: ValueKey('offer-store-details-${deal.id}'),
                   onTap: deal.storeId == null ? null : _openStore,
                   borderRadius: BorderRadius.circular(10),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -215,68 +247,42 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 8),
+                if (isPaused) ...[
+                  _PausedOfferNotice(reason: deal.pauseReason),
+                  const SizedBox(height: 8),
+                ] else if (isTemporarilyUnavailable) ...[
+                  const _TemporaryUnavailableOfferNotice(),
+                  const SizedBox(height: 8),
+                ],
+                _CompactOfferFacts(deal: deal),
+                const SizedBox(height: 8),
+                _OfferScopeNotice(deal: deal),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _InfoChip(
-                        icon: Icons.schedule, label: deal.endsIn, hot: true),
-                    _InfoChip(icon: Icons.place_outlined, label: deal.area),
-                    _InfoChip(
-                        icon: Icons.category_outlined, label: deal.category),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.blue.withAlpha(12),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.blue.withAlpha(26)),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: AppColors.green.withAlpha(18),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.verified_outlined,
-                          color: AppColors.green,
-                          size: 19,
-                        ),
+                if (hasNavigationDestination) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      key: ValueKey('offer-directions-primary-${deal.id}'),
+                      onPressed: () => ExternalActionHelper.openNavigation(
+                        context,
+                        latitude: deal.navigationLatitude,
+                        longitude: deal.navigationLongitude,
+                        onValidTap: () =>
+                            DirectionsClickReporter.recordOffer(deal.id),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          deal.availabilityNote,
-                          style:
-                              Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    color: AppColors.ink,
-                                    height: 1.38,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                        ),
+                      icon: const Icon(Icons.navigation_outlined),
+                      label: Text(
+                        deal.branchScopedBranchId == null
+                            ? 'الاتجاه إلى المتجر'
+                            : 'الاتجاه إلى فرع العرض',
                       ),
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: () => _showMockAction(
-                    context,
-                    '\u0633\u064a\u062a\u0645 \u062a\u0641\u0639\u064a\u0644 \u0647\u0630\u0647 \u0627\u0644\u0645\u064a\u0632\u0629 \u0644\u0627\u062d\u0642\u0627\u064b',
-                  ),
-                  icon: const Icon(Icons.playlist_add_check_rounded),
-                  label: const Text(
-                      '\u0623\u0636\u0641 \u0644\u0642\u0627\u0626\u0645\u062a\u064a'),
-                ),
-                const SizedBox(height: 6),
+                  const SizedBox(height: 8),
+                ],
+                _OfferAvailabilityNote(message: deal.availabilityNote),
+                const SizedBox(height: 8),
                 Text(
                   'التذكير قبل انتهاء العرض سيتوفر لاحقاً',
                   textAlign: TextAlign.center,
@@ -288,37 +294,20 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                 const SizedBox(height: 10),
                 ResponsiveDetailsActionGrid(
                   children: [
-                    _ActionButton(
-                      icon: Icons.chat_outlined,
-                      label: '\u0648\u0627\u062a\u0633\u0627\u0628',
-                      onPressed: () => ExternalActionHelper.openWhatsApp(
-                        context,
-                        whatsapp: deal.storeWhatsApp,
-                        fallbackPhone: deal.storePhone,
-                        message:
-                            '\u0645\u0631\u062d\u0628\u0627\u064b\u060c \u0623\u0631\u064a\u062f \u0627\u0644\u0627\u0633\u062a\u0641\u0633\u0627\u0631 \u0639\u0646 \u0639\u0631\u0636 ${deal.title} \u0645\u0646 ${deal.storeName} \u0639\u0644\u0649 Affario',
+                    if (!isUnavailable &&
+                        ExternalActionHelper.hasWhatsAppDestination(
+                      deal.storeWhatsApp,
+                    ))
+                      _ActionButton(
+                        icon: Icons.chat_outlined,
+                        label: '\u0648\u0627\u062a\u0633\u0627\u0628',
+                        onPressed: () => ExternalActionHelper.openWhatsApp(
+                          context,
+                          whatsapp: deal.storeWhatsApp,
+                          message:
+                              '\u0645\u0631\u062d\u0628\u0627\u064b\u060c \u0623\u0631\u064a\u062f \u0627\u0644\u0627\u0633\u062a\u0641\u0633\u0627\u0631 \u0639\u0646 \u0639\u0631\u0636 ${deal.title} \u0645\u0646 ${deal.storeName} \u0639\u0644\u0649 Affario',
+                        ),
                       ),
-                    ),
-                    _ActionButton(
-                      icon: Icons.call_outlined,
-                      label: '\u0627\u062a\u0635\u0627\u0644',
-                      onPressed: () => ExternalActionHelper.openPhone(
-                        context,
-                        phone: deal.storePhone,
-                      ),
-                    ),
-                    _ActionButton(
-                      icon: Icons.place_outlined,
-                      label: '\u0627\u0644\u0645\u0648\u0642\u0639',
-                      onPressed: () => ExternalActionHelper.openMap(
-                        context,
-                        latitude: deal.latitude,
-                        longitude: deal.longitude,
-                        address: deal.locationAddress,
-                        missingMessage:
-                            '\u0645\u0648\u0642\u0639 \u0627\u0644\u0645\u062a\u062c\u0631 \u063a\u064a\u0631 \u0645\u062a\u0648\u0641\u0631 \u062d\u0627\u0644\u064a\u0627\u064b',
-                      ),
-                    ),
                     _ActionButton(
                       icon: Icons.share_outlined,
                       label: '\u0645\u0634\u0627\u0631\u0643\u0629',
@@ -330,20 +319,11 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                       child: FavoriteActionButton(
                         type: FavoriteTargetType.offer,
                         id: deal.id,
+                        offer: deal,
                       ),
                     ),
                   ],
                 ),
-                TextButton.icon(
-                  onPressed: () => _showMockAction(
-                    context,
-                    '\u0633\u064a\u062a\u0645 \u062a\u0641\u0639\u064a\u0644 \u0647\u0630\u0647 \u0627\u0644\u0645\u064a\u0632\u0629 \u0644\u0627\u062d\u0642\u0627\u064b',
-                  ),
-                  icon: const Icon(Icons.notifications_active_outlined),
-                  label: const Text(
-                      '\u0630\u0643\u0631\u0646\u064a \u0642\u0628\u0644 \u0627\u0646\u062a\u0647\u0627\u0621 \u0627\u0644\u0639\u0631\u0636'),
-                ),
-                const SizedBox(height: 6),
                 TextButton.icon(
                   onPressed: () => showReportIssueSheet(context),
                   icon: const Icon(Icons.flag_outlined),
@@ -359,7 +339,11 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
   }
 }
 
-MockDeal _dealWithStoreContact(MockDeal deal, PublicStore store) {
+MockDeal _dealWithStoreContact(
+  MockDeal deal,
+  PublicStore store, {
+  MockDeal? navigationFallback,
+}) {
   return MockDeal(
     id: deal.id,
     title: deal.title,
@@ -369,9 +353,13 @@ MockDeal _dealWithStoreContact(MockDeal deal, PublicStore store) {
     discountLabel: deal.discountLabel,
     endsIn: deal.endsIn,
     availabilityNote: deal.availabilityNote,
+    status: deal.status,
+    pauseReason: deal.pauseReason,
+    endDate: deal.endDate,
     imageUrl: deal.imageUrl,
     storeId: deal.storeId,
     storeLogoImageUrl: deal.storeLogoImageUrl,
+    storeLogoThumbnailUrl: deal.storeLogoThumbnailUrl,
     categoryId: deal.categoryId,
     shareUrl: deal.shareUrl,
     deepLink: deal.deepLink,
@@ -380,92 +368,19 @@ MockDeal _dealWithStoreContact(MockDeal deal, PublicStore store) {
     longitude: store.longitude,
     storePhone: store.phone,
     storeWhatsApp: store.whatsapp,
+    nearestBranchId: deal.nearestBranchId,
+    distanceKm: deal.distanceKm,
+    branchScopedBranchId: deal.branchScopedBranchId,
+    offerBranchName: deal.offerBranchName,
+    offerBranchAddress: deal.offerBranchAddress,
+    isStoreScoped: deal.isStoreScoped,
+    navigationBranchId:
+        deal.navigationBranchId ?? navigationFallback?.navigationBranchId,
+    navigationLatitude:
+        deal.navigationLatitude ?? navigationFallback?.navigationLatitude,
+    navigationLongitude:
+        deal.navigationLongitude ?? navigationFallback?.navigationLongitude,
   );
-}
-
-void _showMockAction(BuildContext context, String message) {
-  final feedback = _readableFeedbackMessage(message);
-  late final BuildContext dialogContext;
-
-  showGeneralDialog<void>(
-    context: context,
-    barrierColor: Colors.transparent,
-    barrierDismissible: false,
-    barrierLabel: 'feedback',
-    transitionDuration: const Duration(milliseconds: 160),
-    pageBuilder: (context, _, __) {
-      dialogContext = context;
-      return SafeArea(
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
-            child: _SheetFeedback(message: feedback),
-          ),
-        ),
-      );
-    },
-  );
-
-  Future<void>.delayed(const Duration(seconds: 3), () {
-    if (dialogContext.mounted) {
-      Navigator.of(dialogContext).pop();
-    }
-  });
-}
-
-String _readableFeedbackMessage(String message) {
-  if (!message.contains('\u00d8') && !message.contains('\u00d9')) {
-    return message;
-  }
-  if (message.contains(
-      '\u00d8\u00a7\u00d9\u0084\u00d8\u00a7\u00d8\u00aa\u00d8\u00b5\u00d8\u00a7\u00d9\u0084')) {
-    return '\u0631\u0642\u0645 \u0627\u0644\u0647\u0627\u062a\u0641 \u063a\u064a\u0631 \u0645\u062a\u0648\u0641\u0631 \u062d\u0627\u0644\u064a\u0627\u064b';
-  }
-  if (message.contains(
-      '\u00d9\u0088\u00d8\u00a7\u00d8\u00aa\u00d8\u00b3\u00d8\u00a7\u00d8\u00a8')) {
-    return '\u0648\u0627\u062a\u0633\u0627\u0628 \u063a\u064a\u0631 \u0645\u062a\u0648\u0641\u0631 \u0644\u0647\u0630\u0627 \u0627\u0644\u0639\u0631\u0636 \u062d\u0627\u0644\u064a\u0627\u064b';
-  }
-  if (message.contains('\u00d9\u0085\u00d9\u0088\u00d9\u0082\u00d8\u00b9')) {
-    return '\u0645\u0648\u0642\u0639 \u0627\u0644\u0639\u0631\u0636 \u063a\u064a\u0631 \u0645\u062a\u0648\u0641\u0631 \u062d\u0627\u0644\u064a\u0627\u064b';
-  }
-  return '\u0633\u064a\u062a\u0645 \u062a\u0641\u0639\u064a\u0644 \u0647\u0630\u0647 \u0627\u0644\u0645\u064a\u0632\u0629 \u0644\u0627\u062d\u0642\u0627\u064b';
-}
-
-class _SheetFeedback extends StatelessWidget {
-  const _SheetFeedback({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppColors.blueDark,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withAlpha(38),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Text(
-          message,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                height: 1.35,
-              ),
-        ),
-      ),
-    );
-  }
 }
 
 void showReportIssueSheet(BuildContext context) {
@@ -606,13 +521,13 @@ class _SheetHandle extends StatelessWidget {
 
 class _HeroImage extends StatelessWidget {
   const _HeroImage({
-    required this.dealId,
+    required this.deal,
     required this.discountLabel,
     this.imageUrl,
     required this.onShare,
   });
 
-  final String dealId;
+  final MockDeal deal;
   final String discountLabel;
   final String? imageUrl;
   final VoidCallback onShare;
@@ -666,7 +581,8 @@ class _HeroImage extends StatelessWidget {
                 tooltip: '\u062d\u0641\u0638',
                 child: FavoriteActionButton(
                   type: FavoriteTargetType.offer,
-                  id: dealId,
+                  id: deal.id,
+                  offer: deal,
                   compact: true,
                 ),
               ),
@@ -850,49 +766,258 @@ class _CircleIcon extends StatelessWidget {
   }
 }
 
-class _InfoChip extends StatelessWidget {
-  const _InfoChip({
+class _PausedOfferNotice extends StatelessWidget {
+  const _PausedOfferNotice({this.reason});
+
+  final String? reason;
+
+  @override
+  Widget build(BuildContext context) {
+    const messages = {
+      'OUT_OF_STOCK': 'نفدت الكمية مؤقتًا، وقد يعود العرض لاحقًا.',
+      'TEMPORARILY_UNAVAILABLE': 'هذا العرض غير متاح حاليًا.',
+      'UPDATING_OFFER': 'يتم تحديث تفاصيل هذا العرض.',
+      'BACK_SOON': 'سيعود هذا العرض قريبًا.',
+      'PAUSED_BY_STORE': 'هذا العرض متوقف مؤقتًا من قبل المتجر.',
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.ink,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.gold.withAlpha(190)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.pause_circle_filled_rounded,
+                color: AppColors.gold, size: 28),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'هذا العرض غير متاح حاليًا',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                        ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'متوقف مؤقتًا من قبل المتجر',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.gold,
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    messages[reason] ?? 'هذا العرض غير متاح حاليًا.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Colors.white.withAlpha(220),
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TemporaryUnavailableOfferNotice extends StatelessWidget {
+  const _TemporaryUnavailableOfferNotice();
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.line),
+        ),
+        child: const Padding(
+          padding: EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Icon(Icons.info_outline, color: AppColors.muted),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'هذا العرض غير متاح حاليًا. قد تتغير تفاصيله أو يعود لاحقًا.',
+                  style: TextStyle(
+                    color: AppColors.muted,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _OfferScopeNotice extends StatelessWidget {
+  const _OfferScopeNotice({required this.deal});
+
+  final MockDeal deal;
+
+  @override
+  Widget build(BuildContext context) {
+    final branchId = deal.branchScopedBranchId;
+    if (branchId == null) {
+      if (!deal.isStoreScoped) return const SizedBox.shrink();
+      return const _OfferScopeChip(
+        icon: Icons.storefront_outlined,
+        label: 'متوفر لدى المتجر',
+      );
+    }
+    final branchName = deal.offerBranchName?.trim();
+    final branchAddress = deal.offerBranchAddress?.trim();
+    final description = [
+      if (branchName != null && branchName.isNotEmpty) branchName,
+      if (branchAddress != null && branchAddress.isNotEmpty) branchAddress,
+    ].join(' • ');
+    if (description.isEmpty) return const SizedBox.shrink();
+    return _OfferScopeChip(
+      icon: Icons.location_on_outlined,
+      label: 'متوفر في فرع: $description',
+    );
+  }
+}
+
+class _OfferScopeChip extends StatelessWidget {
+  const _OfferScopeChip({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.blue.withAlpha(10),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: _CompactOfferFact(icon: icon, label: label),
+      );
+}
+
+class _CompactOfferFacts extends StatelessWidget {
+  const _CompactOfferFacts({required this.deal});
+
+  final MockDeal deal;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.line),
+        ),
+        child: Column(
+          children: [
+            _CompactOfferFact(
+              icon: Icons.place_outlined,
+              label: deal.locationAddress?.trim().isNotEmpty == true
+                  ? deal.locationAddress!
+                  : deal.area,
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Divider(height: 1, color: AppColors.line),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: _CompactOfferFact(
+                    icon: Icons.category_outlined,
+                    label: deal.category,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Container(width: 1, height: 18, color: AppColors.line),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _CompactOfferFact(
+                    icon: Icons.schedule_outlined,
+                    label: deal.endsIn,
+                    color: AppColors.red,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+}
+
+class _CompactOfferFact extends StatelessWidget {
+  const _CompactOfferFact({
     required this.icon,
     required this.label,
-    this.hot = false,
+    this.color = AppColors.blue,
   });
 
   final IconData icon;
   final String label;
-  final bool hot;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: BoxConstraints(
-        maxWidth: MediaQuery.sizeOf(context).width - 56,
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: hot ? AppColors.red.withAlpha(12) : AppColors.surface,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: hot ? AppColors.red.withAlpha(34) : AppColors.line,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => Row(
         children: [
-          Icon(icon, size: 16, color: hot ? AppColors.red : AppColors.blue),
+          Icon(icon, size: 15, color: color),
           const SizedBox(width: 5),
-          Flexible(
+          Expanded(
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: hot ? AppColors.red : AppColors.ink,
+                    color: AppColors.ink,
                     fontWeight: FontWeight.w800,
                   ),
             ),
           ),
         ],
-      ),
-    );
-  }
+      );
+}
+
+class _OfferAvailabilityNote extends StatelessWidget {
+  const _OfferAvailabilityNote({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Icon(
+              Icons.info_outline,
+              size: 16,
+              color: AppColors.muted,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.muted,
+                    height: 1.3,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+          ),
+        ],
+      );
 }

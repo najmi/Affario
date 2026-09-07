@@ -1,0 +1,78 @@
+import { Body, Controller, Param, ParseUUIDPipe, Post, Req } from "@nestjs/common";
+import { ApiOperation, ApiTags } from "@nestjs/swagger";
+import { IsIn, IsString, MaxLength, MinLength } from "class-validator";
+import { Public } from "../common/decorators/public.decorator";
+import { RequestWithContext } from "../common/types/request-with-context";
+import { EngagementService } from "./engagement.service";
+
+class SearchZeroResultDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  query!: string;
+
+  @IsIn(["GENERAL", "OFFERS", "STORES"])
+  scope!: "GENERAL" | "OFFERS" | "STORES";
+}
+
+@ApiTags("public")
+@Public()
+@Controller("public/engagement")
+export class EngagementController {
+  constructor(private readonly engagement: EngagementService) {}
+
+  @Post("offers/:id/details-open")
+  @ApiOperation({ summary: "Record a successful public offer details opening" })
+  async offerDetailsOpen(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Req() request: RequestWithContext,
+  ) {
+    await this.engagement.recordOfferDetailsOpen(id, request.ip);
+    return this.envelope(request);
+  }
+
+  @Post("stores/:id/details-open")
+  @ApiOperation({ summary: "Record a successful public store details opening" })
+  async storeDetailsOpen(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Req() request: RequestWithContext,
+  ) {
+    await this.engagement.recordStoreDetailsOpen(id, request.ip);
+    return this.envelope(request);
+  }
+
+  @Post("offers/:id/directions-click")
+  async offerDirectionsClick(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Req() request: RequestWithContext,
+  ) {
+    await this.engagement.recordOfferDirectionsClick(id, request.ip);
+    return this.envelope(request);
+  }
+
+  @Post("stores/:id/directions-click")
+  async storeDirectionsClick(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Req() request: RequestWithContext,
+  ) {
+    await this.engagement.recordStoreDirectionsClick(id, request.ip);
+    return this.envelope(request);
+  }
+
+  @Post("search-zero-result")
+  async searchZeroResult(
+    @Body() body: SearchZeroResultDto,
+    @Req() request: RequestWithContext,
+  ) {
+    await this.engagement.recordSearchZeroResult(
+      body.query,
+      body.scope,
+      request.ip,
+    );
+    return this.envelope(request);
+  }
+
+  private envelope(request: RequestWithContext) {
+    return { success: true, data: {}, requestId: request.requestId };
+  }
+}

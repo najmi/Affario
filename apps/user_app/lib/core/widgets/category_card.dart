@@ -23,6 +23,134 @@ class CategoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final visual = categoryVisualForKey(category.icon);
+    if (compact && flat) {
+      const selectedColor = Color(0xFF0F766E);
+      const itemRadius = BorderRadius.all(Radius.circular(14));
+
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: itemRadius,
+          onTap: onTap,
+          child: SizedBox(
+            height: 86,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 58,
+                    height: 46,
+                    child: Stack(
+                      children: [
+                        Center(
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? selectedColor.withAlpha(48)
+                                  : visual.backgroundColor,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              visual.icon,
+                              color:
+                                  selected ? selectedColor : visual.iconColor,
+                              size: 24,
+                            ),
+                          ),
+                        ),
+                        if (category.activeOffersCount != null)
+                          PositionedDirectional(
+                            top: 0,
+                            end: -2,
+                            child: SizedBox(
+                              width: 28,
+                              height: 20,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? selectedColor
+                                      : visual.iconColor,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    '${category.activeOffersCount}',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w900,
+                                      height: 1,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    height: 28,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: Text(
+                            category.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            textScaler: MediaQuery.textScalerOf(context)
+                                .clamp(maxScaleFactor: 1.12),
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: selected
+                                      ? selectedColor
+                                      : AppColors.ink,
+                                  fontWeight: selected
+                                      ? FontWeight.w900
+                                      : FontWeight.w700,
+                                  height: 1.08,
+                                ),
+                          ),
+                        ),
+                        if (selected)
+                          const Align(
+                            alignment: Alignment.bottomCenter,
+                            child: SizedBox(
+                              width: 16,
+                              height: 2,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: selectedColor,
+                                  borderRadius:
+                                      BorderRadius.all(Radius.circular(999)),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final radius = BorderRadius.circular(compact ? 20 : 22);
 
     return Container(

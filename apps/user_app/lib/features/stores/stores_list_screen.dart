@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/router/app_routes.dart';
@@ -14,6 +15,9 @@ import '../../core/search/pagination_state.dart';
 import '../../core/mock_data/mock_models.dart';
 import '../../core/widgets/store_logo_avatar.dart';
 import '../../core/state/selected_city_state.dart';
+import '../../core/state/near_me_state.dart';
+import '../../core/state/recent_search_repository.dart';
+import '../../core/utils/distance_formatter.dart';
 import '../../core/utils/refresh_throttle.dart';
 import '../../core/widgets/app_section_header.dart';
 import '../../core/widgets/scroll_to_top_button.dart';
@@ -23,24 +27,49 @@ import '../../core/widgets/filter_pill.dart';
 import '../../core/widgets/share_options_sheet.dart';
 import '../../core/widgets/smart_chip.dart';
 import '../../core/widgets/smart_facet_picker_sheet.dart';
+import '../../core/widgets/recent_search_chips.dart';
 import 'store_details_screen.dart';
+import '../menu/followed_stores_screen.dart';
 import '../search/search_result_total.dart';
+
+bool storesAreaFilterEnabled({
+  required bool nearbyActive,
+  required bool normalAreaFacetsReady,
+}) =>
+    !nearbyActive && normalAreaFacetsReady;
+
+bool hasPositiveAlternateAreaFacet(
+  List<PublicFacetOption> areas, {
+  String? selectedAreaId,
+}) =>
+    areas.any(
+      (area) =>
+          area.count > 0 &&
+          (selectedAreaId == null || area.id != selectedAreaId),
+    );
 
 class StoresListScreen extends StatefulWidget {
   const StoresListScreen({
     super.key,
     this.publicApiService,
     this.userLocationService,
+    this.recentSearchRepository,
+    this.activeTabIndex,
+    this.tabIndex,
   });
 
   final PublicApiService? publicApiService;
   final UserLocationService? userLocationService;
+  final RecentSearchRepository? recentSearchRepository;
+  final ValueListenable<int>? activeTabIndex;
+  final int? tabIndex;
 
   @override
-  State<StoresListScreen> createState() => _StoresListScreenState();
+  State<StoresListScreen> createState() => StoresListScreenState();
 }
 
-class _StoresListScreenState extends State<StoresListScreen> {
+class StoresListScreenState extends State<StoresListScreen>
+    with WidgetsBindingObserver {
   late final PublicApiService _api;
   late final bool _ownsApi;
   late final UserLocationService _userLocationService;
@@ -49,6 +78,12 @@ class _StoresListScreenState extends State<StoresListScreen> {
   final _scrollController = ScrollController();
   final _pagination = PaginationState<MockStore>(idOf: (store) => store.id);
   final _locationState = SelectedCityState.instance;
+  final _nearMeState = NearMeState.instance;
+  final _nearbyTabRefresh = NearbyTabRefreshController();
+  bool _isResolvingNearby = false;
+  final _locationSettingsRetry = LocationSettingsNearbyRetryController();
+  late final RecentSearchRepository _recentSearches =
+      widget.recentSearchRepository ?? RecentSearchRepository.instance;
 
   Timer? _searchDebounce;
   bool _showScrollToTop = false;
@@ -56,34 +91,58 @@ class _StoresListScreenState extends State<StoresListScreen> {
   String? _categoryId;
   String? _categoryLabel;
   String? _areaLabel;
-  bool _hasActiveOffers = false;
   bool _featured = false;
   UserLocationPosition? _nearbyPosition;
   late String _locationKey;
   List<CategoryFilterOption> _categoryOptions = const [];
   PublicFacets _facets = const PublicFacets();
+  bool _normalAreaFacetsReady = false;
+  String? _committedSearchQuery;
+  String? _recordedZeroResultQuery;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _api = widget.publicApiService ?? PublicApiService();
     _ownsApi = widget.publicApiService == null;
     _userLocationService = widget.userLocationService ?? UserLocationService();
+    if (_nearMeState.isActive) {
+      _nearbyPosition = UserLocationPosition(
+        latitude: _nearMeState.latitude!,
+        longitude: _nearMeState.longitude!,
+      );
+    }
     _areaLabel = _locationState.area;
     _locationKey = _currentLocationKey;
     _locationState.addListener(_onSharedLocationChanged);
+    _recentSearches.load();
+    _nearMeState.addListener(_onNearMeChanged);
+    widget.activeTabIndex?.addListener(_onTabVisibilityChanged);
     _scrollController.addListener(_onScroll);
     _resetAndLoadStores();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _searchDebounce?.cancel();
     _locationState.removeListener(_onSharedLocationChanged);
+    _nearMeState.removeListener(_onNearMeChanged);
+    widget.activeTabIndex?.removeListener(_onTabVisibilityChanged);
     _scrollController.dispose();
     _searchController.dispose();
     if (_ownsApi) _api.close();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed ||
+        !_locationSettingsRetry.takeOnResume(
+          isResolving: _isResolvingNearby,
+        )) return;
+    _toggleNearby();
   }
 
   void _onScroll() {
@@ -114,20 +173,102 @@ class _StoresListScreenState extends State<StoresListScreen> {
 
   void _onSharedLocationChanged() {
     final key = _currentLocationKey;
-    if (_locationKey == key) return;
+    if (_locationKey == key && _nearbyPosition == null) return;
     _locationKey = key;
-    setState(() => _areaLabel = _locationState.area);
+    setState(() {
+      _areaLabel = _locationState.area;
+      _nearbyPosition = null;
+    });
     _resetAndLoadStores();
   }
 
-  Future<void> _resetAndLoadStores() async {
-    _pagination.reset();
+  bool get _isTabVisible =>
+      widget.activeTabIndex == null ||
+      widget.activeTabIndex!.value == widget.tabIndex;
+
+  void _onTabVisibilityChanged() {
+    if (_nearbyTabRefresh.takePendingRefresh(tabIsVisible: _isTabVisible)) {
+      _applyNearMeState();
+    }
+  }
+
+  void _onNearMeChanged() {
+    final latitude = _nearMeState.latitude;
+    final longitude = _nearMeState.longitude;
+    if (_nearbyPosition?.latitude == latitude &&
+        _nearbyPosition?.longitude == longitude) return;
+    if (!_nearbyTabRefresh.onNearbyStateChanged(tabIsVisible: _isTabVisible))
+      return;
+    _applyNearMeState();
+  }
+
+  void _applyNearMeState() {
+    final latitude = _nearMeState.latitude;
+    final longitude = _nearMeState.longitude;
+    final position = latitude == null || longitude == null
+        ? null
+        : UserLocationPosition(latitude: latitude, longitude: longitude);
+    if (_nearbyPosition?.latitude == position?.latitude &&
+        _nearbyPosition?.longitude == position?.longitude) {
+      return;
+    }
+    setState(() {
+      _nearbyPosition = position;
+      _normalAreaFacetsReady = false;
+    });
+    _resetAndLoadStores();
+  }
+
+  Future<void> _resetAndLoadStores({bool committed = false}) async {
+    _committedSearchQuery = committed ? _activeSearchText : null;
+    _recordedZeroResultQuery = null;
+    _pagination.reset(retainItems: _pagination.items.isNotEmpty);
+    if (_nearbyPosition == null) _normalAreaFacetsReady = false;
     await _loadStores();
+  }
+
+  void applyHomeNearbyContext({
+    required bool nearby,
+    String? categoryId,
+    String? categoryLabel,
+  }) {
+    if (!nearby || !_nearMeState.isActive) {
+      if (_nearbyPosition == null &&
+          _categoryId == null &&
+          _categoryLabel == null) return;
+      setState(() {
+        _nearbyPosition = null;
+        _categoryId = null;
+        _categoryLabel = null;
+        _normalAreaFacetsReady = false;
+      });
+      _resetAndLoadStores();
+      return;
+    }
+    final incomingPosition = UserLocationPosition(
+      latitude: _nearMeState.latitude!,
+      longitude: _nearMeState.longitude!,
+    );
+    if (_nearbyPosition?.latitude == incomingPosition.latitude &&
+        _nearbyPosition?.longitude == incomingPosition.longitude &&
+        _categoryId == categoryId &&
+        _categoryLabel == categoryLabel) {
+      return;
+    }
+    setState(() {
+      _categoryId = categoryId;
+      _categoryLabel = categoryLabel;
+      _nearbyPosition = incomingPosition;
+      _normalAreaFacetsReady = false;
+    });
+    _resetAndLoadStores();
   }
 
   Future<void> _loadStores({bool nextPage = false}) async {
     final generation = _pagination.generation;
     final initial = !nextPage;
+    final nearbyRequest = _nearbyPosition != null;
+    final nearbyPosition = _nearbyPosition;
     if (!_pagination.begin(requestGeneration: generation, initial: initial))
       return;
     if (mounted)
@@ -135,6 +276,15 @@ class _StoresListScreenState extends State<StoresListScreen> {
         if (initial) _error = null;
       });
     try {
+      if (!nearbyRequest) {
+        try {
+          await _locationState.loadCatalog();
+        } catch (_) {
+          // Normal browsing remains available if the shared catalog is
+          // temporarily unavailable; the normal Stores request still runs.
+        }
+        if (generation != _pagination.generation) return;
+      }
       await _ensureCategoryOptions();
       final unifiedQuery = UnifiedSearchQuery.parse(_activeSearchText ?? '');
       final searchIntent = unifiedQuery.intent;
@@ -167,17 +317,16 @@ class _StoresListScreenState extends State<StoresListScreen> {
       final response = await _api.fetchStores(
         q: request.text,
         categoryId: effectiveCategoryId,
-        cityId: request.cityId,
-        areaId: request.areaId,
+        cityId: nearbyRequest ? null : request.cityId,
+        areaId: nearbyRequest ? null : request.areaId,
         hasOfferMinDiscount: request.minDiscount,
-        hasActiveOffers: _hasActiveOffers ? true : null,
         featured: _featured ? true : null,
-        lat: _nearbyPosition?.latitude,
-        lng: _nearbyPosition?.longitude,
+        lat: nearbyPosition?.latitude,
+        lng: nearbyPosition?.longitude,
         page: nextPage ? _pagination.page + 1 : 1,
         limit: _pagination.limit,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _pagination.generation) return;
       final stores = response.data.items
           .map(storeSummaryToMock)
           .map((store) => effectiveCategoryLabel == null
@@ -185,15 +334,18 @@ class _StoresListScreenState extends State<StoresListScreen> {
               : _storeWithCategoryLabel(store, effectiveCategoryLabel))
           .toList(growable: false);
       _facets = response.data.facets;
+      _normalAreaFacetsReady = !nearbyRequest;
       _pagination.complete(
           requestGeneration: generation,
           responsePage: response.data.pagination.page,
           responseTotal: response.data.pagination.total,
           responseItems: stores);
+      _recordStoreZeroResultIfReady(generation);
       setState(() {});
     } catch (_) {
+      if (!mounted || generation != _pagination.generation) return;
       _pagination.fail(requestGeneration: generation, error: _);
-      if (mounted && initial)
+      if (initial)
         setState(() {
           _error = 'تعذر تحميل المتاجر';
         });
@@ -210,7 +362,6 @@ class _StoresListScreenState extends State<StoresListScreen> {
   bool get _hasActiveFilters =>
       _categoryId != null ||
       _areaLabel != null ||
-      _hasActiveOffers ||
       _featured ||
       _nearbyPosition != null;
   bool get _hasActiveQueryIntent =>
@@ -219,6 +370,7 @@ class _StoresListScreenState extends State<StoresListScreen> {
           .hasStructuredSearch;
 
   void _onSearchChanged(String value) {
+    setState(() {});
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 450), () {
       if (!mounted) return;
@@ -226,8 +378,38 @@ class _StoresListScreenState extends State<StoresListScreen> {
     });
   }
 
+  void _commitSearch() {
+    _recentSearches.record(_searchController.text);
+    _resetAndLoadStores(committed: true);
+  }
+
+  void _recordStoreZeroResultIfReady(int generation) {
+    final query = _committedSearchQuery;
+    if (query == null ||
+        _recordedZeroResultQuery == query ||
+        generation != _pagination.generation ||
+        _pagination.isInitialLoading ||
+        _pagination.items.isNotEmpty ||
+        _error != null) return;
+    _recordedZeroResultQuery = query;
+    unawaited(_recordZeroResult(query));
+  }
+
+  Future<void> _recordZeroResult(String query) async {
+    try {
+      await _api.recordSearchZeroResult(query: query, scope: 'STORES');
+    } catch (_) {}
+  }
+
+  void _recordCurrentSearchIntent() {
+    _recentSearches.record(_searchController.text);
+  }
+
   Future<void> _pickCategory() async {
-    final options = _facets.categories;
+    final options = orderCategoryFacetsCanonically(
+      _facets.categories,
+      _categoryOptions,
+    );
     if (options.isEmpty) {
       _showMessage('لا توجد فئات متاحة حالياً');
       return;
@@ -264,6 +446,12 @@ class _StoresListScreenState extends State<StoresListScreen> {
   }
 
   Future<void> _pickArea() async {
+    if (!storesAreaFilterEnabled(
+      nearbyActive: _nearbyPosition != null,
+      normalAreaFacetsReady: _normalAreaFacetsReady,
+    )) {
+      return;
+    }
     final options = _facets.areas;
     if (options.isEmpty) {
       _showMessage('لا توجد مناطق متاحة ضمن المدينة الحالية');
@@ -298,6 +486,7 @@ class _StoresListScreenState extends State<StoresListScreen> {
 
   void _clearSearch() {
     _searchController.clear();
+    setState(() {});
     _resetAndLoadStores();
   }
 
@@ -337,35 +526,89 @@ class _StoresListScreenState extends State<StoresListScreen> {
 
   Future<void> _toggleNearby() async {
     if (_nearbyPosition != null) {
-      setState(() => _nearbyPosition = null);
+      _locationSettingsRetry.clear();
+      setState(() {
+        _nearbyPosition = null;
+        _normalAreaFacetsReady = false;
+      });
+      _nearMeState.clear();
+      await _resetAndLoadStores();
+      return;
+    }
+
+    setState(() => _isResolvingNearby = true);
+    if (_nearMeState.isActive) {
+      final unavailable = await _userLocationService.checkCurrentAvailability();
+      if (!mounted) return;
+      setState(() => _isResolvingNearby = false);
+      if (unavailable != null) {
+        _showNearbyUnavailable(unavailable.reason);
+        return;
+      }
+      setState(() {
+        _nearbyPosition = UserLocationPosition(
+          latitude: _nearMeState.latitude!,
+          longitude: _nearMeState.longitude!,
+        );
+        _normalAreaFacetsReady = false;
+      });
       await _resetAndLoadStores();
       return;
     }
 
     final result = await _userLocationService.requestCurrentLocation();
     if (!mounted) return;
+    setState(() => _isResolvingNearby = false);
     if (result case UserLocationAvailable(:final latitude, :final longitude)) {
-      setState(
-        () => _nearbyPosition = UserLocationPosition(
+      setState(() {
+        _nearbyPosition = UserLocationPosition(
           latitude: latitude,
           longitude: longitude,
-        ),
-      );
+        );
+        _normalAreaFacetsReady = false;
+      });
+      _nearMeState.activate(latitude: latitude, longitude: longitude);
       await _resetAndLoadStores();
       return;
     }
 
-    final reason = (result as UserLocationUnavailable).reason;
-    _showMessage(switch (reason) {
-      UserLocationUnavailableReason.servicesDisabled =>
-        'فعّل خدمة الموقع على جهازك للعثور على المتاجر القريبة.',
-      UserLocationUnavailableReason.permissionDenied =>
-        'لم يتم منح إذن الموقع. يمكنك المتابعة بتصفح المتاجر كالمعتاد.',
-      UserLocationUnavailableReason.permissionPermanentlyDenied =>
-        'فعّل إذن الموقع من إعدادات التطبيق لاستخدام ميزة قريب منك.',
-      UserLocationUnavailableReason.lookupFailed =>
-        'تعذر تحديد موقعك حاليًا. حاول مرة أخرى.',
-    });
+    _showNearbyUnavailable((result as UserLocationUnavailable).reason);
+  }
+
+  void _showNearbyUnavailable(UserLocationUnavailableReason reason) {
+    if (reason == UserLocationUnavailableReason.servicesDisabled ||
+        reason == UserLocationUnavailableReason.permissionPermanentlyDenied) {
+      final servicesDisabled =
+          reason == UserLocationUnavailableReason.servicesDisabled;
+      showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          content: Text(servicesDisabled
+              ? 'يجب تفعيل خدمة الموقع لاستخدام «قريب منك».'
+              : 'يحتاج «قريب منك» إلى السماح بالوصول إلى الموقع من إعدادات التطبيق.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                if (servicesDisabled) {
+                  _locationSettingsRetry.markPending();
+                  _userLocationService.openLocationSettings();
+                } else {
+                  _userLocationService.openAppSettings();
+                }
+              },
+              child: Text(servicesDisabled ? 'تفعيل الموقع' : 'فتح الإعدادات'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    _showMessage('تعذر استخدام موقعك حالياً. يمكنك متابعة التصفح كالمعتاد.');
   }
 
   void _showMessage(String message) {
@@ -384,14 +627,22 @@ class _StoresListScreenState extends State<StoresListScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(18, 18, 18, 96),
             children: [
-              const AppSectionHeader(title: 'المتاجر'),
+              AppSectionHeader(
+                title: 'المتاجر',
+                actionLabel: 'متاجر أتابعها',
+                onAction: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const FollowedStoresScreen(),
+                  ),
+                ),
+              ),
               const SizedBox(height: 12),
               TextField(
                 controller: _searchController,
                 autofocus: true,
                 textInputAction: TextInputAction.search,
                 onChanged: _onSearchChanged,
-                onSubmitted: (_) => _resetAndLoadStores(),
+                onSubmitted: (_) => _commitSearch(),
                 decoration: InputDecoration(
                   hintText: 'ابحث عن متجر',
                   hintStyle: TextStyle(color: AppColors.muted.withAlpha(150)),
@@ -409,24 +660,30 @@ class _StoresListScreenState extends State<StoresListScreen> {
                       borderRadius: BorderRadius.circular(16)),
                 ),
               ),
+              if (_searchController.text.trim().isEmpty)
+                AnimatedBuilder(
+                  animation: _recentSearches,
+                  builder: (context, _) => RecentSearchChips(
+                    queries: _recentSearches.queries,
+                    maxVisible: 4,
+                    onQueryTap: (query) {
+                      _searchController.text = query;
+                      _commitSearch();
+                      setState(() {});
+                    },
+                    onRemove: _recentSearches.remove,
+                  ),
+                ),
               const SizedBox(height: 12),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
                     SmartChip(
-                      label: 'قريب منك',
+                      label:
+                          _isResolvingNearby ? 'جار تحديد الموقع' : 'قريب منك',
                       selected: _nearbyPosition != null,
                       onTap: _toggleNearby,
-                    ),
-                    const SizedBox(width: 8),
-                    SmartChip(
-                      label: 'لديه عروض',
-                      selected: _hasActiveOffers,
-                      onTap: () {
-                        setState(() => _hasActiveOffers = !_hasActiveOffers);
-                        _resetAndLoadStores();
-                      },
                     ),
                     const SizedBox(width: 8),
                     SmartChip(
@@ -455,7 +712,12 @@ class _StoresListScreenState extends State<StoresListScreen> {
                   FilterPill(
                     label: _areaLabel ?? 'المنطقة',
                     icon: Icons.place_outlined,
-                    onPressed: _pickArea,
+                    onPressed: storesAreaFilterEnabled(
+                      nearbyActive: _nearbyPosition != null,
+                      normalAreaFacetsReady: _normalAreaFacetsReady,
+                    )
+                        ? _pickArea
+                        : null,
                   ),
                 ],
               ),
@@ -464,9 +726,9 @@ class _StoresListScreenState extends State<StoresListScreen> {
                 SearchResultTotal(count: _pagination.total, stores: true),
               if (!_pagination.isInitialLoading && _error == null)
                 const SizedBox(height: 8),
-              if (_pagination.isInitialLoading)
+              if (_pagination.isInitialLoading && _pagination.items.isEmpty)
                 const _StoreStateMessage(message: 'جاري تحميل المتاجر...')
-              else if (_error != null)
+              else if (_error != null && _pagination.items.isEmpty)
                 _StoreStateMessage(message: _error!, onRetry: _loadStores)
               else if (_pagination.items.isEmpty &&
                   (_hasActiveSearch ||
@@ -482,7 +744,13 @@ class _StoresListScreenState extends State<StoresListScreen> {
                   onAction: () =>
                       Navigator.of(context).pushNamed(AppRoutes.requestStore),
                 )
-              else
+              else ...[
+                if (_error != null)
+                  _StoreStateMessage(
+                    message: _error!,
+                    onRetry: _loadStores,
+                    compact: true,
+                  ),
                 ..._pagination.items.map(
                   (store) => Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -491,6 +759,7 @@ class _StoresListScreenState extends State<StoresListScreen> {
                       activeDealsCount: store.activeOfferCount,
                       showDistance: _nearbyPosition != null,
                       onOpen: () {
+                        _recordCurrentSearchIntent();
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (context) =>
@@ -501,6 +770,7 @@ class _StoresListScreenState extends State<StoresListScreen> {
                     ),
                   ),
                 ),
+              ],
               if (_pagination.isLoadingMore)
                 const Padding(
                   padding: EdgeInsets.all(12),
@@ -539,6 +809,13 @@ class _StoresListScreenState extends State<StoresListScreen> {
     return 'لا توجد متاجر مطابقة حالياً';
   }
 
+  bool get _hasPositiveAlternateAreaFacet {
+    return hasPositiveAlternateAreaFacet(
+      _facets.areas,
+      selectedAreaId: _locationState.areaId,
+    );
+  }
+
   Widget _filteredEmptyState() {
     return Column(
       children: [
@@ -555,7 +832,7 @@ class _StoresListScreenState extends State<StoresListScreen> {
           runSpacing: 8,
           alignment: WrapAlignment.center,
           children: [
-            if (_areaLabel != null)
+            if (_areaLabel != null && _hasPositiveAlternateAreaFacet)
               FilledButton.tonalIcon(
                 onPressed: _clearAreaForEmptyState,
                 icon: const Icon(Icons.public_outlined),
@@ -567,11 +844,22 @@ class _StoresListScreenState extends State<StoresListScreen> {
                 icon: const Icon(Icons.category_outlined),
                 label: const Text('إزالة فلتر الفئة'),
               ),
-            OutlinedButton.icon(
-              onPressed: _pickArea,
-              icon: const Icon(Icons.place_outlined),
-              label: const Text('تغيير المنطقة'),
-            ),
+            if (_hasPositiveAlternateAreaFacet &&
+                storesAreaFilterEnabled(
+                  nearbyActive: _nearbyPosition != null,
+                  normalAreaFacetsReady: _normalAreaFacetsReady,
+                ))
+              OutlinedButton.icon(
+                onPressed: _pickArea,
+                icon: const Icon(Icons.place_outlined),
+                label: const Text('تغيير المنطقة'),
+              ),
+            if (_hasActiveSearch && !_hasPositiveAlternateAreaFacet)
+              FilledButton.tonalIcon(
+                onPressed: _clearSearch,
+                icon: const Icon(Icons.close),
+                label: const Text('مسح البحث'),
+              ),
             TextButton.icon(
               onPressed: () =>
                   Navigator.of(context).pushNamed(AppRoutes.requestStore),
@@ -628,6 +916,7 @@ class _StoreListCard extends StatelessWidget {
       store.coverCardImageUrl,
       store.coverImageUrl,
     );
+    final distance = showDistance ? formatDistanceKm(store.distanceKm) : null;
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(18),
@@ -711,7 +1000,7 @@ class _StoreListCard extends StatelessWidget {
                             ),
                           ],
                         ),
-                        if (showDistance && store.distanceKm != null) ...[
+                        if (distance != null) ...[
                           const SizedBox(height: 5),
                           Row(
                             children: [
@@ -722,7 +1011,7 @@ class _StoreListCard extends StatelessWidget {
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                '${store.distanceKm!.toStringAsFixed(1)} كم',
+                                distance,
                                 style: Theme.of(context)
                                     .textTheme
                                     .labelMedium
@@ -814,15 +1103,21 @@ String? _preferredImageUrl(String? preferred, String? fallback) {
 }
 
 class _StoreStateMessage extends StatelessWidget {
-  const _StoreStateMessage({required this.message, this.onRetry});
+  const _StoreStateMessage({
+    required this.message,
+    this.onRetry,
+    this.compact = false,
+  });
 
   final String message;
   final VoidCallback? onRetry;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 160,
+      height: compact ? null : 160,
+      padding: compact ? const EdgeInsets.only(bottom: 10) : null,
       alignment: Alignment.center,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,

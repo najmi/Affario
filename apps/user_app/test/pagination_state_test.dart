@@ -88,4 +88,31 @@ void main() {
     expect(state.items, ['c']);
     expect(state.total, 21);
   });
+
+  test('refresh retains valid items until the current first page resolves', () {
+    final state = PaginationState<String>(idOf: (item) => item);
+    var generation = state.reset();
+    state.complete(
+      requestGeneration: generation,
+      responsePage: 1,
+      responseTotal: 2,
+      responseItems: ['a', 'b'],
+    );
+
+    generation = state.reset(retainItems: true);
+    expect(state.items, ['a', 'b']);
+    expect(state.begin(requestGeneration: generation, initial: true), isTrue);
+    state.fail(requestGeneration: generation, error: StateError('network'));
+    expect(state.items, ['a', 'b']);
+    expect(state.isInitialLoading, isFalse);
+
+    generation = state.reset(retainItems: true);
+    state.complete(
+      requestGeneration: generation,
+      responsePage: 1,
+      responseTotal: 1,
+      responseItems: ['c'],
+    );
+    expect(state.items, ['c']);
+  });
 }

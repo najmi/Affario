@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/app_colors.dart';
 import '../mock_data/mock_models.dart';
+import '../utils/distance_formatter.dart';
 import 'store_logo_avatar.dart';
 
 class StoreCard extends StatelessWidget {
@@ -9,13 +10,16 @@ class StoreCard extends StatelessWidget {
     super.key,
     required this.store,
     this.onTap,
+    this.showDistance = false,
   });
 
   final MockStore store;
   final VoidCallback? onTap;
+  final bool showDistance;
 
   @override
   Widget build(BuildContext context) {
+    final distance = showDistance ? formatDistanceKm(store.distanceKm) : null;
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -57,6 +61,34 @@ class StoreCard extends StatelessWidget {
                                     color: AppColors.muted,
                                   ),
                         ),
+                        if (distance != null) ...[
+                          const SizedBox(height: 5),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.near_me_outlined,
+                                size: 15,
+                                color: AppColors.muted,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  distance,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: AppColors.muted,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -112,7 +144,7 @@ String _storeMeta(MockStore store) {
   final parts = [
     store.category,
     store.area,
-    store.branches > 0 ? '${store.branches} فروع' : null,
+    store.branches > 1 ? '${store.branches} فروع' : null,
     store.activeOfferCount > 0 ? '${store.activeOfferCount} عروض نشطة' : null,
   ].whereType<String>().where((part) => part.trim().isNotEmpty).toList();
   if (parts.isEmpty) return 'بيانات المتجر غير مكتملة';

@@ -32,8 +32,8 @@ class SelectedCityState extends ChangeNotifier {
   String? _areaId;
   String? _areaCityId;
   List<PublicCity> _cities = const [];
+  Future<void>? _restoreLoad;
   Future<void>? _catalogLoad;
-  bool _loaded = false;
   SelectedLocationPreference? _restoredPreference;
 
   String get city => _city;
@@ -47,9 +47,9 @@ class SelectedCityState extends ChangeNotifier {
   String get locationLabel =>
       '$_city / ${_area ?? '\u0643\u0644 \u0627\u0644\u0645\u0646\u0627\u0637\u0642'}';
 
-  Future<void> restore() async {
-    if (_loaded) return;
-    _loaded = true;
+  Future<void> restore() => _restoreLoad ??= _restore();
+
+  Future<void> _restore() async {
     final preference = await _store.readSelectedLocation();
     _restoredPreference = preference;
     _city =
@@ -62,11 +62,17 @@ class SelectedCityState extends ChangeNotifier {
   }
 
   Future<void> loadCatalog() {
+    if (_cities.isNotEmpty) return Future<void>.value();
     return _catalogLoad ??= _loadCatalog();
   }
 
   Future<void> _loadCatalog() async {
     try {
+      try {
+        await restore();
+      } catch (_) {
+        // Keep the default city path available if persisted storage fails.
+      }
       final response = await PublicApiService().fetchLocations();
       _cities = response.data.cities;
       _resolveCatalogSelection();
@@ -81,7 +87,10 @@ class SelectedCityState extends ChangeNotifier {
     if (_cities.isNotEmpty && catalogCity == null) return;
     final nextCity = catalogCity?.name ?? _fallbackCity(city);
     final nextCityId = catalogCity?.id;
-    if (nextCity == _city && nextCityId == _cityId && _areaId == null) return;
+    if (nextCity == _city && nextCityId == _cityId && _areaId == null) {
+      notifyListeners();
+      return;
+    }
     _city = nextCity;
     _cityId = nextCityId;
     _area = null;
@@ -107,7 +116,10 @@ class SelectedCityState extends ChangeNotifier {
         .where((item) => item.id == id || item.name == area)
         .firstOrNull;
     if (city == null || catalogArea == null) return;
-    if (_areaId == catalogArea.id) return;
+    if (_areaId == catalogArea.id) {
+      notifyListeners();
+      return;
+    }
     _area = catalogArea.name;
     _areaId = catalogArea.id;
     _areaCityId = city.id;
@@ -182,6 +194,7 @@ class SelectedCityState extends ChangeNotifier {
   @visibleForTesting
   void setCatalogForTesting(List<PublicCity> cities) {
     _cities = cities;
+    _catalogLoad = Future<void>.value();
     _resolveCatalogSelection();
   }
 }

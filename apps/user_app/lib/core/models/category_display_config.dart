@@ -72,7 +72,14 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
       'كافيه',
       'كافيهات',
       'كافية',
+      'مقهى',
+      'مقاهي',
       'كوفي',
+      'لاتيه',
+      'كابتشينو',
+      'اسبريسو',
+      'إسبريسو',
+      'موكا',
     ],
   ),
   CategoryDisplayConfig(
@@ -82,7 +89,16 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
     backgroundColor: _redPastel,
     iconColor: _red,
     backendSlug: 'restaurants',
-    aliases: ['restaurant', 'restaurants', 'food', 'أكل', 'اكل', 'مطعم'],
+    aliases: [
+      'restaurant',
+      'restaurants',
+      'food',
+      'أكل',
+      'اكل',
+      'مطعم',
+      'مطاعم',
+      'وجبات',
+    ],
   ),
   CategoryDisplayConfig(
     key: 'daily_shopping',
@@ -139,6 +155,10 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
       'قرطاسية',
       'مكتبية',
       'مكتب',
+      'مكتبة',
+      'مكتبات',
+      'أدوات مكتبية',
+      'ادوات مكتبيه',
       'دفاتر',
       'أقلام',
     ],
@@ -165,10 +185,14 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
       'mother-baby',
       'child-friendly',
       'أم وطفل',
+      'ام وطفل',
       'أم',
       'طفل',
       'أطفال',
+      'اطفال',
       'مواليد',
+      'مستلزمات أطفال',
+      'مستلزمات اطفال',
     ],
   ),
   CategoryDisplayConfig(
@@ -184,6 +208,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
       'حلويات',
       'مخابز',
       'مخبز',
+      'مخبوزات',
       'كيك',
       'معجنات',
     ],
@@ -241,6 +266,7 @@ const affarioCategoryVisuals = <CategoryDisplayConfig>[
       'computer',
       'laptop',
       'موبايل',
+      'جوال',
       'هاتف',
       'كمبيوتر',
       'لابتوب',
@@ -351,56 +377,16 @@ CategoryDisplayConfig categoryVisualForKey(String key) {
   for (final config in affarioCategoryVisuals) {
     if (normalizeCategoryText(config.key) == normalized ||
         normalizeCategoryText(config.label) == normalized ||
-        config.aliases
-            .any((alias) => normalizeCategoryText(alias) == normalized)) {
+        normalizeCategoryText(config.backendSlug ?? '') == normalized) {
       return config;
     }
   }
   return affarioCategoryVisuals.first;
 }
 
-CategoryDisplayConfig? categoryVisualForSearchText(String value) {
-  final normalized = normalizeCategoryText(value);
-  if (normalized.isEmpty) return null;
-  final candidates = affarioCategoryVisuals.skip(1).toList(growable: false);
-  for (final config in candidates) {
-    final aliases = [
-      config.label,
-      config.key,
-      ...config.aliases,
-    ]..sort((a, b) => normalizeCategoryText(b)
-        .length
-        .compareTo(normalizeCategoryText(a).length));
-    for (final alias in aliases) {
-      final normalizedAlias = normalizeCategoryText(alias);
-      if (normalizedAlias.isEmpty) continue;
-      if (_containsCategoryPhrase(normalized, normalizedAlias)) return config;
-    }
-  }
-  return null;
-}
-
-String removeCategorySearchTerms(String value, CategoryDisplayConfig config) {
-  var result = value;
-  final aliases = [
-    config.label,
-    config.key,
-    ...config.aliases,
-  ]..sort((a, b) => b.length.compareTo(a.length));
-  for (final alias in aliases) {
-    if (alias.trim().isEmpty) continue;
-    result = result.replaceAll(
-      RegExp('(^|\\s)${RegExp.escape(alias)}(\\s|\$)', caseSensitive: false),
-      ' ',
-    );
-  }
-  return result.replaceAll(RegExp(r'\s+'), ' ').trim();
-}
-
 String approvedCategoryLabelFromRaw(String? value) {
   if (value == null || value.trim().isEmpty) return '';
-  final config =
-      categoryVisualForSearchText(value) ?? categoryVisualForKey(value);
+  final config = categoryVisualForKey(value);
   if (config.key == 'all') return value;
   return config.label;
 }
@@ -440,8 +426,11 @@ bool _categoryMatchesConfigExactly(
   final aliases = [
     config.label,
     config.key,
-    ...config.aliases,
-  ].map(normalizeCategoryText).where((value) => value.isNotEmpty).toList();
+    config.backendSlug,
+  ]
+      .map((value) => normalizeCategoryText(value ?? ''))
+      .where((value) => value.isNotEmpty)
+      .toList();
 
   for (final value in values) {
     for (final alias in aliases) {
@@ -454,22 +443,20 @@ bool _categoryMatchesConfigExactly(
 List<CategoryFilterOption> buildCategoryFilterOptions(
     List<Category> categories) {
   final options = <CategoryFilterOption>[];
-  final usedCategoryIds = <String>{};
   for (final category in categories) {
-    if (category.id.isEmpty || !usedCategoryIds.add(category.id)) continue;
-    final config = affarioCategoryVisuals
-        .skip(1)
-        .cast<CategoryDisplayConfig?>()
-        .firstWhere(
-          (candidate) =>
-              candidate != null &&
-              matchingBackendCategoryId(candidate, categories) == category.id,
-          orElse: () => null,
-        );
+    CategoryDisplayConfig? config;
+    for (final candidate in affarioCategoryVisuals.skip(1)) {
+      if (matchingBackendCategoryId(candidate, categories) == category.id) {
+        config = candidate;
+        break;
+      }
+    }
     if (config == null) continue;
+    final categoryId = matchingBackendCategoryId(config, categories);
+    if (categoryId == null || categoryId.isEmpty) continue;
     options.add(
       CategoryFilterOption(
-        categoryId: category.id,
+        categoryId: categoryId,
         label: config.label,
         config: config,
       ),
@@ -478,9 +465,28 @@ List<CategoryFilterOption> buildCategoryFilterOptions(
   return options;
 }
 
+List<PublicFacetOption> orderCategoryFacetsCanonically(
+  List<PublicFacetOption> facets,
+  List<CategoryFilterOption> canonicalOptions,
+) {
+  final order = <String, int>{
+    for (var index = 0; index < canonicalOptions.length; index++)
+      canonicalOptions[index].categoryId: index,
+  };
+  final ordered = facets.toList(growable: false);
+  ordered.sort(
+    (left, right) => (order[left.id] ?? canonicalOptions.length).compareTo(
+      order[right.id] ?? canonicalOptions.length,
+    ),
+  );
+  return ordered;
+}
+
 String normalizeCategoryText(String value) {
   return value
       .toLowerCase()
+      .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '')
+      .replaceAll('\u0640', '')
       .replaceAll('أ', 'ا')
       .replaceAll('إ', 'ا')
       .replaceAll('آ', 'ا')

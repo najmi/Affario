@@ -1,5 +1,6 @@
 import 'package:affario_user_app/core/api/public_api_models.dart';
 import 'package:affario_user_app/core/models/category_display_config.dart';
+import 'package:affario_user_app/core/models/search_intent.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,6 +32,34 @@ void main() {
         'category-${index - 1}',
       );
     }
+  });
+
+  test('category filter options preserve authoritative backend order', () {
+    final categories = [
+      Category(id: 'electronics', nameAr: 'إلكترونيات', slug: 'electronics'),
+      Category(id: 'cafes', nameAr: 'مقاهي', slug: 'cafes'),
+      Category(id: 'restaurants', nameAr: 'مطاعم', slug: 'restaurants'),
+    ];
+
+    expect(
+      buildCategoryFilterOptions(categories).map((option) => option.categoryId),
+      ['electronics', 'cafes', 'restaurants'],
+    );
+  });
+
+  test('Home, Offers, Stores, and generic Search share backend category order',
+      () {
+    final categories = [
+      Category(id: 'restaurants', nameAr: 'مطاعم', slug: 'restaurants'),
+      Category(id: 'cafes', nameAr: 'مقاهي', slug: 'cafes'),
+      Category(id: 'electronics', nameAr: 'إلكترونيات', slug: 'electronics'),
+    ];
+    final ids = buildCategoryFilterOptions(categories)
+        .map((option) => option.categoryId)
+        .toList();
+
+    expect(ids, ['restaurants', 'cafes', 'electronics']);
+    expect(SearchIntent.parse('مقهى').categoryConfig?.key, 'cafes');
   });
 
   test('Home category counts preserve nonzero and true zero backend values',
@@ -115,9 +144,7 @@ void main() {
     expect(areaCafe.activeOffersCount, 4);
   });
 
-  test(
-      'primary category consumers preserve Backend order for full and subset lists',
-      () {
+  test('primary category consumers preserve canonical category order', () {
     final categories = [
       const Category(id: 'cafe', nameAr: 'Cafe', slug: 'cafes'),
       const Category(
@@ -136,6 +163,24 @@ void main() {
 
     expect(fullOrder, ['cafe', 'restaurant', 'daily', 'health']);
     expect(storesSubset, ['restaurant', 'health']);
+  });
+
+  test('category facets retain canonical order while keeping their counts', () {
+    final options = buildCategoryFilterOptions(const [
+      Category(id: 'cafe', nameAr: 'Cafe', slug: 'cafes'),
+      Category(id: 'restaurant', nameAr: 'Restaurant', slug: 'restaurants'),
+      Category(id: 'daily', nameAr: 'Daily', slug: 'daily-shopping'),
+    ]);
+    const facets = [
+      PublicFacetOption(id: 'restaurant', name: 'Restaurants', count: 5),
+      PublicFacetOption(id: 'daily', name: 'Daily', count: 1),
+      PublicFacetOption(id: 'cafe', name: 'Cafes', count: 2),
+    ];
+
+    final ordered = orderCategoryFacetsCanonically(facets, options);
+
+    expect(ordered.map((facet) => facet.id), ['cafe', 'restaurant', 'daily']);
+    expect(ordered.map((facet) => facet.count), [2, 5, 1]);
   });
 
   test(

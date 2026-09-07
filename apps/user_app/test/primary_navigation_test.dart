@@ -13,7 +13,9 @@ void main() {
     var openedOffers = 0;
     await _pumpHome(tester, onOpenOffers: () => openedOffers += 1);
 
-    await tester.tap(find.byKey(const ValueKey('home-banner-discover')));
+    const bannerKey = ValueKey('home-banner-discover');
+    await _scrollToHomeBanner(tester, bannerKey);
+    await tester.tap(find.byKey(bannerKey));
     expect(openedOffers, 1);
   });
 
@@ -32,7 +34,9 @@ void main() {
       find.byKey(const ValueKey('home-banner-nearby')),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const ValueKey('home-banner-nearby')));
+    const bannerKey = ValueKey('home-banner-nearby');
+    await _scrollToHomeBanner(tester, bannerKey);
+    await tester.tap(find.byKey(bannerKey));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('ميزة العروض القريبة ستتوفر قريباً'), findsOneWidget);
@@ -54,7 +58,9 @@ void main() {
       find.byKey(const ValueKey('home-banner-favorites')),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const ValueKey('home-banner-favorites')));
+    const bannerKey = ValueKey('home-banner-favorites');
+    await _scrollToHomeBanner(tester, bannerKey);
+    await tester.tap(find.byKey(bannerKey));
     expect(openedFavorites, 1);
   });
 
@@ -98,6 +104,14 @@ Future<void> _pumpHome(
     ),
   );
   await tester.pump();
+  await tester.pump();
+}
+
+Future<void> _scrollToHomeBanner(
+  WidgetTester tester,
+  ValueKey<String> bannerKey,
+) async {
+  await tester.ensureVisible(find.byKey(bannerKey));
   await tester.pump();
 }
 
@@ -196,6 +210,9 @@ class _HomeBannerApi extends PublicApiService {
     bool? endingToday,
     DateTime? dayStartUtc,
     DateTime? dayEndUtc,
+    double? lat,
+    double? lng,
+    bool? nearby,
     int? page,
     int? limit,
     String? sort,

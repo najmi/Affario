@@ -16,7 +16,7 @@ export function MerchantLayout({
   eyebrow,
 }: {
   children: React.ReactNode;
-  title: string;
+  title: React.ReactNode;
   eyebrow?: string;
 }) {
   const router = useRouter();

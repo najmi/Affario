@@ -35,9 +35,9 @@ class ApiException implements Exception {
 class ApiClient {
   ApiClient({
     http.Client? httpClient,
-    String baseUrl = ApiConfig.baseUrl,
+    String? baseUrl,
     this.timeout = ApiConfig.requestTimeout,
-  })  : baseUrl = _normalizeBaseUrl(baseUrl),
+  })  : baseUrl = _validatedBaseUrl(baseUrl ?? ApiConfig.baseUrl),
         _httpClient = httpClient ?? http.Client();
 
   final http.Client _httpClient;
@@ -208,5 +208,13 @@ class ApiClient {
       return 'http://10.0.2.2:3000';
     }
     return value;
+  }
+
+  static String _validatedBaseUrl(String value) {
+    final configurationError = ApiConfig.releaseBaseUrlError(value);
+    if (configurationError != null) {
+      throw StateError(configurationError);
+    }
+    return _normalizeBaseUrl(value);
   }
 }

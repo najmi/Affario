@@ -16,6 +16,7 @@ export class AbuseProtectionService {
   private readonly globalOtpRequests = new Map<string, number[]>();
   private readonly storeSuggestions = new Map<string, number[]>();
   private readonly mediaUploads = new Map<string, number[]>();
+  private readonly engagementEvents = new Map<string, number[]>();
 
   assertWithinLimit(): void {
     // Rate limit policies are documented; enforcement is scheduled for endpoint implementation.
@@ -105,6 +106,23 @@ export class AbuseProtectionService {
         60 * 60 * 1000,
       );
     }
+  }
+
+  assertEngagementEventAllowed(
+    eventType:
+      | "offer-details-open"
+      | "store-details-open"
+      | "directions-click"
+      | "search-zero-result",
+    ipAddress?: string,
+  ): void {
+    const limit = eventType === "search-zero-result" ? 20 : 60;
+    this.assertRollingLimit(
+      `engagement:${eventType}:ip:${ipAddress ?? "unknown"}`,
+      this.engagementEvents,
+      limit,
+      15 * 60 * 1000,
+    );
   }
 
   private assertRollingLimit(

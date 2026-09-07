@@ -405,6 +405,9 @@ model Deal {
   terms                     String?
   availabilityNote          String?  @map("availability_note")
   status                    String
+  pauseReason               String?  @map("pause_reason")
+  pausedAt                  DateTime? @map("paused_at") @db.Timestamptz
+  pausedHasChanges          Boolean  @default(false) @map("paused_has_changes")
   rejectionReason           String?  @map("rejection_reason")
   merchantVisibleReviewNote String?  @map("merchant_visible_review_note")
   internalReviewNote        String?  @map("internal_review_note")

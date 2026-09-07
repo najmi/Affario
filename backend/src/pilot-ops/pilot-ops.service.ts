@@ -3,6 +3,7 @@ import { AuthPrincipal } from '../common/types/auth-principal';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { PrismaService } from '../database/prisma.service';
 import { MediaService } from '../media/media.service';
+import { EngagementService } from '../engagement/engagement.service';
 import {
   PilotOfferMutationDto,
   PilotOfferSubmissionDto,
@@ -17,6 +18,7 @@ export class PilotOpsService {
     private readonly prisma: PrismaService,
     private readonly media: MediaService,
     private readonly auditLogs: AuditLogsService,
+    private readonly engagement: EngagementService,
   ) {}
 
   async dashboard() {
@@ -32,6 +34,10 @@ export class PilotOpsService {
       activeOffers,
       pendingSubmissions: pendingStoreRequests + pendingOfferRequests,
     };
+  }
+
+  async analytics() {
+    return this.engagement.adminAnalytics();
   }
 
   async references() {
@@ -55,10 +61,39 @@ export class PilotOpsService {
         id: category.id,
         nameAr: category.nameAr,
         slug: category.slug,
+        sortOrder: category.sortOrder,
       })),
       cities: cities.map((city) => ({ id: city.id, nameAr: city.nameAr })),
       areas: areas.map((area) => ({ id: area.id, cityId: area.cityId, nameAr: area.nameAr })),
     };
+  }
+
+  async updateCategoryOrder(id: string, sortOrder: number) {
+    return this.prisma.category.update({
+      where: { id },
+      data: { sortOrder },
+      select: { id: true, nameAr: true, slug: true, sortOrder: true },
+    });
+  }
+
+  async moveCategory(id: string, direction: 'up' | 'down') {
+    return this.prisma.$transaction(async (tx) => {
+      const categories = await tx.category.findMany({ where: { status: 'active' }, orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }], select: { id: true, nameAr: true, sortOrder: true } });
+      const index = categories.findIndex((category) => category.id === id);
+      const adjacentIndex = direction === 'up' ? index - 1 : index + 1;
+      if (index < 0 || adjacentIndex < 0 || adjacentIndex >= categories.length) return categories;
+      const reordered = [...categories];
+      [reordered[index], reordered[adjacentIndex]] = [reordered[adjacentIndex], reordered[index]];
+      if (categories[index].sortOrder === categories[adjacentIndex].sortOrder) {
+        await Promise.all(reordered.map((category, order) => tx.category.update({ where: { id: category.id }, data: { sortOrder: order + 1 } })));
+      } else {
+        await Promise.all([
+          tx.category.update({ where: { id: categories[index].id }, data: { sortOrder: categories[adjacentIndex].sortOrder } }),
+          tx.category.update({ where: { id: categories[adjacentIndex].id }, data: { sortOrder: categories[index].sortOrder } }),
+        ]);
+      }
+      return tx.category.findMany({ where: { status: 'active' }, orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }], select: { id: true, nameAr: true, sortOrder: true } });
+    });
   }
 
   async listStores() {

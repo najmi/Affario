@@ -57,7 +57,7 @@ export type PaginatedResult<T> = {
 };
 
 export type OpsReference = {
-  categories: Array<{ id: string; nameAr?: string | null; slug?: string | null }>;
+  categories: Array<{ id: string; nameAr?: string | null; slug?: string | null; sortOrder?: number | null }>;
   cities: Array<{ id: string; nameAr?: string | null }>;
   areas: Array<{ id: string; cityId?: string | null; nameAr?: string | null }>;
 };
@@ -111,6 +111,26 @@ export type OpsSubmission = {
   latestSubmission?: { source?: string | null; createdAt?: string | null; submitterName?: string | null; submitterPhone?: string | null; notes?: string | null } | null;
   startDate?: string | null;
   endDate?: string | null;
+};
+
+export type AdminAnalytics = {
+  summary: {
+    offerDetailsOpens: number;
+    storeDetailsOpens: number;
+    directionsClicks: number;
+  };
+  stores: Array<{
+    storeId: string;
+    storeName: string;
+    offerDetailsOpens: number;
+    storeDetailsOpens: number;
+    directionsClicks: number;
+  }>;
+  zeroResultSearches: Array<{
+    query: string;
+    scope: "GENERAL" | "OFFERS" | "STORES";
+    count: number;
+  }>;
 };
 
 export type MediaUploadResponse = {
@@ -252,8 +272,23 @@ export const adminApi = {
     );
   },
 
+  opsAnalytics(token: string) {
+    return request<AdminAnalytics>("/pilot-ops/analytics", { token });
+  },
+
   opsReferences(token: string) {
     return request<OpsReference>("/pilot-ops/references", { token });
+  },
+
+  updateCategoryOrder(token: string, id: string, sortOrder: number) {
+    return request<{ id: string; sortOrder: number }>(
+      `/pilot-ops/categories/${encodeURIComponent(id)}/order`,
+      { method: "PATCH", token, body: JSON.stringify({ sortOrder }) },
+    );
+  },
+
+  moveCategory(token: string, id: string, direction: "up" | "down") {
+    return request<Array<{ id: string; nameAr: string; sortOrder: number }>>(`/pilot-ops/categories/${encodeURIComponent(id)}/move`, { method: "PATCH", token, body: JSON.stringify({ direction }) });
   },
 
   opsStores(token: string) {

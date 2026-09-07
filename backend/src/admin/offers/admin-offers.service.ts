@@ -128,7 +128,45 @@ export class AdminOffersService {
     this.assertAdmin(user);
     await this.publishing.markExpiredOffers();
     const existing = await this.getDeal(id);
-    if (existing.status !== 'paused' || existing.endDate < this.today()) {
+    if (existing.status !== 'paused') {
+      throw new ConflictException();
+    }
+
+    if (existing.pausedHasChanges) {
+      const updated = await this.prisma.deal.update({
+        where: { id },
+        data: {
+          status: 'pending_review',
+          reviewedByAdminUserId: null,
+          pauseReason: null,
+          pausedAt: null,
+          pausedHasChanges: false,
+          updatedAt: new Date(),
+        },
+      });
+      await this.createReviewNote(
+        id,
+        user.id,
+        'Offer returned to review after paused edits',
+        null,
+        false,
+      );
+      await this.record(
+        user,
+        context,
+        'offer_resume_sent_to_review_by_admin',
+        id,
+        existing.status,
+        updated.status,
+      );
+      return this.reviewResponse(updated, true);
+    }
+
+    const eligible = await this.prisma.deal.findFirst({
+      where: { id, ...(await this.publishing.activationWhere()) },
+      select: { id: true },
+    });
+    if (!eligible) {
       throw new ConflictException();
     }
 

@@ -26,6 +26,26 @@ void main() {
         findsOneWidget);
   });
 
+  testWidgets('Nearby context takes precedence over saved city context',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SearchLocationContextBanner(
+            location: const SearchLocationContext(
+              city: 'طرابلس',
+              cityId: 'tripoli',
+            ),
+            nearbyActive: true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('البحث في: قريب منك'), findsOneWidget);
+    expect(find.text('البحث في: طرابلس'), findsNothing);
+  });
+
   testWidgets('renders city and area search context', (tester) async {
     await tester.pumpWidget(_contextWidget(
       const SearchLocationContext(
@@ -120,10 +140,36 @@ void main() {
     expect(request.cityId, 'tripoli');
     expect(request.areaId, 'dahmani');
   });
+
+  test('auto-selects Stores only for a new stores-only result context', () {
+    expect(
+      searchResultTabForContext(
+        offersTotal: 0,
+        storesTotal: 1,
+        currentTab: 0,
+        userSelectedTab: false,
+      ),
+      1,
+    );
+    expect(
+      searchResultTabForContext(
+        offersTotal: 0,
+        storesTotal: 1,
+        currentTab: 0,
+        userSelectedTab: true,
+      ),
+      0,
+    );
+  });
 }
 
 Widget _contextWidget(SearchLocationContext location) {
   return MaterialApp(
-    home: Scaffold(body: SearchLocationContextBanner(location: location)),
+    home: Scaffold(
+      body: SearchLocationContextBanner(
+        location: location,
+        nearbyActive: false,
+      ),
+    ),
   );
 }

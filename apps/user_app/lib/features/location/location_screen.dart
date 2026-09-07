@@ -189,16 +189,21 @@ class _LocationScreenState extends State<LocationScreen> {
                   runSpacing: 8,
                   children: [
                     ChoiceChip(
-                      label: Text(
-                        'كل المناطق — ${_availabilityLabel(selectedCity.activeOffersCount)}',
+                      label: _locationChoiceLabel(
+                        context,
+                        label: 'كل المناطق',
+                        count: selectedCity.activeOffersCount,
                       ),
                       selected: _locationState.areaId == null,
                       onSelected: (_) => _locationState.setArea(null),
                     ),
                     for (final area in visibleAreas)
                       ChoiceChip(
-                        label: Text(
-                            '${area.name} — ${_availabilityLabel(area.activeOffersCount)}'),
+                        label: _locationChoiceLabel(
+                          context,
+                          label: area.name,
+                          count: area.activeOffersCount,
+                        ),
                         selected: _locationState.areaId == area.id,
                         onSelected: (_) => _selectArea(area),
                       ),
@@ -219,6 +224,27 @@ class _LocationScreenState extends State<LocationScreen> {
           );
         },
       ),
+    );
+  }
+
+  Widget _locationChoiceLabel(
+    BuildContext context, {
+    required String label,
+    required int count,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label),
+        const SizedBox(width: 5),
+        Text(
+          '$count',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: AppColors.muted,
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+      ],
     );
   }
 }

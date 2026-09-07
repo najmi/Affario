@@ -62,6 +62,56 @@ class ExternalActionHelper {
     );
   }
 
+  static bool hasMapDestination({
+    required double? latitude,
+    required double? longitude,
+    required String? address,
+  }) {
+    return _mapQuery(
+          latitude: latitude,
+          longitude: longitude,
+          address: address,
+        ) !=
+        null;
+  }
+
+  static bool hasNavigationDestination({
+    required double? latitude,
+    required double? longitude,
+  }) {
+    return latitude != null &&
+        longitude != null &&
+        latitude.isFinite &&
+        longitude.isFinite &&
+        latitude >= -90 &&
+        latitude <= 90 &&
+        longitude >= -180 &&
+        longitude <= 180;
+  }
+
+  static bool hasWhatsAppDestination(String? whatsapp) =>
+      _cleanWhatsAppNumber(whatsapp) != null;
+
+  static Future<void> openNavigation(
+    BuildContext context, {
+    required double? latitude,
+    required double? longitude,
+    VoidCallback? onValidTap,
+  }) async {
+    if (!hasNavigationDestination(latitude: latitude, longitude: longitude)) {
+      return;
+    }
+    onValidTap?.call();
+    await _launch(
+      context,
+      Uri.https('www.google.com', '/maps/search/', {
+        'api': '1',
+        'query': '$latitude,$longitude',
+      }),
+      fallback: 'تعذر فتح تطبيق الخرائط.',
+    );
+  }
+
   static Future<void> openExternalUrl(
     BuildContext context, {
     required String url,
@@ -73,16 +123,6 @@ class ExternalActionHelper {
       return;
     }
     await _launch(context, uri, fallback: fallback);
-  }
-
-  static String publicShareLink(String? value, String fallbackPath) {
-    final trimmed = value?.trim();
-    if (trimmed != null && trimmed.isNotEmpty) {
-      final uri = Uri.tryParse(trimmed);
-      if (uri != null && uri.hasScheme) return trimmed;
-      if (trimmed.startsWith('/')) return 'https://affario.ly$trimmed';
-    }
-    return 'https://affario.ly$fallbackPath';
   }
 
   static Future<void> _launch(

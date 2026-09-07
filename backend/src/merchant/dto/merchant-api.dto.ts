@@ -11,6 +11,7 @@ import {
   MaxLength,
   Min,
   Validate,
+  ValidateIf,
   ValidationArguments,
   ValidatorConstraint,
   ValidatorConstraintInterface,
@@ -177,6 +178,25 @@ export class OfferStatusDto {
   @ApiProperty({ enum: ['draft', 'pending_review', 'active', 'paused', 'expired', 'rejected'] })
   @IsIn(['draft', 'pending_review', 'active', 'paused', 'expired', 'rejected'])
   status!: string;
+
+  @ApiPropertyOptional({
+    enum: [
+      'OUT_OF_STOCK',
+      'TEMPORARILY_UNAVAILABLE',
+      'UPDATING_OFFER',
+      'BACK_SOON',
+      'PAUSED_BY_STORE',
+    ],
+  })
+  @ValidateIf((value: OfferStatusDto) => value.status === 'paused')
+  @IsIn([
+    'OUT_OF_STOCK',
+    'TEMPORARILY_UNAVAILABLE',
+    'UPDATING_OFFER',
+    'BACK_SOON',
+    'PAUSED_BY_STORE',
+  ])
+  reason?: string;
 }
 
 export class PartialBranchMutationDto extends BranchMutationDto {

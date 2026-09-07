@@ -7,6 +7,7 @@ import '../../features/favorites/favorites_controller.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/menu/menu_screen.dart';
 import '../../features/stores/stores_list_screen.dart';
+import '../../core/location/user_location_service.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -17,7 +18,10 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _currentIndex = 2;
+  final ValueNotifier<int> _activeTabIndex = ValueNotifier(2);
   final _offersKey = GlobalKey<DealsListScreenState>();
+  final _storesKey = GlobalKey<StoresListScreenState>();
+  final _userLocationService = UserLocationService();
 
   late final List<Widget> _screens;
 
@@ -31,10 +35,23 @@ class _AppShellState extends State<AppShell> {
         onOpenOffers: _openOffersTab,
         onOpenOffersTab: _showOffersTab,
         onOpenFavoritesTab: _showFavoritesTab,
-        onOpenStoresTab: _showStoresTab,
+        onOpenStoresTab: _openStoresTab,
+        userLocationService: _userLocationService,
+        activeTabIndex: _activeTabIndex,
+        tabIndex: 2,
       ),
-      const StoresListScreen(),
-      DealsListScreen(key: _offersKey),
+      StoresListScreen(
+        key: _storesKey,
+        userLocationService: _userLocationService,
+        activeTabIndex: _activeTabIndex,
+        tabIndex: 3,
+      ),
+      DealsListScreen(
+        key: _offersKey,
+        userLocationService: _userLocationService,
+        activeTabIndex: _activeTabIndex,
+        tabIndex: 4,
+      ),
     ];
     AuthSession.instance.restore().then((_) {
       FavoritesController.instance.ensureLoaded();
@@ -45,6 +62,7 @@ class _AppShellState extends State<AppShell> {
     String? categoryId,
     String? categoryLabel,
     String? sort,
+    bool? nearby,
     bool? createdToday,
     bool? endingToday,
     bool? categoryWasSpecified,
@@ -54,6 +72,7 @@ class _AppShellState extends State<AppShell> {
       categoryId: categoryId,
       categoryLabel: categoryLabel,
       sort: sort,
+      nearby: nearby,
       createdToday: createdToday,
       endingToday: endingToday,
       preserveCategory: categoryWasSpecified != true &&
@@ -64,15 +83,40 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _showOffersTab() {
-    setState(() => _currentIndex = 4);
+    _selectTab(4);
   }
 
   void _showFavoritesTab() {
-    setState(() => _currentIndex = 1);
+    _selectTab(1);
   }
 
   void _showStoresTab() {
-    setState(() => _currentIndex = 3);
+    _selectTab(3);
+  }
+
+  void _selectTab(int index) {
+    if (_currentIndex == index) return;
+    setState(() => _currentIndex = index);
+    _activeTabIndex.value = index;
+  }
+
+  @override
+  void dispose() {
+    _activeTabIndex.dispose();
+    super.dispose();
+  }
+
+  void _openStoresTab({
+    String? categoryId,
+    String? categoryLabel,
+    bool? nearby,
+  }) {
+    _showStoresTab();
+    _storesKey.currentState?.applyHomeNearbyContext(
+      nearby: nearby == true,
+      categoryId: nearby == true ? categoryId : null,
+      categoryLabel: nearby == true ? categoryLabel : null,
+    );
   }
 
   @override
@@ -86,7 +130,7 @@ class _AppShellState extends State<AppShell> {
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
+        onTap: _selectTab,
         items: const [
           BottomNavigationBarItem(
             icon: Icon(Icons.menu),

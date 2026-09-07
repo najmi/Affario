@@ -45,6 +45,7 @@ class MockStore {
     this.nearestBranchId,
     this.distanceKm,
     this.shareUrl,
+    this.availabilityStatus,
   });
 
   final String id;
@@ -66,6 +67,7 @@ class MockStore {
   final String? nearestBranchId;
   final double? distanceKm;
   final String? shareUrl;
+  final String? availabilityStatus;
 }
 
 class MockDeal {
@@ -78,6 +80,10 @@ class MockDeal {
     required this.discountLabel,
     required this.endsIn,
     required this.availabilityNote,
+    this.status,
+    this.pauseReason,
+    this.endDate,
+    this.createdAt,
     this.discountPercent,
     this.imageUrl,
     this.storeId,
@@ -91,6 +97,15 @@ class MockDeal {
     this.longitude,
     this.storePhone,
     this.storeWhatsApp,
+    this.nearestBranchId,
+    this.distanceKm,
+    this.branchScopedBranchId,
+    this.offerBranchName,
+    this.offerBranchAddress,
+    this.isStoreScoped = false,
+    this.navigationBranchId,
+    this.navigationLatitude,
+    this.navigationLongitude,
   });
 
   final String id;
@@ -101,6 +116,10 @@ class MockDeal {
   final String discountLabel;
   final String endsIn;
   final String availabilityNote;
+  final String? status;
+  final String? pauseReason;
+  final String? endDate;
+  final String? createdAt;
   final double? discountPercent;
   final String? imageUrl;
   final String? storeId;
@@ -114,4 +133,13 @@ class MockDeal {
   final double? longitude;
   final String? storePhone;
   final String? storeWhatsApp;
+  final String? nearestBranchId;
+  final double? distanceKm;
+  final String? branchScopedBranchId;
+  final String? offerBranchName;
+  final String? offerBranchAddress;
+  final bool isStoreScoped;
+  final String? navigationBranchId;
+  final double? navigationLatitude;
+  final double? navigationLongitude;
 }
