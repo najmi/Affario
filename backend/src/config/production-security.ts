@@ -7,10 +7,55 @@ const knownDevelopmentSecrets = new Set([
   'change_me_otp_hash_secret',
 ]);
 
-function isProductionEnvironment(environment: Environment): boolean {
-  return [environment.APP_ENV, environment.NODE_ENV, environment.DEPLOYMENT_ENV]
-    .filter((value): value is string => Boolean(value))
-    .some((value) => value.trim().toLowerCase() === 'production');
+export function resolveAppEnvironment(environment: Environment = process.env): string {
+  const values = [environment.APP_ENV, environment.DEPLOYMENT_ENV, environment.NODE_ENV]
+    .map((value) => value?.trim().toLowerCase())
+    .filter((value): value is string => Boolean(value));
+  if (values.some((value) => !['development', 'test', 'staging', 'production'].includes(value))) {
+    throw new Error('Unsupported application environment; use development, test, staging or production.');
+  }
+  // A deployment marker must never be downgraded by a development default.
+  // NODE_ENV=production is also normal for a staging Node.js process.
+  const deploymentValues = [environment.APP_ENV, environment.DEPLOYMENT_ENV]
+    .map((value) => value?.trim().toLowerCase());
+  if (deploymentValues.includes('production')) return 'production';
+  if (values.includes('staging')) return 'staging';
+  if (values.includes('production')) return 'production';
+  return values[0] ?? 'development';
+}
+
+export function allowsDevelopmentOtp(environment: string | undefined): boolean {
+  return environment === 'development' || environment === 'test';
+}
+
+function isDeploymentEnvironment(environment: Environment): boolean {
+  return ['production', 'staging'].includes(resolveAppEnvironment(environment));
+}
+
+export function assertDeploymentConfiguration(environment: Environment = process.env): void {
+  assertProductionAuthSecrets(environment);
+  if (!isDeploymentEnvironment(environment)) return;
+  const provider = environment.OTP_PROVIDER?.trim().toLowerCase();
+  if (!provider || provider === 'mock') {
+    throw new Error('Staging/production requires an explicit non-mock OTP_PROVIDER.');
+  }
+  const origins = (environment.CORS_ORIGINS ?? '').split(',').map((origin) => origin.trim());
+  if (origins.some((origin) => !isDeploymentOrigin(origin))) {
+    throw new Error('Staging/production requires explicit HTTPS CORS origins with non-local DNS hostnames.');
+  }
+}
+
+function isDeploymentOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    return url.protocol === 'https:' && url.origin === value && !url.username && !url.password
+      && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host) && !/^[\d.]+$/.test(host)
+      && !/(^|\.)(localhost|local|internal|test|invalid)$/.test(host)
+      && !host.endsWith('.');
+  } catch {
+    return false;
+  }
 }
 
 function isUnsafeSecret(value: string | undefined): boolean {
@@ -25,7 +70,7 @@ function isUnsafeSecret(value: string | undefined): boolean {
 }
 
 export function assertProductionAuthSecrets(environment: Environment = process.env): void {
-  if (!isProductionEnvironment(environment)) {
+  if (!isDeploymentEnvironment(environment)) {
     return;
   }
 
@@ -39,13 +84,13 @@ export function assertProductionAuthSecrets(environment: Environment = process.e
 
   if (invalidNames.length > 0) {
     throw new Error(
-      `Production startup requires non-default auth secrets: ${invalidNames.join(', ')}`,
+      `Production startup requires non-default auth secrets (also required in staging): ${invalidNames.join(', ')}`,
     );
   }
 }
 
 export function assertSafeSeedEnvironment(environment: Environment = process.env): void {
-  if (isProductionEnvironment(environment)) {
-    throw new Error('Refusing to run development seed data in production.');
+  if (isDeploymentEnvironment(environment)) {
+    throw new Error(`Refusing to run development seed data in ${resolveAppEnvironment(environment)}.`);
   }
 }

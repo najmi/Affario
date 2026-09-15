@@ -1,5 +1,6 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { allowsDevelopmentOtp } from '../config/production-security';
 import { OtpChannel, OtpReason } from './dto/user-auth.dto';
 
 export type OtpProviderStatus = 'mocked' | 'sent' | 'failed';
@@ -28,7 +29,7 @@ export class OtpProviderService implements OtpChannelProvider {
 
   async sendOtp(input: SendOtpInput): Promise<SendOtpResult> {
     const provider = this.config.get<string>('security.otpProvider') ?? 'mock';
-    if (this.isProduction() || provider !== 'mock') {
+    if (!allowsDevelopmentOtp(this.config.get<string>('app.env')) || provider !== 'mock') {
       throw new ServiceUnavailableException('OTP delivery is currently unavailable.');
     }
 
@@ -36,9 +37,5 @@ export class OtpProviderService implements OtpChannelProvider {
       status: 'mocked',
       providerMessageId: `local_${input.channel}_${input.requestId ?? 'otp'}`,
     };
-  }
-
-  private isProduction(): boolean {
-    return this.config.get<string>('app.env') === 'production';
   }
 }

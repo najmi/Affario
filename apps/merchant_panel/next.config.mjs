@@ -1,4 +1,5 @@
 import path from "node:path";
+import { assertDeploymentApiUrl } from "./deployment-config.mjs";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -7,4 +8,7 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+export default (phase) => {
+  assertDeploymentApiUrl(phase);
+  return nextConfig;
+};

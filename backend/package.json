@@ -16,7 +16,7 @@
     "prisma:seed": "prisma db seed",
     "db:reset": "prisma migrate reset --force",
     "db:migrate": "psql \"$DATABASE_URL\" -f ../database/migrations/0001_initial_schema.sql",
-    "db:seed": "psql \"$DATABASE_URL\" -f ../database/seeds/0001_core_seed.sql"
+    "db:seed": "ts-node scripts/assert-safe-seed.ts && psql \"$DATABASE_URL\" -f ../database/seeds/0001_core_seed.sql"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

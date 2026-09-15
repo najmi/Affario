@@ -13,6 +13,7 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuthService, LoginResult } from '../auth/auth.service';
 import { AuthPrincipal } from '../common/types/auth-principal';
 import { PrismaService } from '../database/prisma.service';
+import { allowsDevelopmentOtp } from '../config/production-security';
 import { OtpChannel, OtpReason, otpChannels } from './dto/user-auth.dto';
 import { OtpProviderService } from './otp-provider.service';
 
@@ -67,7 +68,7 @@ export class UserAuthService {
         reason,
         requestId: context.requestId,
       });
-      if (providerResult.status === 'failed') {
+      if (providerResult.status !== 'sent' && !(this.isDevelopment() && providerResult.status === 'mocked')) {
         throw new ServiceUnavailableException('OTP delivery is currently unavailable.');
       }
     } catch {
@@ -327,6 +328,6 @@ export class UserAuthService {
   }
 
   private isDevelopment(): boolean {
-    return this.config.get<string>('app.env') !== 'production';
+    return allowsDevelopmentOtp(this.config.get<string>('app.env'));
   }
 }

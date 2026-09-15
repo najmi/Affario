@@ -1,11 +1,11 @@
-import { assertProductionAuthSecrets } from './production-security';
+import { assertDeploymentConfiguration, resolveAppEnvironment } from './production-security';
 
 export const configuration = () => {
-  assertProductionAuthSecrets();
+  assertDeploymentConfiguration();
 
   return {
     app: {
-      env: process.env.APP_ENV ?? 'development',
+      env: resolveAppEnvironment(),
       port: Number(process.env.PORT ?? 3000),
       requestIdHeader: process.env.REQUEST_ID_HEADER ?? 'x-request-id',
     },
@@ -24,7 +24,7 @@ export const configuration = () => {
       otpGlobalDailyLimit: Number(process.env.OTP_GLOBAL_DAILY_LIMIT ?? 500),
       otpDefaultChannel: process.env.OTP_DEFAULT_CHANNEL ?? 'whatsapp',
       otpFallbackChannel: process.env.OTP_FALLBACK_CHANNEL ?? 'sms',
-      otpProvider: process.env.OTP_PROVIDER ?? 'mock',
+      otpProvider: process.env.OTP_PROVIDER?.trim().toLowerCase() || 'mock',
       corsOrigins: (process.env.CORS_ORIGINS ?? '')
         .split(',')
         .map((origin) => origin.trim())

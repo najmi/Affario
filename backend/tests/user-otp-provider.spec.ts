@@ -15,7 +15,7 @@ function config(values: Record<string, unknown>) {
   };
 }
 
-function createUserAuthService(providerResult: 'sent' | 'failed' = 'sent') {
+function createUserAuthService(providerResult: 'sent' | 'failed' | 'mocked' = 'sent', environment: string | undefined = 'development') {
   let challenge: Record<string, unknown> | null = null;
   const prisma = {
     userOtpChallenge: {
@@ -52,7 +52,7 @@ function createUserAuthService(providerResult: 'sent' | 'failed' = 'sent') {
       if (providerResult === 'failed') {
         throw new Error('provider connection failed');
       }
-      return { status: 'sent' };
+      return { status: providerResult };
     }),
   };
   const auth = {
@@ -68,7 +68,7 @@ function createUserAuthService(providerResult: 'sent' | 'failed' = 'sent') {
   const service = new UserAuthService(
     prisma as never,
     config({
-      'app.env': 'development',
+      'app.env': environment,
       'security.otpHashSecret': 'test-otp-secret',
     }) as never,
     auth as never,
@@ -94,9 +94,9 @@ describe('OTP provider production safety', () => {
     });
   });
 
-  it('rejects mock delivery in production', async () => {
+  it.each(['production', 'staging', 'unknown', undefined])('rejects mock delivery in %s', async (environment) => {
     const provider = new OtpProviderService(
-      config({ 'app.env': 'production', 'security.otpProvider': 'mock' }) as never,
+      config({ 'app.env': environment, 'security.otpProvider': 'mock' }) as never,
     );
 
     await expect(provider.sendOtp(providerInput)).rejects.toBeInstanceOf(
@@ -104,9 +104,9 @@ describe('OTP provider production safety', () => {
     );
   });
 
-  it('rejects an unimplemented provider mode instead of simulating delivery', async () => {
+  it.each(['development', 'staging', 'production'])('rejects an unimplemented provider mode in %s instead of simulating delivery', async (environment) => {
     const provider = new OtpProviderService(
-      config({ 'app.env': 'development', 'security.otpProvider': 'sms_vendor' }) as never,
+      config({ 'app.env': environment, 'security.otpProvider': 'sms_vendor' }) as never,
     );
 
     await expect(provider.sendOtp(providerInput)).rejects.toBeInstanceOf(
@@ -124,6 +124,20 @@ describe('OTP provider production safety', () => {
     expect(auditLogs.recordUserAction).toHaveBeenCalledWith(
       expect.objectContaining({ newValue: expect.objectContaining({ providerStatus: 'failed' }) }),
     );
+  });
+
+  it.each(['staging', 'production', 'unknown'])('never returns development OTP in %s', async (environment) => {
+    const { service } = createUserAuthService('sent', environment);
+    const response = await service.requestOtp(providerInput.phone, {}, 'profile', 'whatsapp');
+    expect(response).not.toHaveProperty('developmentOtp');
+    expect(response.providerStatus).toBe('sent');
+  });
+
+  it.each(['staging', 'production'])('rejects a mocked adapter result in %s before persisting a challenge', async (environment) => {
+    const { service, prisma } = createUserAuthService('mocked', environment);
+    await expect(service.requestOtp(providerInput.phone, {}, 'profile', 'whatsapp'))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(prisma.userOtpChallenge.create).not.toHaveBeenCalled();
   });
 
   it('persists a successfully delivered challenge and completes normal verification', async () => {
