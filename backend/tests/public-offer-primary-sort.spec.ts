@@ -33,7 +33,7 @@ describe('public offer primary sort dispatch', () => {
 
   it.each([
     ['latest', ['newest', 'middle', 'oldest']],
-    ['highest_discount', ['fifty-percent', 'thirty-percent', 'ten-percent']],
+    ['highest_discount', ['forty-percent', 'twenty-percent']],
     ['ending_soon', ['tomorrow', 'five-days', 'ten-days']],
   ] as const)('%s preserves the matching database result order', async (sort, ids) => {
     const findMany = jest.fn().mockImplementation(({ orderBy }) => {
@@ -41,7 +41,7 @@ describe('public offer primary sort dispatch', () => {
         return [{ id: 'newest' }, { id: 'middle' }, { id: 'oldest' }];
       }
       if (orderBy[0].discountValue === 'desc') {
-        return [{ id: 'fifty-percent' }, { id: 'thirty-percent' }, { id: 'ten-percent' }];
+        return [{ id: 'forty-percent' }, { id: 'twenty-percent' }];
       }
       return [{ id: 'tomorrow' }, { id: 'five-days' }, { id: 'ten-days' }];
     });
@@ -62,7 +62,7 @@ describe('public offer primary sort dispatch', () => {
     });
     jest.spyOn(sortableService as any, 'todayWhere').mockReturnValue({});
     jest.spyOn(sortableService as any, 'offerFacets').mockResolvedValue({});
-    jest
+    const mapOffers = jest
       .spyOn(sortableService as any, 'mapOffers')
       .mockImplementation(async (...args: unknown[]) => args[0] as unknown[]);
 
@@ -83,5 +83,17 @@ describe('public offer primary sort dispatch', () => {
         expect.objectContaining({ categoryId: 'category-a', cityId: 'city-a', areaId: 'area-a' }),
       ]),
     );
+    expect(mapOffers).toHaveBeenCalledWith(
+      expect.any(Array),
+      sort === 'highest_discount',
+    );
+  });
+
+  it('uses the numeric percentage value for the public label used by sorted cards', () => {
+    expect((service as any).publicDiscountLabel('percentage', 40, '20%')).toBe('40%');
+    expect((service as any).publicDiscountLabel('percentage', 20, 'custom label')).toBe('20%');
+    expect(
+      (service as any).publicDiscountLabel('fixed_amount', 40, 'خصم 40 دينار'),
+    ).toBe('خصم 40 دينار');
   });
 });

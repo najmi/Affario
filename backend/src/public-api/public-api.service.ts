@@ -437,6 +437,7 @@ export class PublicApiService {
           const deal = byId.get(item.id);
           return deal ? [deal] : [];
         }),
+        query.sort === "highest_discount",
       );
       const metadataById = new Map(
         nearbyPage.items.map((item) => [item.id, item]),
@@ -474,7 +475,7 @@ export class PublicApiService {
     ]);
 
     return {
-      items: await this.mapOffers(deals),
+      items: await this.mapOffers(deals, query.sort === "highest_discount"),
       pagination: this.pagination(query.page, query.limit, total),
       facets: await this.offerFacets(query, baseWhere, todayWhere),
     };
@@ -1823,13 +1824,19 @@ export class PublicApiService {
 
   private async mapOffers(
     deals: Awaited<ReturnType<PrismaService["deal"]["findMany"]>>,
+    canonicalPercentageLabels = false,
   ) {
-    return Promise.all(deals.map((deal) => this.offerResponse(deal)));
+    return Promise.all(
+      deals.map((deal) =>
+        this.offerResponse(deal, false, canonicalPercentageLabels),
+      ),
+    );
   }
 
   private async offerResponse(
     deal: Awaited<ReturnType<PrismaService["deal"]["findFirstOrThrow"]>>,
     detail = false,
+    canonicalPercentageLabel = false,
   ) {
     const [store, branch, category, image] = await Promise.all([
       this.prisma.store.findUniqueOrThrow({ where: { id: deal.storeId } }),
@@ -1848,6 +1855,7 @@ export class PublicApiService {
       store.logoImageId,
       "store_logo",
     );
+    const discountValue = this.number(deal.discountValue);
     return {
       id: deal.id,
       title: deal.title,
@@ -1881,8 +1889,14 @@ export class PublicApiService {
       imageId: image?.mediaAssetId ?? null,
       imageUrl: image?.imageUrl ?? null,
       discountType: deal.discountType,
-      discountValue: this.number(deal.discountValue),
-      displayDiscountLabel: deal.displayDiscountLabel,
+      discountValue,
+      displayDiscountLabel: canonicalPercentageLabel
+        ? this.publicDiscountLabel(
+            deal.discountType,
+            discountValue,
+            deal.displayDiscountLabel,
+          )
+        : deal.displayDiscountLabel,
       priceBefore: this.number(deal.priceBefore),
       priceAfter: this.number(deal.priceAfter),
       startDate: deal.startDate.toISOString().slice(0, 10),
@@ -2085,6 +2099,17 @@ export class PublicApiService {
 
   private pagination(page: number, limit: number, total: number) {
     return { page, limit, total, totalPages: Math.ceil(total / limit) };
+  }
+
+  private publicDiscountLabel(
+    discountType: string | null,
+    discountValue: number | null,
+    displayDiscountLabel: string | null,
+  ): string | null {
+    if (discountType === "percentage" && discountValue !== null) {
+      return `${discountValue}%`;
+    }
+    return displayDiscountLabel;
   }
 
   private number(value: Prisma.Decimal | null): number | null {
