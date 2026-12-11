@@ -152,10 +152,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       homeOfferSortForRequest(nearbyActive: true, sort: _sort);
 
   bool get _hasExplicitMainSort => _sort != 'latest';
-  bool get _hasCommittedExplicitMainSort => shouldUseCommittedMainSort(
-        requestedSort: _sort,
-        committedSort: _committedMainSort,
-      );
 
   @override
   void initState() {

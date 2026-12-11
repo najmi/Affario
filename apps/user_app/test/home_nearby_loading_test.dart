@@ -506,10 +506,6 @@ class _HomeNearbyApi extends PublicApiService {
   }
 }
 
-const _emptyOffers = ApiEnvelope<PaginatedResult<PublicOffer>>(
-  data: PaginatedResult(items: [], pagination: PageInfo()),
-);
-
 const _nearbyOffers = ApiEnvelope<PaginatedResult<PublicOffer>>(
   data: PaginatedResult(
     items: [

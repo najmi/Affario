@@ -499,8 +499,3 @@ String normalizeCategoryText(String value) {
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 }
-
-bool _containsCategoryPhrase(String value, String phrase) {
-  if (value == phrase) return true;
-  return RegExp('(^|\\s)${RegExp.escape(phrase)}(\\s|\$)').hasMatch(value);
-}

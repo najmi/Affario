@@ -62,6 +62,8 @@ jobs:
         run: node --test tests/panel-deployment-config.test.mjs
       - name: Apply migrations to the e2e database
         run: npx prisma migrate deploy
+      - name: Load development seed (e2e baseline records)
+        run: npx prisma db seed
       - name: End-to-end tests
         run: npm run test:e2e -- --ci --runInBand
 
