@@ -115,6 +115,7 @@ export type OpsSubmission = {
 
 export type AdminAnalytics = {
   summary: {
+    offerImpressions: number;
     offerDetailsOpens: number;
     storeDetailsOpens: number;
     directionsClicks: number;
@@ -122,6 +123,7 @@ export type AdminAnalytics = {
   stores: Array<{
     storeId: string;
     storeName: string;
+    offerImpressions: number;
     offerDetailsOpens: number;
     storeDetailsOpens: number;
     directionsClicks: number;
