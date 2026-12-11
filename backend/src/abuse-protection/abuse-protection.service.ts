@@ -1,148 +1,170 @@
 import {
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
+  Logger,
+  Optional,
   UnauthorizedException,
 } from "@nestjs/common";
+import {
+  InMemoryRateLimitStore,
+  RATE_LIMIT_STORE,
+  RateLimitStore,
+} from "./rate-limit-store";
+
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/**
+ * Login lockout policy. Keying the lockout on account + IP means a stranger
+ * guessing passwords locks out only themselves, not the real owner. The
+ * per-IP and account-wide ceilings stop one address trying many accounts and
+ * many addresses trying one account.
+ */
+export const LOGIN_LIMITS = {
+  pair: { max: 5, windowMs: 10 * MINUTE },
+  ip: { max: 20, windowMs: 15 * MINUTE },
+  account: { max: 100, windowMs: HOUR },
+} as const;
+
+export type EngagementEventType =
+  | "offer-details-open"
+  | "offer-impression"
+  | "store-details-open"
+  | "directions-click"
+  | "search-zero-result";
 
 @Injectable()
 export class AbuseProtectionService {
-  private readonly failedLogins = new Map<
-    string,
-    { count: number; lockedUntil?: number }
-  >();
+  private readonly logger = new Logger(AbuseProtectionService.name);
+  private readonly store: RateLimitStore;
   private suspiciousRefreshCount = 0;
-  private readonly otpRequests = new Map<string, number[]>();
-  private readonly globalOtpRequests = new Map<string, number[]>();
-  private readonly storeSuggestions = new Map<string, number[]>();
-  private readonly mediaUploads = new Map<string, number[]>();
-  private readonly engagementEvents = new Map<string, number[]>();
 
-  assertWithinLimit(): void {
-    // Rate limit policies are documented; enforcement is scheduled for endpoint implementation.
+  constructor(@Optional() @Inject(RATE_LIMIT_STORE) store?: RateLimitStore) {
+    this.store = store ?? new InMemoryRateLimitStore();
   }
 
-  async assertLoginAllowed(identifier: string): Promise<void> {
-    const entry = this.failedLogins.get(identifier.toLowerCase());
-    if (entry?.lockedUntil && entry.lockedUntil > Date.now()) {
+  async assertLoginAllowed(identifier: string, ipAddress?: string): Promise<void> {
+    const keys = this.loginKeys(identifier, ipAddress);
+    const [pair, ip, account] = await Promise.all([
+      this.store.peek(keys.pair, LOGIN_LIMITS.pair.windowMs),
+      this.store.peek(keys.ip, LOGIN_LIMITS.ip.windowMs),
+      this.store.peek(keys.account, LOGIN_LIMITS.account.windowMs),
+    ]);
+    if (
+      pair >= LOGIN_LIMITS.pair.max ||
+      ip >= LOGIN_LIMITS.ip.max ||
+      account >= LOGIN_LIMITS.account.max
+    ) {
+      // Same response as a wrong password: no hint that a lock exists.
       throw new UnauthorizedException();
     }
   }
 
-  async recordFailedLogin(identifier: string): Promise<void> {
-    const key = identifier.toLowerCase();
-    const current = this.failedLogins.get(key) ?? { count: 0 };
-    const count = current.count + 1;
-    this.failedLogins.set(key, {
-      count,
-      lockedUntil: count >= 5 ? Date.now() + 1000 * 60 * 10 : undefined,
-    });
+  async recordFailedLogin(identifier: string, ipAddress?: string): Promise<void> {
+    const keys = this.loginKeys(identifier, ipAddress);
+    const [, , account] = await Promise.all([
+      this.store.hit(keys.pair, LOGIN_LIMITS.pair.windowMs),
+      this.store.hit(keys.ip, LOGIN_LIMITS.ip.windowMs),
+      this.store.hit(keys.account, LOGIN_LIMITS.account.windowMs),
+    ]);
+    if (account === LOGIN_LIMITS.account.max) {
+      this.logger.warn(
+        `Account-wide login ceiling reached for one identifier (${LOGIN_LIMITS.account.max}/hour); possible distributed guessing.`,
+      );
+    }
   }
 
-  async recordSuccessfulLogin(identifier: string): Promise<void> {
-    this.failedLogins.delete(identifier.toLowerCase());
+  async recordSuccessfulLogin(identifier: string, ipAddress?: string): Promise<void> {
+    await this.store.clear(this.loginKeys(identifier, ipAddress).pair);
   }
 
   async recordSuspiciousRefresh(_requestId?: string): Promise<void> {
     this.suspiciousRefreshCount += 1;
   }
 
-  assertOtpRequestAllowed(phone: string, ipAddress?: string): void {
-    this.assertRollingLimit(
-      `otp:phone:${phone}`,
-      this.otpRequests,
-      3,
-      60 * 60 * 1000,
-    );
-    if (ipAddress) {
-      this.assertRollingLimit(
-        `otp:ip:${ipAddress}`,
-        this.otpRequests,
-        10,
-        60 * 60 * 1000,
-      );
-    }
-  }
-
-  assertGlobalOtpDailyLimit(limit = 500): void {
-    this.assertRollingLimit(
-      "otp:global",
-      this.globalOtpRequests,
-      limit,
-      24 * 60 * 60 * 1000,
-    );
-  }
-
-  assertStoreSuggestionAllowed(userId: string): void {
-    this.assertRollingLimit(
-      `suggestion:user:${userId}`,
-      this.storeSuggestions,
-      10,
-      24 * 60 * 60 * 1000,
-    );
-  }
-
-  assertGuestStoreSuggestionAllowed(ipAddress?: string): void {
-    this.assertRollingLimit(
-      `suggestion:guest:ip:${ipAddress ?? "unknown"}`,
-      this.storeSuggestions,
-      5,
-      15 * 60 * 1000,
-    );
-  }
-
-  assertMediaUploadAllowed(userId: string, ipAddress?: string): void {
-    this.assertRollingLimit(
-      `media:user:${userId}`,
-      this.mediaUploads,
-      30,
-      60 * 60 * 1000,
-    );
-    if (ipAddress) {
-      this.assertRollingLimit(
-        `media:ip:${ipAddress}`,
-        this.mediaUploads,
-        100,
-        60 * 60 * 1000,
-      );
-    }
-  }
-
-  assertEngagementEventAllowed(
-    eventType:
-      | "offer-details-open"
-      | "offer-impression"
-      | "store-details-open"
-      | "directions-click"
-      | "search-zero-result",
+  async assertOtpRequestAllowed(
+    phone: string,
     ipAddress?: string,
-  ): void {
-    const limit = eventType === "search-zero-result" ? 20 : eventType === "offer-impression" ? 240 : 60;
-    this.assertRollingLimit(
-      `engagement:${eventType}:ip:${ipAddress ?? "unknown"}`,
-      this.engagementEvents,
-      limit,
-      15 * 60 * 1000,
+    ipHourlyLimit = 10,
+  ): Promise<void> {
+    await this.assertRollingLimit(`otp:phone:${phone}`, 3, HOUR);
+    if (ipAddress) {
+      await this.assertRollingLimit(`otp:ip:${ipAddress}`, ipHourlyLimit, HOUR);
+    }
+  }
+
+  /**
+   * A cost-safety ceiling across all phones, not a fairness limit: keep it
+   * well above normal traffic. A warning is logged at half of it so the team
+   * can react before real users are refused.
+   */
+  async assertGlobalOtpDailyLimit(limit = 500): Promise<void> {
+    const count = await this.assertRollingLimit("otp:global", limit, DAY);
+    if (count === Math.ceil(limit / 2)) {
+      this.logger.warn(
+        `OTP volume reached 50% of the daily ceiling (${count}/${limit}); check for abuse or raise OTP_GLOBAL_DAILY_LIMIT.`,
+      );
+    }
+  }
+
+  async assertStoreSuggestionAllowed(userId: string): Promise<void> {
+    await this.assertRollingLimit(`suggestion:user:${userId}`, 10, DAY);
+  }
+
+  async assertGuestStoreSuggestionAllowed(ipAddress?: string): Promise<void> {
+    await this.assertRollingLimit(
+      `suggestion:guest:ip:${ipAddress ?? "unknown"}`,
+      5,
+      15 * MINUTE,
     );
   }
 
-  private assertRollingLimit(
+  async assertMediaUploadAllowed(userId: string, ipAddress?: string): Promise<void> {
+    await this.assertRollingLimit(`media:user:${userId}`, 30, HOUR);
+    if (ipAddress) {
+      await this.assertRollingLimit(`media:ip:${ipAddress}`, 100, HOUR);
+    }
+  }
+
+  async assertEngagementEventAllowed(
+    eventType: EngagementEventType,
+    ipAddress?: string,
+  ): Promise<void> {
+    const limit =
+      eventType === "search-zero-result" ? 20 : eventType === "offer-impression" ? 240 : 60;
+    await this.assertRollingLimit(
+      `engagement:${eventType}:ip:${ipAddress ?? "unknown"}`,
+      limit,
+      15 * MINUTE,
+    );
+  }
+
+  /**
+   * Records the attempt and refuses it when the estimated count in the
+   * window exceeds the limit. Returns the estimated count.
+   */
+  private async assertRollingLimit(
     key: string,
-    storage: Map<string, number[]>,
     limit: number,
     windowMs: number,
-  ): void {
-    const cutoff = Date.now() - windowMs;
-    const attempts = (storage.get(key) ?? []).filter(
-      (timestamp) => timestamp >= cutoff,
-    );
-    if (attempts.length >= limit) {
-      throw new HttpException(
-        "Rate limit exceeded",
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+  ): Promise<number> {
+    const count = await this.store.hit(key, windowMs);
+    if (count > limit) {
+      throw new HttpException("Rate limit exceeded", HttpStatus.TOO_MANY_REQUESTS);
     }
-    attempts.push(Date.now());
-    storage.set(key, attempts);
+    return count;
+  }
+
+  private loginKeys(identifier: string, ipAddress?: string) {
+    const account = identifier.trim().toLowerCase();
+    const ip = ipAddress ?? "unknown";
+    return {
+      pair: `login-fail:pair:${account}|${ip}`,
+      ip: `login-fail:ip:${ip}`,
+      account: `login-fail:account:${account}`,
+    };
   }
 }

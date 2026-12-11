@@ -1008,6 +1008,9 @@ async function removeLocalE2eFiles(imageUrls: string[]): Promise<void> {
 }
 
 async function cleanupE2eFixtures(prisma: PrismaService): Promise<void> {
+  // Rate-limit counters now persist in the database; start every run clean
+  // (this suite only runs against an isolated e2e database).
+  await prisma.rateLimitBucket.deleteMany({});
   const storeIds = [
     E2E.ids.primaryStore,
     E2E.ids.inactiveStore,

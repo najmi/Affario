@@ -51,8 +51,8 @@ export class UserAuthService {
     const phone = this.normalizePhone(phoneInput);
     const channel = preferredChannel ?? this.defaultOtpChannel();
     await this.assertOtpDatabaseGuardrails(phone);
-    this.abuse.assertOtpRequestAllowed(phone, context.ipAddress);
-    this.abuse.assertGlobalOtpDailyLimit(this.otpGlobalDailyLimit());
+    await this.abuse.assertOtpRequestAllowed(phone, context.ipAddress, this.otpIpHourlyLimit());
+    await this.abuse.assertGlobalOtpDailyLimit(this.otpGlobalDailyLimit());
 
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
     await this.prisma.userOtpChallenge.updateMany({
@@ -316,6 +316,11 @@ export class UserAuthService {
       this.config.get<string>('security.jwtRefreshSecret') ??
       'local_dev_otp_secret'
     );
+  }
+
+  private otpIpHourlyLimit(): number {
+    const configured = this.config.get<number>('security.otpIpHourlyLimit');
+    return configured && configured > 0 ? configured : 10;
   }
 
   private otpGlobalDailyLimit(): number {
