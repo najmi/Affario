@@ -117,7 +117,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _displayedDiscoveryNearbyCategoryKey;
   String? _displayedNearbyStoresCategoryKey;
   String _sort = 'latest';
-  String _committedMainSort = 'latest';
   List<Category> _backendCategories = const [];
   List<Category> _canonicalCategories = const [];
   Map<String, int> _nearbyOfferCategoryCounts = const {};
@@ -380,7 +379,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             homeResponse.data.storesTotal;
         _discoveryOffersTotal = discoveryResponse.data.pagination.total;
         _offersTotal = mainResponse.data.pagination.total;
-        _committedMainSort = _sort;
         _selectedCategoryKey = selectedCategoryId == null ? null : selectedKey;
         _displayedHomeCategoryKey =
             selectedCategoryId == null ? null : selectedKey;
@@ -514,7 +512,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             : _discoveryOffers;
         _discoveryOffersTotal = response.data.pagination.total;
         _offersTotal = mainResponse.data.pagination.total;
-        _committedMainSort = _sort;
         _homeStores = storesResponse.data.items
             .map(storeSummaryToMock)
             .toList(growable: false);
@@ -541,7 +538,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       setState(() {
         _offers = _discoveryOffers;
         _offersTotal = _discoveryOffersTotal;
-        _committedMainSort = 'latest';
         _loading = false;
         _refreshing = false;
         _error = null;
@@ -568,7 +564,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       setState(() {
         _offers = _filterOffersForArea(response.data.items.map(offerToMock));
         _offersTotal = response.data.pagination.total;
-        _committedMainSort = _sort;
         _loading = false;
         _refreshing = false;
       });
@@ -680,7 +675,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!refreshDiscovery && !_hasExplicitMainSort) {
       setState(() {
         _nearbyOffers = _nearbyDiscoveryOffers;
-        _committedMainSort = 'latest';
         _refreshing = false;
         _nearbyOffersError = null;
       });
@@ -755,7 +749,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ? main.data.items.map(offerToMock).toList(growable: false)
             : _nearbyDiscoveryOffers;
         _nearbyOffersTotal = main.data.pagination.total;
-        _committedMainSort = _sort;
         _nearbyOfferCategoryCounts = {
           for (final category in main.data.facets.categories)
             category.id: category.count,

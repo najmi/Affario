@@ -65,6 +65,9 @@ jobs:
       - name: Load development seed (e2e baseline records)
         run: npx prisma db seed
       - name: End-to-end tests
+        # Matches local development: dynamic localhost origins (Flutter Web) are allowed.
+        env:
+          APP_ENV: development
         run: npm run test:e2e -- --ci --runInBand
 
   panels:
