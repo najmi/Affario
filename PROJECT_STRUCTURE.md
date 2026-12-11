@@ -1,41 +1,41 @@
-﻿# Affario Complete Folder Structure
+# Affario Complete Folder Structure
 
 ```text
 Affario_Project_Ready/
-â”œâ”€â”€ CODEX_START_HERE.md
-â”œâ”€â”€ README.md
-â”œâ”€â”€ PROJECT_STRUCTURE.md
-â”œâ”€â”€ .env.example
-â”œâ”€â”€ docs/
-â”‚   â”œâ”€â”€ 00_Project_Index/
-â”‚   â”œâ”€â”€ 01_Product_Strategy/
-â”‚   â”œâ”€â”€ 02_Requirements/
-â”‚   â”œâ”€â”€ 03_UX_UI/
-â”‚   â”œâ”€â”€ 04_Data_API/
-â”‚   â”œâ”€â”€ 05_Development_Codex/
-â”‚   â”œâ”€â”€ 06_QA_Acceptance/
-â”‚   â”œâ”€â”€ 07_Operations_Admin/
-â”‚   â”œâ”€â”€ 08_Project_Management/
-â”‚   â”œâ”€â”€ 09_Decision_Log/
-â”‚   â””â”€â”€ 10_Legal_Policy/
-â”œâ”€â”€ design/
-â”‚   â”œâ”€â”€ approved_references/
-â”‚   â”œâ”€â”€ wireframes/
-â”‚   â”œâ”€â”€ brand_assets/
-â”‚   â”œâ”€â”€ components/
-â”‚   â””â”€â”€ exported_screens/
-â”œâ”€â”€ apps/
-â”‚   â”œâ”€â”€ user_app/
-â”‚   â”œâ”€â”€ merchant_panel/
-â”‚   â””â”€â”€ admin_panel/
-â”œâ”€â”€ backend/
-â”œâ”€â”€ database/
-â”œâ”€â”€ api/
-â”œâ”€â”€ infrastructure/
-â”œâ”€â”€ qa/
-â”œâ”€â”€ operations/
-â”œâ”€â”€ scripts/
-â””â”€â”€ prompts/
+├── CODEX_START_HERE.md
+├── README.md
+├── PROJECT_STRUCTURE.md
+├── .env.example
+├── docs/
+│   ├── 00_Project_Index/
+│   ├── 01_Product_Strategy/
+│   ├── 02_Requirements/
+│   ├── 03_UX_UI/
+│   ├── 04_Data_API/
+│   ├── 05_Development_Codex/
+│   ├── 06_QA_Acceptance/
+│   ├── 07_Operations_Admin/
+│   ├── 08_Project_Management/
+│   ├── 09_Decision_Log/
+│   └── 10_Legal_Policy/
+├── design/
+│   ├── approved_references/
+│   ├── wireframes/
+│   ├── brand_assets/
+│   ├── components/
+│   └── exported_screens/
+├── apps/
+│   ├── user_app/
+│   ├── merchant_panel/
+│   └── admin_panel/
+├── backend/
+├── database/
+├── api/
+├── infrastructure/
+├── qa/
+├── operations/
+├── scripts/
+└── prompts/
 ```
 
 ## How to use this structure

@@ -1,58 +1,58 @@
-﻿# Affario Document Map
+# Affario Document Map
 
 ## 1. Product Strategy
 - `01_Product_Strategy/PRODUCT_BLUEPRINT_V2.md`  
-  Ø§Ù„Ø®Ø±ÙŠØ·Ø© Ø§Ù„Ø´Ø§Ù…Ù„Ø© Ù„Ù„Ù…Ù†ØªØ¬.
+  الخريطة الشاملة للمنتج.
 - `01_Product_Strategy/MVP_SCOPE_AND_DECISIONS.md`  
-  Ù†Ø·Ø§Ù‚ MVP ÙˆØ§Ù„Ù‚Ø±Ø§Ø±Ø§Øª Ø§Ù„Ù…Ø«Ø¨ØªØ© ÙˆØ§Ù„Ù…Ø¤Ø¬Ù„Ø©.
+  نطاق MVP والقرارات المثبتة والمؤجلة.
 
 ## 2. Requirements
 - `02_Requirements/USER_STORIES_AND_ACCEPTANCE_CRITERIA.md`  
-  Ù‚ØµØµ Ø§Ù„Ù…Ø³ØªØ®Ø¯Ù… ÙˆÙ…Ø¹Ø§ÙŠÙŠØ± Ø§Ù„Ù‚Ø¨ÙˆÙ„.
+  قصص المستخدم ومعايير القبول.
 - `02_Requirements/BUSINESS_RULES.md`  
-  Ù‚ÙˆØ§Ø¹Ø¯ Ø§Ù„Ø¹Ù…Ù„ Ø§Ù„Ø£Ø³Ø§Ø³ÙŠØ©.
+  قواعد العمل الأساسية.
 - `02_Requirements/SMART_LAYER_REQUIREMENTS.md`  
-  Ø§Ù„Ø·Ø¨Ù‚Ø© Ø§Ù„Ø°ÙƒÙŠØ©: Ù…ÙˆØ§Ø³Ù…ØŒ Ø­Ù…Ù„Ø§ØªØŒ Ø¨Ø­Ø«ØŒ ÙÙ„Ø§ØªØ±ØŒ Area Fallback.
+  الطبقة الذكية: مواسم، حملات، بحث، فلاتر، Area Fallback.
 
 ## 3. UX/UI
 - `03_UX_UI/APPROVED_UI_REFERENCE.md`  
-  Ø§Ù„Ø´Ø§Ø´Ø§Øª Ø§Ù„Ù…Ø¹ØªÙ…Ø¯Ø© Ø¨ØµØ±ÙŠØ§Ù‹ ÙˆÙ…Ø§ Ù„Ø§ ÙŠØ¬Ø¨ ØªØºÙŠÙŠØ±Ù‡.
+  الشاشات المعتمدة بصرياً وما لا يجب تغييره.
 - `03_UX_UI/SCREEN_BY_SCREEN_WIREFRAME_PLAN.md`  
-  Ø®Ø·Ø© Ø§Ù„Ø´Ø§Ø´Ø© Ø´Ø§Ø´Ø©.
+  خطة الشاشة شاشة.
 - `03_UX_UI/USER_APP_SCREEN_SPECS.md`  
-  Ù…ÙˆØ§ØµÙØ§Øª Ø´Ø§Ø´Ø§Øª ØªØ·Ø¨ÙŠÙ‚ Ø§Ù„Ù…Ø³ØªØ®Ø¯Ù….
+  مواصفات شاشات تطبيق المستخدم.
 - `03_UX_UI/MERCHANT_PANEL_SCREEN_SPECS.md`  
-  Ù…ÙˆØ§ØµÙØ§Øª Ù„ÙˆØ­Ø© Ø§Ù„ØªØ§Ø¬Ø±.
+  مواصفات لوحة التاجر.
 - `03_UX_UI/ADMIN_PANEL_SCREEN_SPECS.md`  
-  Ù…ÙˆØ§ØµÙØ§Øª Ù„ÙˆØ­Ø© Ø§Ù„Ø¥Ø¯Ø§Ø±Ø©.
+  مواصفات لوحة الإدارة.
 
 ## 4. Data & API
 - `04_Data_API/DATA_MODEL_DRAFT.md`  
-  Ù†Ù…ÙˆØ°Ø¬ Ø§Ù„Ø¨ÙŠØ§Ù†Ø§Øª Ø§Ù„Ù…Ù‚ØªØ±Ø­.
+  نموذج البيانات المقترح.
 - `04_Data_API/API_REQUIREMENTS_DRAFT.md`  
-  Ø§Ù„Ù…ØªØ·Ù„Ø¨Ø§Øª Ø§Ù„Ø£ÙˆÙ„ÙŠØ© Ù„Ù„Ù€ API.
+  المتطلبات الأولية للـ API.
 - `04_Data_API/ANALYTICS_EVENTS.md`  
-  Ø£Ø­Ø¯Ø§Ø« Ø§Ù„Ù‚ÙŠØ§Ø³ ÙˆØ§Ù„ØªØ­Ù„ÙŠÙ„Ø§Øª.
+  أحداث القياس والتحليلات.
 
 ## 5. Development & Codex
 - `05_Development_Codex/CODEX_HANDOFF_PLAN.md`  
-  Ø·Ø±ÙŠÙ‚Ø© ØªØ³Ù„ÙŠÙ… Ø§Ù„Ù…Ø´Ø±ÙˆØ¹ Ø¥Ù„Ù‰ Codex.
+  طريقة تسليم المشروع إلى Codex.
 - `05_Development_Codex/DEVELOPMENT_BACKLOG.md`  
-  Backlog Ù…Ù‚Ø³Ù… Ø¥Ù„Ù‰ Ù…Ø±Ø§Ø­Ù„.
+  Backlog مقسم إلى مراحل.
 - `05_Development_Codex/TECHNICAL_ASSUMPTIONS.md`  
-  Ø§ÙØªØ±Ø§Ø¶Ø§Øª ØªÙ‚Ù†ÙŠØ© ÙŠØ¬Ø¨ ØªØ«Ø¨ÙŠØªÙ‡Ø§ Ø£Ùˆ ØªØ¹Ø¯ÙŠÙ„Ù‡Ø§.
+  افتراضات تقنية يجب تثبيتها أو تعديلها.
 
 ## 6. QA & Acceptance
 - `06_QA_Acceptance/QA_TEST_PLAN.md`  
-  Ø®Ø·Ø© Ø§Ù„Ø§Ø®ØªØ¨Ø§Ø±.
+  خطة الاختبار.
 - `06_QA_Acceptance/UAT_CHECKLIST.md`  
-  Ù‚Ø§Ø¦Ù…Ø© Ù‚Ø¨ÙˆÙ„ Ø§Ù„Ù†Ø³Ø®Ø© Ø§Ù„Ø£ÙˆÙ„Ù‰.
+  قائمة قبول النسخة الأولى.
 
 ## 7. Operations
 - `07_Operations_Admin/CONTENT_OPERATIONS_GUIDE.md`  
-  ØªØ´ØºÙŠÙ„ Ø§Ù„Ù…Ø­ØªÙˆÙ‰ ÙˆØ§Ù„Ø¹Ø±ÙˆØ¶ ÙˆØ§Ù„Ø­Ù…Ù„Ø§Øª.
+  تشغيل المحتوى والعروض والحملات.
 - `07_Operations_Admin/MERCHANT_ONBOARDING_FLOW.md`  
-  Ù…Ø³Ø§Ø± Ø¥Ø¯Ø®Ø§Ù„ Ø§Ù„ØªØ¬Ø§Ø±.
+  مسار إدخال التجار.
 
 ## Visual Overview
 
