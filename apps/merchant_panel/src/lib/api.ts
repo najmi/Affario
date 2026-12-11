@@ -5,6 +5,14 @@ export const apiBaseUrl =
   process.env.AFFARIO_API_BASE_URL ||
   "http://localhost:3000";
 
+/**
+ * Tokens live in httpOnly cookies managed by /api/session and /api/proxy
+ * (see lib/server/backend-session.ts). The browser only keeps this marker to
+ * know a session exists; it is not a credential.
+ */
+export const COOKIE_SESSION = "cookie-session";
+const PANEL_HEADERS = { "x-affario-panel": "1" } as const;
+
 type ApiEnvelope<T> = {
   success?: boolean;
   data?: T;
@@ -334,15 +342,16 @@ async function request<T>(
 ): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set("Content-Type", "application/json");
-  if (options.token) {
-    headers.set("Authorization", `Bearer ${options.token}`);
-  }
+  headers.set("x-affario-panel", "1");
+  // `token` is ignored: the proxy attaches the real token from the cookie.
+  const { token: _token, ...init } = options;
 
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, {
-      ...options,
+    response = await fetch(`/api/proxy${path}`, {
+      ...init,
       headers,
+      credentials: "same-origin",
     });
   } catch {
     throw new MerchantApiError(ar("networkError"));
@@ -380,15 +389,16 @@ async function uploadRequest<T>(
   body: FormData,
   token: string,
 ): Promise<T> {
-  const headers = new Headers();
-  headers.set("Authorization", `Bearer ${token}`);
+  void token; // the proxy attaches the real token from the cookie
+  const headers = new Headers(PANEL_HEADERS);
 
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, {
+    response = await fetch(`/api/proxy${path}`, {
       method: "POST",
       headers,
       body,
+      credentials: "same-origin",
     });
   } catch {
     throw new MerchantApiError(ar("networkError"));
@@ -414,11 +424,27 @@ async function uploadRequest<T>(
 }
 
 export const merchantApi = {
-  login(identifier: string, password: string) {
-    return request<AuthTokens>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ identifier, password }),
-    });
+  async login(identifier: string, password: string): Promise<AuthTokens> {
+    let response: Response;
+    try {
+      response = await fetch("/api/session", {
+        method: "POST",
+        headers: { ...PANEL_HEADERS, "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ identifier, password }),
+      });
+    } catch {
+      throw new MerchantApiError(ar("networkError"));
+    }
+    if (!response.ok) {
+      const envelope = await readEnvelope<unknown>(response);
+      throw new MerchantApiError(
+        response.status === 401 ? ar("unauthorized") : ar("networkError"),
+        response.status,
+        envelope.requestId,
+      );
+    }
+    return { accessToken: COOKIE_SESSION };
   },
 
   me(token: string) {
@@ -673,10 +699,12 @@ export const merchantApi = {
     );
   },
 
-  logout(token: string) {
-    return request<{ loggedOut: boolean }>("/auth/logout", {
-      method: "POST",
-      token,
+  async logout(_token?: string): Promise<void> {
+    // Revokes the backend session and clears the httpOnly cookies.
+    await fetch("/api/session", {
+      method: "DELETE",
+      headers: PANEL_HEADERS,
+      credentials: "same-origin",
     });
   },
 };
