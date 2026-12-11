@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (lint, types, unit, e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: affario_e2e
+          POSTGRES_USER: affario
+          POSTGRES_PASSWORD: affario_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U affario -d affario_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_ENV: test
+      NODE_ENV: test
+      DATABASE_URL: postgresql://affario:affario_ci_password@localhost:5432/affario_e2e?schema=public
+      AFFARIO_E2E_DATABASE: "true"
+      OTP_PROVIDER: mock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Lint
+        run: npm run lint
+      - name: Type-check (source and tests)
+        run: npx tsc --noEmit -p tsconfig.json
+      - name: Build
+        run: npm run build
+      - name: Unit tests
+        run: npm test -- --ci
+      - name: Panel deployment config tests
+        run: node --test tests/panel-deployment-config.test.mjs
+      - name: Apply migrations to the e2e database
+        run: npx prisma migrate deploy
+      - name: End-to-end tests
+        run: npm run test:e2e -- --ci --runInBand
+
+  panels:
+    name: ${{ matrix.panel }} (types, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        panel: [admin_panel, merchant_panel]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.panel }}
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Placeholder that passes the deployment URL guard; real values come from the host.
+      NEXT_PUBLIC_AFFARIO_API_BASE_URL: https://api.affario.example
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/${{ matrix.panel }}/package-lock.json
+      - run: npm ci
+      - name: Type-check
+        run: npx tsc --noEmit
+      - name: Production build
+        run: npx next build
+
+  user-app:
+    name: User app (analyze, test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/user_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+      - name: Tests
+        run: flutter test
+
+  text-quality:
+    name: Arabic text corruption scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-panel-text-corruption.js
+      - run: node scripts/check-user-app-text-corruption.js
