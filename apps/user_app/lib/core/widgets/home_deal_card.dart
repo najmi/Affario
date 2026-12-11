@@ -5,6 +5,7 @@ import '../mock_data/mock_models.dart';
 import 'affario_network_image.dart';
 import 'favorite_action_button.dart';
 import 'offer_navigation_action.dart';
+import 'offer_impression.dart';
 import 'store_logo_avatar.dart';
 import '../utils/distance_formatter.dart';
 import '../utils/offer_status_cue.dart';
@@ -43,6 +44,11 @@ class HomeDealCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (deal.status != null && deal.status != 'active') return _buildCard(context);
+    return OfferImpression(offerId: deal.id, child: _buildCard(context));
+  }
+
+  Widget _buildCard(BuildContext context) {
     final location = deal.area.trim();
     final hasLocation = location.isNotEmpty && location != 'الموقع غير محدد';
 

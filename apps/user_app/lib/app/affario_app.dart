@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/widgets/offer_impression.dart';
 
 import '../features/auth/login_screen.dart';
 import '../features/auth/otp_screen.dart';
@@ -29,7 +30,10 @@ class AffarioApp extends StatelessWidget {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 430),
-                child: child ?? const SizedBox.shrink(),
+                child: OfferImpressionScope(
+                  session: OfferImpressionSession.instance,
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             ),
           ),

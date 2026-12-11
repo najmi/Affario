@@ -121,6 +121,13 @@ class PublicApiService {
     );
   }
 
+  Future<void> recordOfferImpression(String id) async {
+    await _client.post(
+      '/public/engagement/offers/${Uri.encodeComponent(id)}/impression',
+      parser: (_) => null,
+    );
+  }
+
   Future<void> recordOfferDirectionsClick(String id) async {
     await _client.post(
       '/public/engagement/offers/${Uri.encodeComponent(id)}/directions-click',

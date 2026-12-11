@@ -33,6 +33,7 @@ import '../../core/widgets/app_section_header.dart';
 import '../../core/widgets/affario_network_image.dart';
 import '../../core/widgets/category_card.dart';
 import '../../core/widgets/empty_state.dart';
+import '../../core/widgets/offer_impression.dart';
 import '../../core/widgets/favorite_action_button.dart';
 import '../../core/widgets/recent_search_chips.dart';
 import '../../core/widgets/offer_navigation_action.dart';
@@ -42,6 +43,7 @@ import '../deals/deal_details_sheet.dart';
 import '../stores/store_details_screen.dart';
 import '../menu/followed_stores_screen.dart';
 import '../menu/recently_viewed_screen.dart';
+import 'home_category_icon.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -1156,65 +1158,92 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               },
             ),
             const SizedBox(height: 4),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: _selectAllCategories,
-                style: TextButton.styleFrom(
-                  minimumSize: Size.zero,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 8,
-                  ),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  textDirection: TextDirection.rtl,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Spacer(),
+                    TextButton(
+                      onPressed: _selectAllCategories,
+                      style: TextButton.styleFrom(
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 8,
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(
+                        '\u0639\u0631\u0636 \u0643\u0644 \u0627\u0644\u0641\u0626\u0627\u062a',
+                        maxLines: 1,
+                        softWrap: false,
+                        style: TextStyle(fontSize: 12.5),
+                      ),
+                    ),
+                  ],
                 ),
-                child: const Text(
-                  '\u0639\u0631\u0636 \u0643\u0644 \u0627\u0644\u0641\u0626\u0627\u062a',
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(fontSize: 12.5),
-                ),
-              ),
-            ),
-            SizedBox(
-              height: 88,
-              child: Directionality(
-                textDirection: TextDirection.rtl,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final visibleCards =
-                        constraints.maxWidth < 380 ? 4.15 : 4.5;
-                    final cardWidth =
-                        ((constraints.maxWidth - 24) / visibleCards)
-                            .clamp(72.0, 82.0);
+                SizedBox(
+                  height: 88,
+                  child: Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final visibleCategoryItems = categoryItems;
+                        final visibleCards =
+                            constraints.maxWidth < 380 ? 4.15 : 4.5;
+                        final cardWidth =
+                            ((constraints.maxWidth - 24) / visibleCards)
+                                .clamp(72.0, 82.0);
 
-                    return ListView.separated(
-                      controller: _categoryScrollController,
-                      scrollDirection: Axis.horizontal,
-                      itemCount: categoryItems.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        final item = categoryItems[index];
-                        final isAll = index == 0;
-                        return SizedBox(
-                          width: cardWidth,
-                          child: CategoryCard(
-                            category: item.category,
-                            compact: true,
-                            flat: true,
-                            selected: isAll
-                                ? _selectedCategoryKey == null
-                                : item.key == _selectedCategoryKey,
-                            onTap: isAll
-                                ? _selectAllCategories
-                                : () => _selectCategory(item),
-                          ),
+                        return ListView.separated(
+                          controller: _categoryScrollController,
+                          scrollDirection: Axis.horizontal,
+                          itemCount: visibleCategoryItems.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          itemBuilder: (context, index) {
+                            final item = visibleCategoryItems[index];
+                            final isAll = index == 0;
+                            final categoryIsAvailable =
+                                isAll || item.backendCategoryId != null;
+                            return SizedBox(
+                              width: cardWidth,
+                              child: CategoryCard(
+                                category: item.category,
+                                iconOverride: HomeCategoryIcon(
+                                  categoryKey: item.key,
+                                  fallback: Icon(
+                                    categoryVisualForKey(item.key).icon,
+                                    color: (isAll
+                                            ? _selectedCategoryKey == null
+                                            : item.key == _selectedCategoryKey)
+                                        ? const Color(0xFF0F766E)
+                                        : categoryVisualForKey(item.key)
+                                            .iconColor,
+                                    size: 24,
+                                  ),
+                                ),
+                                compact: true,
+                                flat: true,
+                                selected: isAll
+                                    ? _selectedCategoryKey == null
+                                    : item.key == _selectedCategoryKey,
+                                onTap: !categoryIsAvailable
+                                    ? null
+                                    : isAll
+                                        ? _selectAllCategories
+                                        : () => _selectCategory(item),
+                              ),
+                            );
+                          },
                         );
                       },
-                    );
-                  },
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
             const SizedBox(height: 16),
             if (discoveryPresentation.hero.isNotEmpty) ...[
@@ -1714,6 +1743,12 @@ class _HomeMainOfferRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (deal.status != null && deal.status != 'active')
+      return _buildCard(context);
+    return OfferImpression(offerId: deal.id, child: _buildCard(context));
+  }
+
+  Widget _buildCard(BuildContext context) {
     final distance =
         showDistance ? formatDistanceKm(deal.distanceKm, compact: true) : null;
     final navigationAction =
@@ -2077,6 +2112,12 @@ class _HomeHeroOfferCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (deal.status != null && deal.status != 'active')
+      return _buildCard(context);
+    return OfferImpression(offerId: deal.id, child: _buildCard(context));
+  }
+
+  Widget _buildCard(BuildContext context) {
     final distance =
         showDistance ? formatDistanceKm(deal.distanceKm, compact: true) : null;
     final showDirections = shouldShowNearbyHeroDirections(

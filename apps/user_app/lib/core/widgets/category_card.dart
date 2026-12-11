@@ -12,6 +12,7 @@ class CategoryCard extends StatelessWidget {
     this.compact = false,
     this.flat = false,
     this.onTap,
+    this.iconOverride,
   });
 
   final MockCategory category;
@@ -19,6 +20,9 @@ class CategoryCard extends StatelessWidget {
   final bool compact;
   final bool flat;
   final VoidCallback? onTap;
+
+  /// Optional artwork for the compact, flat Home row; other layouts ignore it.
+  final Widget? iconOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -40,9 +44,10 @@ class CategoryCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: 58,
+                    width: 62,
                     height: 46,
                     child: Stack(
+                      clipBehavior: Clip.none,
                       children: [
                         Center(
                           child: AnimatedContainer(
@@ -55,21 +60,32 @@ class CategoryCard extends StatelessWidget {
                                   : visual.backgroundColor,
                               shape: BoxShape.circle,
                             ),
-                            child: Icon(
-                              visual.icon,
-                              color:
-                                  selected ? selectedColor : visual.iconColor,
-                              size: 24,
-                            ),
+                            child: iconOverride == null
+                                ? Icon(
+                                    visual.icon,
+                                    color: selected
+                                        ? selectedColor
+                                        : visual.iconColor,
+                                    size: 24,
+                                  )
+                                : Center(
+                                    child: SizedBox.square(
+                                      dimension: 38,
+                                      child: iconOverride,
+                                    ),
+                                  ),
                           ),
                         ),
                         if (category.activeOffersCount != null)
                           PositionedDirectional(
-                            top: 0,
-                            end: -2,
+                            top: -2,
+                            end: -12,
                             child: SizedBox(
-                              width: 28,
-                              height: 20,
+                              key: ValueKey(
+                                'category-count-${category.icon}',
+                              ),
+                              width: 24,
+                              height: 18,
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   color: selected
@@ -87,7 +103,7 @@ class CategoryCard extends StatelessWidget {
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 9.5,
+                                      fontSize: 9,
                                       fontWeight: FontWeight.w900,
                                       height: 1,
                                     ),
@@ -116,9 +132,8 @@ class CategoryCard extends StatelessWidget {
                                 .textTheme
                                 .labelSmall
                                 ?.copyWith(
-                                  color: selected
-                                      ? selectedColor
-                                      : AppColors.ink,
+                                  color:
+                                      selected ? selectedColor : AppColors.ink,
                                   fontWeight: selected
                                       ? FontWeight.w900
                                       : FontWeight.w700,
