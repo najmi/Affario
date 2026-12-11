@@ -7,9 +7,9 @@ import {
 
 const productionSecrets = {
   APP_ENV: 'production',
-  JWT_ACCESS_SECRET: 'release-only-access-secret',
-  JWT_REFRESH_SECRET: 'release-only-refresh-secret',
-  OTP_HASH_SECRET: 'release-only-otp-secret',
+  JWT_ACCESS_SECRET: 'release-only-access-secret-0123456789abcdef0123',
+  JWT_REFRESH_SECRET: 'release-only-refresh-secret-0123456789abcdef0123',
+  OTP_HASH_SECRET: 'release-only-otp-secret-0123456789abcdef0123',
 };
 
 describe('B1 production security safeguards', () => {
@@ -29,6 +29,7 @@ describe('B1 production security safeguards', () => {
     ['empty refresh secret', { ...productionSecrets, JWT_REFRESH_SECRET: '  ' }],
     ['development access default', { ...productionSecrets, JWT_ACCESS_SECRET: 'local_dev_access_secret' }],
     ['placeholder OTP secret', { ...productionSecrets, OTP_HASH_SECRET: 'change_me' }],
+    ['31-character refresh secret', { ...productionSecrets, JWT_REFRESH_SECRET: 'x'.repeat(31) }],
   ])('rejects production auth configuration with %s', (_label, environment) => {
     expect(() => assertProductionAuthSecrets(environment)).toThrow(
       'Production startup requires non-default auth secrets',

@@ -60,9 +60,12 @@ function isDeploymentOrigin(value: string): boolean {
   }
 }
 
+/** Minimum length for auth secrets in staging/production (e.g. `openssl rand -base64 48`). */
+export const MIN_SECRET_LENGTH = 32;
+
 function isUnsafeSecret(value: string | undefined): boolean {
   const normalized = value?.trim().toLowerCase();
-  if (!normalized || knownDevelopmentSecrets.has(normalized)) {
+  if (!normalized || knownDevelopmentSecrets.has(normalized) || normalized.length < MIN_SECRET_LENGTH) {
     return true;
   }
 
@@ -86,7 +89,7 @@ export function assertProductionAuthSecrets(environment: Environment = process.e
 
   if (invalidNames.length > 0) {
     throw new Error(
-      `Production startup requires non-default auth secrets (also required in staging): ${invalidNames.join(', ')}`,
+      `Production startup requires non-default auth secrets of at least ${MIN_SECRET_LENGTH} characters (also required in staging): ${invalidNames.join(', ')}`,
     );
   }
 }

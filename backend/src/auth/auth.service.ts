@@ -1,5 +1,6 @@
 import { Buffer } from 'buffer';
-import { createHmac, scryptSync, timingSafeEqual } from 'crypto';
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'crypto';
+import { promisify } from 'util';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
@@ -35,7 +36,29 @@ export interface LoginResult {
 }
 
 const ACCESS_TOKEN_TTL_SECONDS = 2 * 60 * 60;
-const REFRESH_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 90;
+const DAY_MS = 1000 * 60 * 60 * 24;
+/**
+ * Refresh-token lifetime, renewed on every refresh (so it's an inactivity
+ * limit). App users stay signed in on their phone; panel sessions, which can
+ * change offers or review content, expire after two idle weeks.
+ */
+const REFRESH_TOKEN_TTL_MS: Record<PrincipalType, number> = {
+  user: 90 * DAY_MS,
+  merchant: 14 * DAY_MS,
+  admin: 14 * DAY_MS,
+};
+
+const scryptAsync = promisify(scrypt) as (
+  password: string,
+  salt: string,
+  keylen: number,
+) => Promise<Buffer>;
+
+/**
+ * Hash checked when the identifier matches no account, so a wrong email
+ * takes as long as a wrong password and doesn't reveal which emails exist.
+ */
+const DUMMY_PASSWORD_HASH = `scrypt:${randomBytes(16).toString('hex')}:${randomBytes(64).toString('hex')}`;
 
 @Injectable()
 export class AuthService {
@@ -64,6 +87,7 @@ export class AuthService {
       return this.loginMerchant(merchant.id, password, context, identifier);
     }
 
+    await this.verifyPassword(password, DUMMY_PASSWORD_HASH);
     return this.handleFailedLogin(identifier, context);
   }
 
@@ -199,7 +223,9 @@ export class AuthService {
     identifier: string,
   ): Promise<LoginResult> {
     const admin = await this.prisma.adminUser.findUniqueOrThrow({ where: { id: adminId } });
-    if (admin.status !== 'active' || !this.verifyPassword(password, admin.passwordHash)) {
+    // Hash first, then check status: a disabled account takes as long as a wrong password.
+    const passwordMatches = await this.verifyPassword(password, admin.passwordHash);
+    if (!passwordMatches || admin.status !== 'active') {
       await this.handleFailedLogin(identifier, context);
     }
 
@@ -223,7 +249,8 @@ export class AuthService {
     identifier: string,
   ): Promise<LoginResult> {
     const merchant = await this.prisma.merchantUser.findUniqueOrThrow({ where: { id: merchantId } });
-    if (merchant.status !== 'active' || !this.verifyPassword(password, merchant.passwordHash)) {
+    const passwordMatches = await this.verifyPassword(password, merchant.passwordHash);
+    if (!passwordMatches || merchant.status !== 'active') {
       await this.handleFailedLogin(identifier, context);
     }
 
@@ -355,7 +382,7 @@ export class AuthService {
     context: LoginContext,
     rotatedFromSessionId?: string,
   ): Promise<{ id: string; refreshToken: string }> {
-    const refreshTokenExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    const refreshTokenExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS[principal.type]);
     const session = await this.prisma.userSession.create({
       data: {
         principalType: principal.type,
@@ -445,14 +472,16 @@ export class AuthService {
     return parsed;
   }
 
-  private verifyPassword(password: string, storedHash: string): boolean {
+  /** Async so a login never blocks the event loop while hashing. */
+  private async verifyPassword(password: string, storedHash: string): Promise<boolean> {
     const [algorithm, salt, hash] = storedHash.split(':');
     if (algorithm !== 'scrypt' || !salt || !hash) {
       return false;
     }
 
-    const candidate = scryptSync(password, salt, 64);
-    return timingSafeEqual(candidate, Buffer.from(hash, 'hex'));
+    const expected = Buffer.from(hash, 'hex');
+    const candidate = await scryptAsync(password, salt, 64);
+    return expected.length === candidate.length && timingSafeEqual(candidate, expected);
   }
 
   private hashToken(token: string): string {
