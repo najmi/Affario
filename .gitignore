@@ -164,3 +164,7 @@ backend/showcase-output/
 !assets/**
 !apps/**/assets/
 !apps/**/assets/**
+
+# Local scratch folders
+_transfer/
+_review_render/
