@@ -29,6 +29,12 @@ export class UpdateUserProfileDto {
 }
 
 export class SuggestStoreDto {
+  /** Hidden bot-trap field; must stay empty. See common/utils/honeypot.ts. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  website?: string;
+
   @Transform(({ value }) =>
     typeof value === 'string' ? value.trim() : value,
   )

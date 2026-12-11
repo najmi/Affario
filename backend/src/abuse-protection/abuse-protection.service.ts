@@ -122,6 +122,16 @@ export class AbuseProtectionService {
     );
   }
 
+  /**
+   * Public merchant intake (no login): a few genuine submissions per hour is
+   * plenty, and a daily cap per IP bounds what one address can queue for review.
+   */
+  async assertPublicIntakeAllowed(kind: "store" | "offer", ipAddress?: string): Promise<void> {
+    const ip = ipAddress ?? "unknown";
+    await this.assertRollingLimit(`intake:${kind}:ip:${ip}`, kind === "store" ? 3 : 5, HOUR);
+    await this.assertRollingLimit(`intake:any:ip:${ip}`, 20, DAY);
+  }
+
   async assertMediaUploadAllowed(userId: string, ipAddress?: string): Promise<void> {
     await this.assertRollingLimit(`media:user:${userId}`, 30, HOUR);
     if (ipAddress) {

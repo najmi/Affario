@@ -1,3 +1,4 @@
+import { AbuseProtectionModule } from '../abuse-protection/abuse-protection.module';
 import { Module } from '@nestjs/common';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { PrismaModule } from '../database/prisma.module';
@@ -7,7 +8,7 @@ import { PilotIntakeController, PilotMerchantController, PilotOpsController } fr
 import { PilotOpsService } from './pilot-ops.service';
 
 @Module({
-  imports: [PrismaModule, MediaModule, AuditLogsModule, EngagementModule],
+  imports: [PrismaModule, MediaModule, AuditLogsModule, EngagementModule, AbuseProtectionModule],
   controllers: [PilotOpsController, PilotMerchantController, PilotIntakeController],
   providers: [PilotOpsService],
 })

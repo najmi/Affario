@@ -1,6 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule } from '@nestjs/swagger';
 import { mkdirSync } from 'fs';
 import { static as serveStatic } from 'express';
@@ -13,9 +14,13 @@ import { configureRuntimeSecurity } from './common/http/runtime-security';
 import { createApiDocument } from './openapi';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
   });
+  // JSON and form bodies are small text; images go through multipart uploads,
+  // which have their own 3 MB limit. Larger bodies are refused with 413.
+  app.useBodyParser('json', { limit: '64kb' });
+  app.useBodyParser('urlencoded', { limit: '64kb', extended: true });
   const config = app.get(ConfigService);
   configureRuntimeSecurity(app, config);
   app.enableShutdownHooks();
