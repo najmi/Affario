@@ -111,12 +111,13 @@ export class AbuseProtectionService {
   assertEngagementEventAllowed(
     eventType:
       | "offer-details-open"
+      | "offer-impression"
       | "store-details-open"
       | "directions-click"
       | "search-zero-result",
     ipAddress?: string,
   ): void {
-    const limit = eventType === "search-zero-result" ? 20 : 60;
+    const limit = eventType === "search-zero-result" ? 20 : eventType === "offer-impression" ? 240 : 60;
     this.assertRollingLimit(
       `engagement:${eventType}:ip:${ipAddress ?? "unknown"}`,
       this.engagementEvents,

@@ -19,7 +19,11 @@ function createUserAuthService(providerResult: 'sent' | 'failed' | 'mocked' = 's
   let challenge: Record<string, unknown> | null = null;
   const prisma = {
     userOtpChallenge: {
-      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      updateMany: jest.fn().mockImplementation(async ({ where, data }) => {
+        if (!where.id || !challenge || challenge.consumedAt) return { count: 0 };
+        challenge = { ...challenge, consumedAt: data.consumedAt };
+        return { count: 1 };
+      }),
       create: jest.fn().mockImplementation(async ({ data }) => {
         challenge = {
           ...data,
@@ -159,5 +163,16 @@ describe('OTP provider production safety', () => {
       refreshToken: 'refresh-token',
     });
     expect(auth.createUserTokens).toHaveBeenCalledWith('user-1', {});
+  });
+
+  it('issues only one session when the same valid OTP is submitted concurrently', async () => {
+    const { auth, service } = createUserAuthService();
+    const requested = await service.requestOtp(providerInput.phone, {});
+    const results = await Promise.allSettled([
+      service.verifyOtp(providerInput.phone, requested.developmentOtp!, {}),
+      service.verifyOtp(providerInput.phone, requested.developmentOtp!, {}),
+    ]);
+    expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(auth.createUserTokens).toHaveBeenCalledTimes(1);
   });
 });

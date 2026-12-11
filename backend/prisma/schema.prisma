@@ -130,6 +130,7 @@ model Category {
   updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz
 
   subcategories Subcategory[]
+  deals         Deal[]       @relation("DealCategory")
 
   @@map("categories")
 }
@@ -239,6 +240,8 @@ model Store {
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime @default(now()) @map("updated_at") @db.Timestamptz
 
+  deals Deal[] @relation("DealStore")
+
   @@index([status])
   @@index([categoryId])
   @@index([areaId])
@@ -275,6 +278,8 @@ model Branch {
   status       String
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  deals Deal[] @relation("DealBranch")
 
   @@index([storeId])
   @@map("branches")
@@ -423,6 +428,9 @@ model Deal {
   updatedAt                 DateTime @default(now()) @map("updated_at") @db.Timestamptz
 
   subcategory Subcategory? @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
+  store       Store        @relation("DealStore", fields: [storeId], references: [id])
+  branch      Branch?      @relation("DealBranch", fields: [branchId], references: [id])
+  category    Category     @relation("DealCategory", fields: [categoryId], references: [id])
 
   @@index([status])
   @@index([storeId])
@@ -430,6 +438,7 @@ model Deal {
   @@index([subcategoryId])
   @@index([areaId])
   @@index([startDate, endDate])
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
   @@map("deals")
 }
 

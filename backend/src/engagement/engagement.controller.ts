@@ -21,6 +21,16 @@ class SearchZeroResultDto {
 export class EngagementController {
   constructor(private readonly engagement: EngagementService) {}
 
+  @Post("offers/:id/impression")
+  @ApiOperation({ summary: "Record a qualified visible offer card, not a read or unique user" })
+  async offerImpression(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Req() request: RequestWithContext,
+  ) {
+    await this.engagement.recordOfferImpression(id, request.ip);
+    return this.envelope(request);
+  }
+
   @Post("offers/:id/details-open")
   @ApiOperation({ summary: "Record a successful public offer details opening" })
   async offerDetailsOpen(

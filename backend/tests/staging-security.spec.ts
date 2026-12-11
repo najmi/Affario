@@ -10,6 +10,7 @@ import {
 } from '../src/config/production-security';
 
 const valid = {
+  DATABASE_URL: 'postgresql://unit:unit@db.affario.example/unit_db',
   APP_ENV: 'staging',
   NODE_ENV: 'production',
   JWT_ACCESS_SECRET: 'test-only-staging-access',
@@ -22,7 +23,9 @@ const valid = {
 describe('staging deployment safeguards', () => {
   it('wires both supported development seed entry points to environment protection', () => {
     const manifest = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8'));
-    expect(manifest.scripts['db:seed']).toMatch(/^ts-node scripts\/assert-safe-seed\.ts && psql /);
+    expect(manifest.scripts['db:seed']).toBe('prisma db seed');
+    expect(manifest.scripts['db:migrate']).toBe('prisma migrate deploy');
+    expect(manifest.scripts['db:reset']).toMatch(/^ts-node scripts\/assert-safe-seed\.ts && prisma migrate reset/);
     const prismaSeed = readFileSync(join(process.cwd(), 'prisma/seed.ts'), 'utf8');
     expect(prismaSeed).toContain('assertSafeSeedEnvironment();');
     const sqlGuard = readFileSync(join(process.cwd(), 'scripts/assert-safe-seed.ts'), 'utf8');

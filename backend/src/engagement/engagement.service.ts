@@ -4,11 +4,13 @@ import { PrismaService } from "../database/prisma.service";
 import { PublicApiService } from "../public-api/public-api.service";
 
 const offerDetailsOpen = "OFFER_DETAILS_OPEN";
+const offerImpression = "OFFER_IMPRESSION";
 const storeDetailsOpen = "STORE_DETAILS_OPEN";
 const directionsClick = "DIRECTIONS_CLICK";
 const searchZeroResult = "SEARCH_ZERO_RESULT";
 const detailOpenEventTypes = [offerDetailsOpen, storeDetailsOpen];
 const merchantPerformanceEventTypes = [...detailOpenEventTypes, directionsClick];
+const adminPerformanceEventTypes = [...merchantPerformanceEventTypes, offerImpression];
 
 export type MerchantPerformanceTotals = {
   offerDetailsOpens: number;
@@ -17,6 +19,7 @@ export type MerchantPerformanceTotals = {
 };
 
 export type AdminStoreAnalytics = MerchantPerformanceTotals & {
+  offerImpressions: number;
   storeId: string;
   storeName: string;
 };
@@ -34,6 +37,15 @@ export class EngagementService {
     private readonly publicApi: PublicApiService,
     private readonly abuse: AbuseProtectionService,
   ) {}
+
+  async recordOfferImpression(offerId: string, ipAddress?: string): Promise<void> {
+    this.abuse.assertEngagementEventAllowed("offer-impression", ipAddress);
+    const storeId = await this.publicApi.activeOfferStoreId(offerId);
+    if (!storeId) throw new NotFoundException();
+    await this.prisma.analyticsEvent.create({
+      data: { eventType: offerImpression, dealId: offerId, storeId },
+    });
+  }
 
   async recordOfferDetailsOpen(
     offerId: string,
@@ -107,19 +119,19 @@ export class EngagementService {
   }
 
   async adminAnalytics(): Promise<{
-    summary: MerchantPerformanceTotals;
+    summary: MerchantPerformanceTotals & { offerImpressions: number };
     stores: AdminStoreAnalytics[];
     zeroResultSearches: AdminZeroResultSearch[];
   }> {
     const [summaryGroups, storeGroups, zeroEvents] = await Promise.all([
       this.prisma.analyticsEvent.groupBy({
         by: ["eventType"],
-        where: { eventType: { in: merchantPerformanceEventTypes } },
+        where: { eventType: { in: adminPerformanceEventTypes } },
         _count: { _all: true },
       }),
       this.prisma.analyticsEvent.groupBy({
         by: ["storeId", "eventType"],
-        where: { storeId: { not: null }, eventType: { in: merchantPerformanceEventTypes } },
+        where: { storeId: { not: null }, eventType: { in: adminPerformanceEventTypes } },
         _count: { _all: true },
       }),
       this.prisma.analyticsEvent.findMany({
@@ -135,14 +147,16 @@ export class EngagementService {
       select: { id: true, nameAr: true },
     });
     const storeNames = new Map(stores.map((store) => [store.id, store.nameAr]));
-    const storeMetrics = new Map<string, MerchantPerformanceTotals>();
+    const storeMetrics = new Map<string, MerchantPerformanceTotals & { offerImpressions: number }>();
     for (const group of storeGroups) {
       if (!group.storeId) continue;
       const metrics = storeMetrics.get(group.storeId) ?? {
+        offerImpressions: 0,
         offerDetailsOpens: 0,
         storeDetailsOpens: 0,
         directionsClicks: 0,
       };
+      if (group.eventType === offerImpression) metrics.offerImpressions = group._count._all;
       if (group.eventType === offerDetailsOpen) metrics.offerDetailsOpens = group._count._all;
       if (group.eventType === storeDetailsOpen) metrics.storeDetailsOpens = group._count._all;
       if (group.eventType === directionsClick) metrics.directionsClicks = group._count._all;
@@ -161,6 +175,7 @@ export class EngagementService {
     }
     return {
       summary: {
+        offerImpressions: totals.get(offerImpression) ?? 0,
         offerDetailsOpens: totals.get(offerDetailsOpen) ?? 0,
         storeDetailsOpens: totals.get(storeDetailsOpen) ?? 0,
         directionsClicks: totals.get(directionsClick) ?? 0,

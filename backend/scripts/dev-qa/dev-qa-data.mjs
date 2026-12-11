@@ -11,12 +11,14 @@ export const sharedReferences = {
     fashion: '00000000-0000-4000-8002-000000000008',
     electronics: '00000000-0000-4000-8002-000000000009',
     homeAppliances: '00000000-0000-4000-8002-000000000011',
+    healthPharmacy: '00000000-0000-4000-8002-000000000006',
   },
   areas: {
     andalus: '00000000-0000-4000-8004-000000000001',
     gargares: '00000000-0000-4000-8004-000000000002',
     nawfalyeen: '00000000-0000-4000-8004-000000000005',
     tajoura: '00000000-0000-4000-8004-000000000008',
+    janzour: '00000000-0000-4000-8004-000000000015',
   },
 };
 
@@ -63,11 +65,14 @@ function storeFromDefinition([mediaSlug, nameAr, categoryKey, areaKey, address, 
   };
 }
 
-export const mediaEntries = (store) => [
-  { id: store.logoMediaId, usage: 'store_logo', path: `backend/showcase_media/${store.mediaSlug}/logo.webp` },
-  { id: store.coverMediaId, usage: 'store_cover', path: `backend/showcase_media/${store.mediaSlug}/cover.webp` },
-  ...store.offers.map((offer) => ({ id: offer.mediaId, usage: 'deal_image', path: offer.path, offer })),
-];
+export const mediaEntries = (store) => {
+  if (!store.mediaSlug) return [];
+  return [
+    { id: store.logoMediaId, usage: 'store_logo', path: `backend/showcase_media/${store.mediaSlug}/logo.webp` },
+    { id: store.coverMediaId, usage: 'store_cover', path: `backend/showcase_media/${store.mediaSlug}/cover.webp` },
+    ...store.offers.map((offer) => ({ id: offer.mediaId, usage: 'deal_image', path: offer.path, offer })),
+  ];
+};
 
 // Slots 0–3 were created before it was confirmed that canonical Showcase
 // already owns these identities. They exist only to provide exact cleanup IDs.
@@ -77,6 +82,60 @@ const duplicateShowcaseStores = definitions.slice(0, 4).map(storeFromDefinition)
 export const stores = definitions
   .slice(4)
   .map((definition, index) => storeFromDefinition(definition, index + 4));
+
+// Media-free, deterministic geographic controls for Nearby QA. They never
+// reuse branded Showcase media; their purpose is obvious distance and order
+// verification across the same category from a real Tripoli device.
+const geographicDefinitions = [
+  ['restaurant', 'QA مطعم — قرقارش', 'gargares', 'قرقارش، طرابلس', 32.8872, 13.1913, 10, 10, 0],
+  ['restaurant', 'QA مطعم — وسط طرابلس', 'nawfalyeen', 'وسط طرابلس، النوفليين', 32.8811, 13.1987, 50, 5, 3],
+  ['restaurant', 'QA مطعم — جنزور', 'janzour', 'جنزور، طرابلس', 32.9367, 13.0200, 30, 1, 7],
+  ['restaurant', 'QA مطعم — تاجوراء', 'tajoura', 'تاجوراء، طرابلس', 32.9068, 13.3648, 20, 14, 5],
+  ['cafe', 'QA مقهى — قرقارش', 'gargares', 'قرقارش، طرابلس', 32.8904, 13.1849, 15, 12, 1],
+  ['cafe', 'QA مقهى — وسط طرابلس', 'nawfalyeen', 'وسط طرابلس، النوفليين', 32.8849, 13.2041, 45, 4, 4],
+  ['cafe', 'QA مقهى — جنزور', 'janzour', 'جنزور، طرابلس', 32.9342, 13.0304, 25, 2, 8],
+  ['cafe', 'QA مقهى — تاجوراء', 'tajoura', 'تاجوراء، طرابلس', 32.9003, 13.3501, 35, 8, 6],
+  ['electronics', 'QA إلكترونيات — قرقارش', 'gargares', 'قرقارش، طرابلس', 32.8920, 13.1880, 12, 11, 2],
+  ['electronics', 'QA إلكترونيات — وسط طرابلس', 'nawfalyeen', 'وسط طرابلس، النوفليين', 32.8800, 13.2100, 55, 3, 5],
+  ['electronics', 'QA إلكترونيات — جنزور', 'janzour', 'جنزور، طرابلس', 32.9400, 13.0120, 28, 1, 9],
+  ['electronics', 'QA إلكترونيات — تاجوراء', 'tajoura', 'تاجوراء، طرابلس', 32.9120, 13.3700, 38, 7, 7],
+  ['fashion', 'QA ملابس — وسط طرابلس', 'nawfalyeen', 'وسط طرابلس، النوفليين', 32.8780, 13.2010, 25, 9, 2],
+  ['bakery', 'QA مخبز — جنزور', 'janzour', 'جنزور، طرابلس', 32.9300, 13.0400, 35, 6, 4],
+  ['healthPharmacy', 'QA صيدلية — تاجوراء', 'tajoura', 'تاجوراء، طرابلس', 32.9080, 13.3580, 20, 5, 6],
+];
+
+function geographicStore(
+  [categoryKey, nameAr, areaKey, address, latitude, longitude, discountValue, endsOffsetDays, createdOffsetDays],
+  index,
+) {
+  const slot = 120 + index;
+  return {
+    id: id(slot),
+    branchId: id(220 + index),
+    slug: `dev-qa-geography-${slot}`,
+    nameAr,
+    categoryId: sharedReferences.categories[categoryKey],
+    areaId: sharedReferences.areas[areaKey],
+    address,
+    latitude,
+    longitude,
+    description: `سجل QA جغرافي محلي للتحقق من ترتيب قريب منك: ${nameAr}.`,
+    offers: [
+      {
+        id: id(620 + index),
+        title: `عرض ${nameAr}`,
+        description: `عرض QA جغرافي لاختبار المسافة والخصم والانتهاء في ${address}.`,
+        priceBefore: 100,
+        priceAfter: 100 - discountValue,
+        endsOffsetDays,
+        createdOffsetDays,
+      },
+    ],
+  };
+}
+
+export const geographicStores = geographicDefinitions.map(geographicStore);
+export const allStores = [...stores, ...geographicStores];
 
 export const duplicateShowcaseCleanup = {
   storeIds: duplicateShowcaseStores.map((store) => store.id),

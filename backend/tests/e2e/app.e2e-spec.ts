@@ -241,6 +241,20 @@ async function captureBaselineFingerprints(
   return { subcategory, store, branch, deal };
 }
 
+function utcFixtureDate(daysFromToday: number): Date {
+  const today = new Date();
+  return new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + daysFromToday),
+  );
+}
+
+function offerDates() {
+  return {
+    startDate: utcFixtureDate(0).toISOString().slice(0, 10),
+    endDate: utcFixtureDate(30).toISOString().slice(0, 10),
+  };
+}
+
 async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
   const canonicalCafeCategoryId = "00000000-0000-4000-8002-000000000001";
   const canonicalRestaurantCategoryId = "00000000-0000-4000-8002-000000000005";
@@ -441,7 +455,7 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
     where: { id: E2E.ids.facetStore },
     update: {
       nameAr: "Affario E2E Facet Store",
-      normalizedName: `${E2E.marker}-facet-store`,
+      normalizedName: `${E2E.marker}-facetstoreprobe`,
       categoryId,
       cityId,
       areaId,
@@ -451,7 +465,7 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
     create: {
       id: E2E.ids.facetStore,
       nameAr: "Affario E2E Facet Store",
-      normalizedName: `${E2E.marker}-facet-store`,
+      normalizedName: `${E2E.marker}-facetstoreprobe`,
       categoryId,
       cityId,
       areaId,
@@ -646,8 +660,8 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
     },
   });
 
-  const activeStart = new Date("2020-01-01");
-  const activeEnd = new Date("2099-12-31");
+  const activeStart = utcFixtureDate(-30);
+  const activeEnd = utcFixtureDate(30);
   const fixtures = [
     {
       id: E2E.ids.draftDeal,
@@ -681,15 +695,15 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
     {
       id: E2E.ids.futureDeal,
       status: "active",
-      startDate: new Date("2099-01-01"),
-      endDate: new Date("2099-12-31"),
+      startDate: utcFixtureDate(7),
+      endDate: utcFixtureDate(30),
       branchId,
     },
     {
       id: E2E.ids.expiredDeal,
       status: "active",
-      startDate: new Date("2020-01-01"),
-      endDate: new Date("2020-01-02"),
+      startDate: utcFixtureDate(-30),
+      endDate: utcFixtureDate(-1),
       branchId,
     },
     {
@@ -716,7 +730,7 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
     },
     {
       id: E2E.ids.facetDuplicateDeal,
-      title: "Affario E2E facet duplicate",
+      title: "Affario E2E facet duplicate facetduplicateprobe",
       status: "active",
       startDate: activeStart,
       endDate: activeEnd,
@@ -724,7 +738,7 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
     },
     {
       id: E2E.ids.facetMultiAreaDeal,
-      title: "Affario E2E facet multi",
+      title: "Affario E2E facet multi facetmultiprobe",
       status: "active",
       startDate: activeStart,
       endDate: activeEnd,
@@ -734,7 +748,7 @@ async function ensurePublicApiFixtures(prisma: PrismaService): Promise<void> {
     },
     {
       id: E2E.ids.facetInactiveBranchDeal,
-      title: "Affario E2E facet inactive",
+      title: "Affario E2E facet inactive facetinactiveprobe",
       status: "active",
       startDate: activeStart,
       endDate: activeEnd,
@@ -882,7 +896,7 @@ async function ensureE2eIdentities(prisma: PrismaService): Promise<void> {
     where: { id: E2E.ids.secondStore },
     update: {
       nameAr: "متجر Affario E2E الثاني",
-      normalizedName: `${E2E.marker}-second-store`,
+      normalizedName: `${E2E.marker}-secondstoreprobe`,
       categoryId: E2E.ids.category,
       cityId: E2E.ids.city,
       areaId: E2E.ids.area,
@@ -891,7 +905,7 @@ async function ensureE2eIdentities(prisma: PrismaService): Promise<void> {
     create: {
       id: E2E.ids.secondStore,
       nameAr: "متجر Affario E2E الثاني",
-      normalizedName: `${E2E.marker}-second-store`,
+      normalizedName: `${E2E.marker}-secondstoreprobe`,
       categoryId: E2E.ids.category,
       cityId: E2E.ids.city,
       areaId: E2E.ids.area,
@@ -950,8 +964,8 @@ async function ensureE2eIdentities(prisma: PrismaService): Promise<void> {
       discountType: "percentage",
       discountValue: 15,
       displayDiscountLabel: "15%",
-      startDate: new Date("2026-01-01"),
-      endDate: new Date("2030-12-31"),
+      startDate: utcFixtureDate(0),
+      endDate: utcFixtureDate(30),
       status: "draft",
       reviewedByAdminUserId: null,
       rejectionReason: null,
@@ -968,8 +982,8 @@ async function ensureE2eIdentities(prisma: PrismaService): Promise<void> {
       discountType: "percentage",
       discountValue: 15,
       displayDiscountLabel: "15%",
-      startDate: new Date("2026-01-01"),
-      endDate: new Date("2030-12-31"),
+      startDate: utcFixtureDate(0),
+      endDate: utcFixtureDate(30),
       status: "draft",
     },
   });
@@ -1504,9 +1518,18 @@ describe("App auth and smoke endpoints", () => {
       areaId: string,
     ) => body.data.facets.areas.find((area) => area.id === areaId)?.count;
 
-    const duplicateFacet = await request(server)
+    // Public search matches any term, so both offers with "facet" qualify.
+    const broadFacetSearch = await request(server)
       .get("/public/offers")
       .query({ cityId: E2E.ids.city, q: "facet duplicate" })
+      .expect(200);
+    expect(
+      broadFacetSearch.body.data.items.map((offer: { id: string }) => offer.id).sort(),
+    ).toEqual([E2E.ids.facetDuplicateDeal, E2E.ids.facetMultiAreaDeal].sort());
+
+    const duplicateFacet = await request(server)
+      .get("/public/offers")
+      .query({ cityId: E2E.ids.city, q: "facetduplicateprobe" })
       .expect(200);
     expect(
       duplicateFacet.body.data.items.map((offer: { id: string }) => offer.id),
@@ -1516,7 +1539,7 @@ describe("App auth and smoke endpoints", () => {
 
     const multiAreaFacet = await request(server)
       .get("/public/offers")
-      .query({ cityId: E2E.ids.city, q: "facet multi" })
+      .query({ cityId: E2E.ids.city, q: "facetmultiprobe" })
       .expect(200);
     expect(
       multiAreaFacet.body.data.items.map((offer: { id: string }) => offer.id),
@@ -1529,7 +1552,7 @@ describe("App auth and smoke endpoints", () => {
 
     const inactiveBranchFacet = await request(server)
       .get("/public/offers")
-      .query({ cityId: E2E.ids.city, q: "facet inactive" })
+      .query({ cityId: E2E.ids.city, q: "facetinactiveprobe" })
       .expect(200);
     expect(inactiveBranchFacet.body.data.items).toEqual([]);
     expect(facetCount(inactiveBranchFacet.body, E2E.ids.facetAreaC)).toBe(0);
@@ -1538,7 +1561,7 @@ describe("App auth and smoke endpoints", () => {
       .get("/public/offers")
       .query({
         cityId: E2E.ids.city,
-        q: "facet multi",
+        q: "facetmultiprobe",
         categoryId: E2E.ids.category,
       })
       .expect(200);
@@ -1547,7 +1570,7 @@ describe("App auth and smoke endpoints", () => {
       .get("/public/offers")
       .query({
         cityId: E2E.ids.city,
-        q: "facet multi",
+        q: "facetmultiprobe",
         areaId: E2E.ids.facetAreaB,
       })
       .expect(200);
@@ -1556,22 +1579,23 @@ describe("App auth and smoke endpoints", () => {
     expect(facetCount(disjunctiveAreaFacet.body, E2E.ids.facetAreaB)).toBe(1);
     const minimumDiscountFacet = await request(server)
       .get("/public/offers")
-      .query({ cityId: E2E.ids.city, q: "facet multi", minDiscount: 21 })
+      .query({ cityId: E2E.ids.city, q: "facetmultiprobe", minDiscount: 21 })
       .expect(200);
     expect(facetCount(minimumDiscountFacet.body, E2E.ids.facetAreaB)).toBe(0);
 
     const facetStore = await request(server)
       .get("/public/stores")
-      .query({ cityId: E2E.ids.city, q: "facet-store", featured: true })
+      .query({ cityId: E2E.ids.city, q: "facetstoreprobe", featured: true })
       .expect(200);
     expect(
       facetStore.body.data.items.map((store: { id: string }) => store.id),
     ).toEqual([E2E.ids.facetStore]);
     expect(facetCount(facetStore.body, E2E.ids.area)).toBe(1);
-    expect(facetCount(facetStore.body, E2E.ids.facetAreaB)).toBe(0);
+    // The same store has an active branch in the second area too.
+    expect(facetCount(facetStore.body, E2E.ids.facetAreaB)).toBe(1);
     const storesWithOffers = await request(server)
       .get("/public/stores")
-      .query({ cityId: E2E.ids.city, q: "facet-store", hasActiveOffers: true })
+      .query({ cityId: E2E.ids.city, q: "facetstoreprobe", hasActiveOffers: true })
       .expect(200);
     expect(
       storesWithOffers.body.data.items.map((store: { id: string }) => store.id),
@@ -1712,8 +1736,17 @@ describe("App auth and smoke endpoints", () => {
         expect(body.data.internalReviewNote).toBeUndefined();
         expect(body.data.rejectionReason).toBeUndefined();
       });
-    for (const id of excludedOfferIds) {
-      await request(server).get(`/public/offers/${id}`).expect(404);
+    // Paused offers stay out of discovery but remain available by direct link.
+    await request(server)
+      .get(`/public/offers/${E2E.ids.pausedDeal}`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data).toMatchObject({ id: E2E.ids.pausedDeal, status: "paused" });
+        expect(body.data.internalReviewNote).toBeUndefined();
+      });
+    for (const id of excludedOfferIds.filter((id) => id !== E2E.ids.pausedDeal)) {
+      const response = await request(server).get(`/public/offers/${id}`);
+      expect({ id, status: response.status }).toEqual({ id, status: 404 });
     }
 
     await request(server)
@@ -1729,7 +1762,7 @@ describe("App auth and smoke endpoints", () => {
       });
     await request(server)
       .get("/public/stores")
-      .query({ q: `${E2E.marker}-second-store` })
+      .query({ q: "secondstoreprobe" })
       .expect(200)
       .expect(({ body }) => {
         expect(body.data.items).toEqual([]);
@@ -2508,8 +2541,7 @@ describe("App auth and smoke endpoints", () => {
         scope: "branch",
         discountType: "percentage",
         discountValue: 20,
-        startDate: "2026-01-01",
-        endDate: "2030-12-31",
+        ...offerDates(),
       })
       .expect(201);
     const offerId = createdOffer.body.data.id;
@@ -2854,8 +2886,7 @@ describe("App auth and smoke endpoints", () => {
         discountType: "percentage",
         discountValue: 25,
         displayDiscountLabel: "25%",
-        startDate: "2026-08-01",
-        endDate: "2026-08-31",
+        ...offerDates(),
       })
       .expect(201);
     runtime.dealIds.add(createdOffer.body.data.id);
@@ -2881,8 +2912,7 @@ describe("App auth and smoke endpoints", () => {
         discountType: "percentage",
         discountValue: 20,
         displayDiscountLabel: "20%",
-        startDate: "2026-08-01",
-        endDate: "2026-08-31",
+        ...offerDates(),
       })
       .expect(201);
     runtime.dealIds.add(newerOffer.body.data.id);
@@ -3066,8 +3096,7 @@ describe("App auth and smoke endpoints", () => {
       discountType: "percentage",
       discountValue: 20,
       displayDiscountLabel: "20%",
-      startDate: "2026-01-01",
-      endDate: "2030-12-31",
+      ...offerDates(),
     };
     const created = await request(server)
       .post("/merchant/offers")
@@ -3132,15 +3161,13 @@ describe("App auth and smoke endpoints", () => {
         expect(body.data.status).toBe("active");
         expect(body.data.reviewedBy.email).toBe(E2E.emails.superAdmin);
       });
-    const publishable = await publishing.findPublishableOffers(
-      new Date("2026-06-24T12:00:00Z"),
-    );
+    const publishable = await publishing.findPublishableOffers(new Date());
     expect(publishable.some((deal) => deal.id === offerId)).toBe(true);
 
     await request(server)
       .patch(`/merchant/offers/${offerId}/status`)
       .set("Authorization", `Bearer ${ownerToken}`)
-      .send({ status: "paused" })
+      .send({ status: "paused", reason: "PAUSED_BY_STORE" })
       .expect(200)
       .expect(({ body }) => {
         expect(body.data.status).toBe("paused");
@@ -3212,8 +3239,8 @@ describe("App auth and smoke endpoints", () => {
         scope: "branch",
         title: "Affario expired review offer",
         categoryId: E2E.ids.category,
-        startDate: new Date("2025-01-01"),
-        endDate: new Date("2025-01-31"),
+        startDate: utcFixtureDate(-30),
+        endDate: utcFixtureDate(-1),
         status: "pending_review",
       },
     });

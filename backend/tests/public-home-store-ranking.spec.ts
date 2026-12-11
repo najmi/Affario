@@ -52,7 +52,9 @@ describe('PublicApiService.home store ranking', () => {
     jest.spyOn(service as any, 'assertLocation').mockResolvedValue(undefined);
     jest.spyOn(service as any, 'offerLocationWhere').mockResolvedValue({});
     jest.spyOn(service as any, 'mapOffers').mockResolvedValue([]);
-    jest.spyOn(service as any, 'storeSummary').mockImplementation(async (store: unknown) => store);
+    jest
+      .spyOn(service as any, 'storeSummaries')
+      .mockImplementation(async (...args: unknown[]) => args[0]);
 
     const result = await service.home({});
 

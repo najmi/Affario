@@ -64,13 +64,20 @@ function createService(branches: Array<Record<string, unknown>>) {
     .mockResolvedValue(["store-branch-match", "store-area-only"]);
   jest.spyOn(service as any, "storeFacets").mockResolvedValue({});
   jest
-    .spyOn(service as any, "storeSummary")
-    .mockImplementation(async (store: unknown, context: unknown) => {
-      const summary = store as { id: string; nameAr: string };
-      const matchedBranch = (context as { matchedBranch?: object })
-        .matchedBranch;
-      return { id: summary.id, nameAr: summary.nameAr, ...matchedBranch };
-    });
+    .spyOn(service as any, "storeSummaries")
+    .mockImplementation(
+      async (...args: unknown[]) => {
+        const [summaries, contexts] = args as [
+          Array<{ id: string; nameAr: string }>,
+          Map<string, { matchedBranch?: object }>,
+        ];
+        return summaries.map((summary) => ({
+          id: summary.id,
+          nameAr: summary.nameAr,
+          ...contexts.get(summary.id)?.matchedBranch,
+        }));
+      },
+    );
   return { queryRaw, service, storeFindMany };
 }
 

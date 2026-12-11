@@ -2,6 +2,7 @@ import { assertDeploymentConfiguration, resolveAppEnvironment } from './producti
 
 export const configuration = () => {
   assertDeploymentConfiguration();
+  assertRuntimeConfiguration();
 
   return {
     app: {
@@ -33,3 +34,18 @@ export const configuration = () => {
     media: { uploadRoot: process.env.MEDIA_UPLOAD_ROOT },
   };
 };
+
+export function assertRuntimeConfiguration(env: Record<string, string | undefined> = process.env) {
+  const port = Number(env.PORT ?? 3000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be between 1 and 65535.');
+  if (env.PRISMA_CONNECT_ON_START !== undefined && !['true', 'false'].includes(env.PRISMA_CONNECT_ON_START)) {
+    throw new Error('PRISMA_CONNECT_ON_START must be true or false.');
+  }
+  if (!['staging', 'production'].includes(resolveAppEnvironment(env))) return;
+  try {
+    const url = new URL(env.DATABASE_URL ?? '');
+    if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || url.pathname.length < 2) throw new Error();
+  } catch {
+    throw new Error('DATABASE_URL must identify a PostgreSQL host and database.');
+  }
+}

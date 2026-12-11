@@ -28,22 +28,26 @@ function createService(nearbyPage: unknown[] = []) {
     stores.map((store) => store.id),
   );
   jest.spyOn(service as any, 'storeFacets').mockResolvedValue({});
-  jest.spyOn(service as any, 'storeSummary').mockImplementation(
-    async (store: unknown, context: unknown) => {
-      const summary = store as { id: string; nameAr: string };
-      const nearby = (context as { nearbyBranch?: Record<string, unknown> })
-        .nearbyBranch;
-      return {
-        id: summary.id,
-        nameAr: summary.nameAr,
-        ...(nearby && {
-          nearestBranchId: nearby.branchId,
-          nearestBranchName: nearby.branchName,
-          nearestBranchAreaName: nearby.branchAreaName,
-          nearestBranchAddress: nearby.branchAddress,
-          distanceKm: nearby.distanceKm,
-        }),
-      };
+  jest.spyOn(service as any, 'storeSummaries').mockImplementation(
+    async (...args: unknown[]) => {
+      const [summaries, contexts] = args as [
+        Array<{ id: string; nameAr: string }>,
+        Map<string, { nearbyBranch?: Record<string, unknown> }>,
+      ];
+      return summaries.map((summary) => {
+        const nearby = contexts.get(summary.id)?.nearbyBranch;
+        return {
+          id: summary.id,
+          nameAr: summary.nameAr,
+          ...(nearby && {
+            nearestBranchId: nearby.branchId,
+            nearestBranchName: nearby.branchName,
+            nearestBranchAreaName: nearby.branchAreaName,
+            nearestBranchAddress: nearby.branchAddress,
+            distanceKm: nearby.distanceKm,
+          }),
+        };
+      });
     },
   );
   return { queryRaw, service };

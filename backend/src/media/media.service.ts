@@ -169,6 +169,41 @@ export class MediaService {
     return { mainUrl: main.imageUrl, variantUrl: variant?.imageUrl ?? null };
   }
 
+  async storeMediaUrlsBatch(
+    ids: string[],
+    purpose: 'store_logo' | 'store_cover',
+  ) {
+    const media = new Map<string, { mainUrl: string; variantUrl: string | null }>();
+    if (!ids.length) return media;
+
+    const variantUsage =
+      purpose === 'store_logo' ? 'store_logo_thumb' : 'store_cover_card';
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; mainUrl: string; variantUrl: string | null }>
+    >(Prisma.sql`
+      SELECT main.id, main.image_url AS "mainUrl", variant.image_url AS "variantUrl"
+      FROM media_assets AS main
+      LEFT JOIN LATERAL (
+        SELECT image_url
+        FROM media_assets
+        WHERE owner_id = main.id AND owner_type = 'store_media_variant'
+          AND usage_type = ${variantUsage} AND status = 'uploaded'
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+      ) AS variant ON true
+      WHERE main.status = 'uploaded'
+        AND main.id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
+    `);
+    for (const { id, mainUrl, variantUrl } of rows) {
+      media.set(id, { mainUrl, variantUrl });
+    }
+    return media;
+  }
+
+  async storeLogoUrls(ids: string[]) {
+    return this.storeMediaUrlsBatch(ids, 'store_logo');
+  }
+
   private assertImageFile(file: UploadedImageFile): void {
     if (file.size > maxImageSizeBytes) {
       throw new BadRequestException(imageTooLargeMessage);

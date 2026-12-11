@@ -1,5 +1,10 @@
 # Affario Backend
 
+Current production foundation and official C:\Affario commands:
+see `../operations/PRODUCTION_HANDOVER.md`. Prisma migrations are authoritative;
+historical SQL migration/seed instructions below must not be used for releases.
+Production start: `npm run start:prod`; migration job: `npm run prisma:deploy`.
+
 Backend REST API workspace for the Affario user app, merchant panel, and admin
 panel.
 
@@ -88,22 +93,17 @@ Authorization: Bearer <accessToken>
 Refresh tokens are stored only as hashes in `user_sessions`. Passwords are
 stored as `scrypt` hashes; plain-text passwords are never stored.
 
-## Local auth seed credentials
+## Local auth seed accounts
 
-Development-only credentials from `prisma/seed.ts`:
-
-- Super admin: `superadmin@affario.local` / `AffarioAdmin123!`
-- Admin: `admin@affario.local` / `AffarioAdmin123!`
-- Merchant owner: `merchant.owner@affario.local` / `AffarioMerchant123!`
-- Merchant staff: `merchant.staff@affario.local` / `AffarioMerchant123!`
-- Second merchant owner for ownership-denial tests:
-  `merchant.second@affario.local` / `AffarioMerchant123!`
+`prisma/seed.ts` is development-only and refuses to run in production. Local
+operators should set unique credentials through their local seed workflow; no
+privileged credentials are published as defaults.
 
 The `user` role is seeded for authorization modeling, but password login for
 user accounts is not seeded yet. User App phone/OTP authentication remains
 future work.
 
-Do not use these credentials outside local development.
+Do not use development seed accounts outside local development.
 
 ## Roles and permissions
 

@@ -5,6 +5,8 @@ const knownDevelopmentSecrets = new Set([
   'local_dev_refresh_secret',
   'local_dev_otp_secret',
   'change_me_otp_hash_secret',
+  'change_me_access_secret',
+  'change_me_refresh_secret',
 ]);
 
 export function resolveAppEnvironment(environment: Environment = process.env): string {

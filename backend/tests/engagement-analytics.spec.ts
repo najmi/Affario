@@ -147,6 +147,7 @@ describe("EngagementService", () => {
 
     await expect(service.adminAnalytics()).resolves.toEqual({
       summary: {
+        offerImpressions: 0,
         offerDetailsOpens: 5,
         storeDetailsOpens: 4,
         directionsClicks: 3,
@@ -155,6 +156,7 @@ describe("EngagementService", () => {
         {
           storeId: "store-a",
           storeName: "متجر أ",
+          offerImpressions: 0,
           offerDetailsOpens: 5,
           storeDetailsOpens: 0,
           directionsClicks: 0,

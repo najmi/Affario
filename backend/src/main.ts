@@ -1,22 +1,24 @@
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import { mkdirSync } from 'fs';
-import { join } from 'path';
 import { static as serveStatic } from 'express';
 import { AppModule } from './app.module';
 import { configureCors } from './common/http/configure-cors';
-import { SWAGGER_ACCESS_TOKEN } from './common/constants/swagger.constants';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { mediaRoot } from './media/media-root';
+import { configureRuntimeSecurity } from './common/http/runtime-security';
+import { createApiDocument } from './openapi';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
   });
   const config = app.get(ConfigService);
+  configureRuntimeSecurity(app, config);
+  app.enableShutdownHooks();
   configureCors(app, config);
 
   const uploadsDirectory = mediaRoot(config.get<string>('media.uploadRoot'));
@@ -33,22 +35,9 @@ async function bootstrap(): Promise<void> {
   );
   app.useGlobalFilters(new AllExceptionsFilter());
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Affario Backend API')
-    .setDescription('Affario REST API skeleton for backend verification.')
-    .setVersion('0.1.0')
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        description: 'Enter the access token returned by POST /auth/login.',
-      },
-      SWAGGER_ACCESS_TOKEN,
-    )
-    .build();
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, document);
+  if (['development', 'test'].includes(config.get<string>('app.env') ?? '')) {
+    SwaggerModule.setup('api/docs', app, createApiDocument(app));
+  }
 
   const port = config.get<number>('app.port') ?? 3000;
   await app.listen(port);

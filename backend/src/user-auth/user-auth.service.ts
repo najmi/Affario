@@ -125,10 +125,20 @@ export class UserAuthService {
       throw new UnauthorizedException();
     }
 
-    await this.prisma.userOtpChallenge.update({
-      where: { id: challenge.id },
-      data: { consumedAt: new Date() },
+    const consumedAt = new Date();
+    const claimed = await this.prisma.userOtpChallenge.updateMany({
+      where: {
+        id: challenge.id,
+        consumedAt: null,
+        expiresAt: { gt: consumedAt },
+        attempts: { lt: challenge.maxAttempts },
+      },
+      data: { consumedAt },
     });
+    if (claimed.count !== 1) {
+      await this.audit('user_otp_failed', null, context);
+      throw new UnauthorizedException();
+    }
     const user = await this.prisma.user.upsert({
       where: { phone },
       update: { phoneVerifiedAt: new Date(), status: 'active' },
