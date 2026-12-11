@@ -49,7 +49,7 @@ export class MediaService {
     }
     this.assertImageFile(file);
     this.assertUploader(user, purpose);
-    this.abuse.assertMediaUploadAllowed(user.id, context.ipAddress);
+    await this.abuse.assertMediaUploadAllowed(user.id, context.ipAddress);
     const stored = await this.storage.save(file);
     const media = await this.prisma.mediaAsset.create({
       data: {

@@ -47,7 +47,7 @@ export class AuthService {
   ) {}
 
   async login(identifier: string, password: string, context: LoginContext): Promise<LoginResult> {
-    await this.abuseProtection.assertLoginAllowed(identifier);
+    await this.abuseProtection.assertLoginAllowed(identifier, context.ipAddress);
 
     const admin = await this.prisma.adminUser.findUnique({ where: { email: identifier } });
     if (admin) {
@@ -213,7 +213,7 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     });
 
-    return this.finishSuccessfulLogin(principal, context);
+    return this.finishSuccessfulLogin(principal, context, identifier);
   }
 
   private async loginMerchant(
@@ -237,14 +237,15 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     });
 
-    return this.finishSuccessfulLogin(principal, context);
+    return this.finishSuccessfulLogin(principal, context, identifier);
   }
 
   private async finishSuccessfulLogin(
     principal: AuthPrincipal,
     context: LoginContext,
+    identifier: string,
   ): Promise<LoginResult> {
-    await this.abuseProtection.recordSuccessfulLogin(principal.email ?? principal.phone ?? principal.id);
+    await this.abuseProtection.recordSuccessfulLogin(identifier, context.ipAddress);
     const session = await this.createSession(principal, context);
     await this.auditLogs.recordAuthEvent({
       action: 'login_success',
@@ -261,7 +262,7 @@ export class AuthService {
   }
 
   private async handleFailedLogin(identifier: string, context: LoginContext): Promise<never> {
-    await this.abuseProtection.recordFailedLogin(identifier);
+    await this.abuseProtection.recordFailedLogin(identifier, context.ipAddress);
     await this.auditLogs.recordAuthEvent({
       action: 'login_failed',
       principal: null,

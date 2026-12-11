@@ -182,7 +182,7 @@ export class UsersService {
     context: RequestContext,
   ) {
     this.assertUser(user);
-    this.abuse.assertStoreSuggestionAllowed(user.id);
+    await this.abuse.assertStoreSuggestionAllowed(user.id);
     const { storeRequest, submission } = await this.persistStoreSuggestion(
       body,
       user.id,
@@ -206,7 +206,7 @@ export class UsersService {
   }
 
   async suggestStoreGuest(body: SuggestStoreDto, context: RequestContext) {
-    this.abuse.assertGuestStoreSuggestionAllowed(context.ipAddress);
+    await this.abuse.assertGuestStoreSuggestionAllowed(context.ipAddress);
     const { storeRequest, submission } = await this.persistStoreSuggestion(
       body,
       null,

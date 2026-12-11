@@ -222,24 +222,20 @@ describe("UsersService.suggestStore merchant lead fields", () => {
 });
 
 describe("AbuseProtectionService guest store suggestions", () => {
-  it("enforces five submissions per fifteen minutes for each guest IP", () => {
+  it("enforces five submissions per fifteen minutes for each guest IP", async () => {
     const service = new AbuseProtectionService();
     const ipAddress = "203.0.113.10";
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      expect(() =>
+      await expect(
         service.assertGuestStoreSuggestionAllowed(ipAddress),
-      ).not.toThrow();
+      ).resolves.toBeUndefined();
     }
 
-    try {
-      service.assertGuestStoreSuggestionAllowed(ipAddress);
-      fail("Expected the sixth submission to be rate limited.");
-    } catch (error) {
-      expect(error).toBeInstanceOf(HttpException);
-      expect((error as HttpException).getStatus()).toBe(
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
+    const sixth = service.assertGuestStoreSuggestionAllowed(ipAddress);
+    await expect(sixth).rejects.toBeInstanceOf(HttpException);
+    await sixth.catch((error: HttpException) =>
+      expect(error.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS),
+    );
   });
 });

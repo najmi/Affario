@@ -38,11 +38,11 @@ describe("qualified offer impressions", () => {
 
   it("limits impression requests independently without consuming the opens allowance", async () => {
     const { service, prisma, abuse } = setup();
-    for (let i = 0; i < 240; i++) abuse.assertEngagementEventAllowed("offer-impression", "same-ip");
+    for (let i = 0; i < 240; i++) await abuse.assertEngagementEventAllowed("offer-impression", "same-ip");
     await expect(service.recordOfferImpression("offer-a", "same-ip")).rejects.toBeInstanceOf(HttpException);
     expect(prisma.analyticsEvent.create).not.toHaveBeenCalled();
-    expect(() => abuse.assertEngagementEventAllowed("offer-details-open", "same-ip")).not.toThrow();
-    expect(() => abuse.assertEngagementEventAllowed("offer-impression", "another-ip")).not.toThrow();
+    await expect(abuse.assertEngagementEventAllowed("offer-details-open", "same-ip")).resolves.toBeUndefined();
+    await expect(abuse.assertEngagementEventAllowed("offer-impression", "another-ip")).resolves.toBeUndefined();
   });
 
   it("includes impression-only stores in admin aggregates without returning CTR", async () => {

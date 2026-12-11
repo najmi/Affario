@@ -661,3 +661,16 @@ model AuditLog {
   @@index([adminUserId, createdAt])
   @@map("audit_logs")
 }
+
+/// Sliding-window rate-limit counters shared by all backend instances.
+/// Rows expire after two windows and are pruned by the backend.
+model RateLimitBucket {
+  key         String
+  windowStart DateTime @map("window_start") @db.Timestamptz
+  count       Int      @default(0)
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz
+
+  @@id([key, windowStart])
+  @@index([expiresAt])
+  @@map("rate_limit_buckets")
+}
