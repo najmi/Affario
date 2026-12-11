@@ -1,6 +1,9 @@
+import { randomUUID } from 'crypto';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { AbuseProtectionService } from '../abuse-protection/abuse-protection.service';
 import { SWAGGER_ACCESS_TOKEN } from '../common/constants/swagger.constants';
+import { isHoneypotFilled } from '../common/utils/honeypot';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -173,7 +176,10 @@ export class PilotMerchantController {
 @Controller('pilot-intake')
 @Public()
 export class PilotIntakeController {
-  constructor(private readonly pilotOps: PilotOpsService) {}
+  constructor(
+    private readonly pilotOps: PilotOpsService,
+    private readonly abuse: AbuseProtectionService,
+  ) {}
 
   @Get('references')
   async references(@Req() request: RequestWithContext) {
@@ -182,11 +188,28 @@ export class PilotIntakeController {
 
   @Post('store-submissions')
   async storeSubmission(@Body() body: PilotStoreSubmissionDto, @Req() request: RequestWithContext) {
-    return { success: true, data: await this.pilotOps.createStoreSubmission(body), requestId: request.requestId };
+    await this.abuse.assertPublicIntakeAllowed('store', request.ip);
+    const data = isHoneypotFilled(body, 'pilot-intake/store-submissions')
+      ? this.discardedSubmission()
+      : await this.pilotOps.createStoreSubmission(body);
+    return { success: true, data, requestId: request.requestId };
   }
 
   @Post('offer-submissions')
   async offerSubmission(@Body() body: PilotOfferSubmissionDto, @Req() request: RequestWithContext) {
-    return { success: true, data: await this.pilotOps.createOfferSubmission(body), requestId: request.requestId };
+    await this.abuse.assertPublicIntakeAllowed('offer', request.ip);
+    const data = isHoneypotFilled(body, 'pilot-intake/offer-submissions')
+      ? this.discardedSubmission()
+      : await this.pilotOps.createOfferSubmission(body);
+    return { success: true, data, requestId: request.requestId };
+  }
+
+  /** Looks like a normal success so bots get no signal; nothing is stored. */
+  private discardedSubmission() {
+    return {
+      id: randomUUID(),
+      status: 'pending_review',
+      message: 'تم استلام الطلب وسيتم مراجعته من فريق Affario',
+    };
   }
 }

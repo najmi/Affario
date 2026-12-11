@@ -106,6 +106,12 @@ export class PilotOfferMutationDto {
 }
 
 export class PilotStoreSubmissionDto {
+  /** Hidden bot-trap field; must stay empty. See common/utils/honeypot.ts. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  website?: string;
+
   @IsString()
   @MinLength(2)
   @MaxLength(120)
@@ -147,6 +153,12 @@ export class PilotStoreSubmissionDto {
 }
 
 export class PilotOfferSubmissionDto {
+  /** Hidden bot-trap field; must stay empty. See common/utils/honeypot.ts. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  website?: string;
+
   @IsOptional()
   @IsUUID()
   linkedStoreId?: string;
