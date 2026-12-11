@@ -1,5 +1,9 @@
 # Affario Local Runbook
 
+The paths in this historical runbook predate the official checkout. Use
+`C:\Affario` and `operations/PRODUCTION_HANDOVER.md` for current commands;
+do not run commands in the historical OneDrive copy.
+
 This runbook documents the current local development/testing flow. It uses local PC ports and is not production deployment guidance.
 
 ## Prerequisites
