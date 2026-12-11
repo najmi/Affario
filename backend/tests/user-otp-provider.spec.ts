@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { OtpProviderService } from '../src/user-auth/otp-provider.service';
 import { UserAuthService } from '../src/user-auth/user-auth.service';
 
@@ -39,6 +39,7 @@ function createUserAuthService(providerResult: 'sent' | 'failed' | 'mocked' = 's
       update: jest.fn().mockResolvedValue(undefined),
     },
     user: {
+      findUnique: jest.fn().mockResolvedValue(null),
       upsert: jest.fn().mockResolvedValue({
         id: 'user-1',
         phone: providerInput.phone,
@@ -174,5 +175,30 @@ describe('OTP provider production safety', () => {
     ]);
     expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(auth.createUserTokens).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['suspended', 'deleted'])('refuses a %s account and never re-activates it', async (status) => {
+    const { auth, auditLogs, prisma, service } = createUserAuthService();
+    prisma.user.findUnique.mockResolvedValue({ id: 'user-1', phone: providerInput.phone, status });
+    const requested = await service.requestOtp(providerInput.phone, {});
+
+    await expect(
+      service.verifyOtp(providerInput.phone, requested.developmentOtp!, {}),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(prisma.user.upsert).not.toHaveBeenCalled();
+    expect(auth.createUserTokens).not.toHaveBeenCalled();
+    expect(auditLogs.recordAuthEvent.mock.calls.map(([event]) => event.action))
+      .toContain('user_login_blocked');
+  });
+
+  it('does not touch the status of an existing active account on login', async () => {
+    const { prisma, service } = createUserAuthService();
+    prisma.user.findUnique.mockResolvedValue({ id: 'user-1', phone: providerInput.phone, status: 'active' });
+    const requested = await service.requestOtp(providerInput.phone, {});
+
+    await service.verifyOtp(providerInput.phone, requested.developmentOtp!, {});
+    const [{ update, create }] = prisma.user.upsert.mock.calls[0];
+    expect(update).not.toHaveProperty('status');
+    expect(create).toMatchObject({ status: 'active' });
   });
 });
