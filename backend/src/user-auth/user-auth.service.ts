@@ -139,9 +139,17 @@ export class UserAuthService {
       await this.audit('user_otp_failed', null, context);
       throw new UnauthorizedException();
     }
+    // A suspended or deleted account stays that way: proving phone ownership
+    // must never re-activate it. The response matches any other failed
+    // verification, so it doesn't reveal the account's state.
+    const existing = await this.prisma.user.findUnique({ where: { phone } });
+    if (existing && existing.status !== 'active') {
+      await this.audit('user_login_blocked', null, context);
+      throw new UnauthorizedException();
+    }
     const user = await this.prisma.user.upsert({
       where: { phone },
-      update: { phoneVerifiedAt: new Date(), status: 'active' },
+      update: { phoneVerifiedAt: new Date() },
       create: { phone, phoneVerifiedAt: new Date(), status: 'active' },
     });
     const principal = await this.principal(user.id);
