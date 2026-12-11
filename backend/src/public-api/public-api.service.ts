@@ -57,7 +57,9 @@ export class PublicApiService {
     private readonly media: MediaService,
   ) {}
 
-  async nearbyCategoryFacets(query: PublicNearbyCategoryFacetsQueryDto) {
+  // Coordinates are validated by the DTO but not yet used to limit by distance:
+  // this lists categories that have geo-located active branches anywhere.
+  async nearbyCategoryFacets(_query: PublicNearbyCategoryFacetsQueryDto) {
     await this.publishing.markExpiredOffers();
     const today = new Date();
     const date = new Date(

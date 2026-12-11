@@ -2108,7 +2108,7 @@ describe("App auth and smoke endpoints", () => {
         expect(JSON.stringify(body)).not.toContain("0934567890");
       });
     runtime.storeRequestIds.add(guestSuggestion.body.data.id);
-    const duplicateGuestSuggestion = await request(server)
+    await request(server)
       .post("/store-suggestions")
       .send({
         ...guestLead,

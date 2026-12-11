@@ -2,6 +2,8 @@ import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/com
 import { Prisma } from '@prisma/client';
 import type { Sharp, SharpOptions } from 'sharp';
 
+// sharp is CommonJS-only; a typed require keeps its call signature without esModuleInterop.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const sharp = require('sharp') as (input: Buffer, options?: SharpOptions) => Sharp;
 import { AbuseProtectionService } from '../abuse-protection/abuse-protection.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
