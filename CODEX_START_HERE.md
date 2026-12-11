@@ -1,4 +1,4 @@
-﻿# Codex Start Here â€” Affario MVP
+# Codex Start Here — Affario MVP
 
 ## Mission
 Build the Affario MVP professionally using the documents in this repository as the source of truth.
@@ -17,10 +17,10 @@ Build the Affario MVP professionally using the documents in this repository as t
 - Users can browse without registration.
 - Login is requested only for save, follow, notifications, and favorites.
 - No payments, cashback, QR coupon redemption, POS integration, or loyalty points in MVP.
-- Merchant panel is a web panel accessed through `Ø§Ù„Ù‚Ø§Ø¦Ù…Ø© â†’ Ù„Ù„ØªØ¬Ø§Ø±`.
+- Merchant panel is a web panel accessed through `القائمة → للتجار`.
 - Merchant panel and admin panel are separate experiences.
 - Store requests must be stored in DB as `StoreRequest`, not sent only as messages.
-- Hidden timing campaigns must not expose titles such as â€œØ¨Ø¯Ø§ÙŠØ© Ø§Ù„Ø´Ù‡Ø±â€ or â€œÙ†Ø²ÙˆÙ„ Ø§Ù„Ù…Ø±ØªØ¨â€ to users.
+- Hidden timing campaigns must not expose titles such as “بداية الشهر” or “نزول المرتب” to users.
 - Approved UI screens: Home, Store Details, Deal Details.
 
 ## First implementation task

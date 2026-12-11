@@ -1,4 +1,4 @@
-﻿# Codex Prompt 01 â€” Create Project Skeleton
+# Codex Prompt 01 — Create Project Skeleton
 
 Create the Affario monorepo skeleton using the folder structure in `README.md` and `docs/00_Project_Index/PROJECT_FOLDER_STRUCTURE.md`.
 
