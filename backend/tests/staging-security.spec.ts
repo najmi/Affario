@@ -13,9 +13,9 @@ const valid = {
   DATABASE_URL: 'postgresql://unit:unit@db.affario.example/unit_db',
   APP_ENV: 'staging',
   NODE_ENV: 'production',
-  JWT_ACCESS_SECRET: 'test-only-staging-access',
-  JWT_REFRESH_SECRET: 'test-only-staging-refresh',
-  OTP_HASH_SECRET: 'test-only-staging-otp',
+  JWT_ACCESS_SECRET: 'test-only-staging-access-0123456789abcdef0123',
+  JWT_REFRESH_SECRET: 'test-only-staging-refresh-0123456789abcdef0123',
+  OTP_HASH_SECRET: 'test-only-staging-otp-0123456789abcdef0123',
   OTP_PROVIDER: 'future_provider', // Configuration only; delivery remains unimplemented.
   CORS_ORIGINS: 'https://admin.affario.example,https://merchant.affario.example',
 };

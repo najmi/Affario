@@ -14,7 +14,6 @@ import { EngagementModule } from "./engagement/engagement.module";
 import { HealthModule } from "./health/health.module";
 import { MerchantApiModule } from "./merchant/merchant-api.module";
 import { MediaModule } from "./media/media.module";
-import { MerchantsModule } from "./merchants/merchants.module";
 import { OffersModule } from "./offers/offers.module";
 import { PilotOpsModule } from "./pilot-ops/pilot-ops.module";
 import { PublicApiModule } from "./public-api/public-api.module";
@@ -42,7 +41,6 @@ import { RolesGuard } from "./common/guards/roles.guard";
     PublicApiModule,
     MediaModule,
     MerchantApiModule,
-    MerchantsModule,
     StoreSuggestionsModule,
     UserAuthModule,
     UsersModule,
