@@ -60,7 +60,25 @@ migrations on an isolated blank staging database and compare schema to the clien
 For a pre-existing SQL-created database, review drift and establish a baseline;
 do not blindly run deploy or mark migrations applied. Run migration as a separate
 one-off job once, then deploy the app and check /health/ready plus smoke tests.
-Production administrator provisioning is still pending; never use demo seed accounts.
+Never use demo seed accounts in staging/production.
+
+## Admin accounts
+
+`prisma:deploy` creates the standard roles and permissions in every environment
+(migration `20261212130000_reference_roles_permissions`). Create the first super
+admin once, from the deployed backend image, after migrations:
+
+```text
+npm run admin:create -- --email you@affario.ly --name "Your Name"
+```
+
+It prints a one-time temporary password. Sign in to the Admin Panel and change
+it under «حسابي» (My account) immediately. After that, manage every other admin
+from «المستخدمون والصلاحيات»: create (one-time password shown once), change role,
+disable (ends their sessions at once) and reset password. Every action is in
+«سجل النشاط» (audit log). Safety rules: nobody changes their own role or status,
+only a super admin manages super admins, and the last active super admin can't be
+disabled or demoted.
 
 Rollback: roll back application only when schema remains backward compatible.
 Otherwise approve a forward repair or restore to a separate database and validate

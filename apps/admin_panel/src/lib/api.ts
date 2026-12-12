@@ -54,6 +54,32 @@ export type AdminUserProfile = {
   permissions?: string[];
 };
 
+export type AdminRoleOption = { name: string; displayName: string };
+
+export type ManagedAdmin = {
+  id: string;
+  email: string;
+  name: string;
+  role: AdminRoleOption | null;
+  status: string;
+  lastLoginAt?: string | null;
+  createdAt: string;
+};
+
+export type AuditLogEntry = {
+  id: string;
+  createdAt: string;
+  action: string;
+  role: string;
+  entityType: string;
+  entityId?: string | null;
+  oldValue?: Record<string, unknown> | null;
+  newValue?: Record<string, unknown> | null;
+  reason?: string | null;
+  ipAddress?: string | null;
+  admin?: { id: string; email?: string; name?: string } | null;
+};
+
 export type PaginatedResult<T> = {
   items: T[];
   pagination?: {
@@ -260,6 +286,60 @@ export const adminApi = {
 
   me(token: string) {
     return request<AdminUserProfile>("/auth/me", { token });
+  },
+
+  adminUsers(token: string) {
+    return request<ManagedAdmin[]>("/admin/admin-users", { token });
+  },
+
+  adminRoles(token: string) {
+    return request<AdminRoleOption[]>("/admin/admin-users/roles", { token });
+  },
+
+  createAdminUser(token: string, payload: { email: string; name: string; roleName: string }) {
+    return request<{ admin: ManagedAdmin; temporaryPassword: string }>("/admin/admin-users", {
+      method: "POST",
+      token,
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAdminUser(
+    token: string,
+    id: string,
+    payload: { name?: string; roleName?: string; status?: "active" | "disabled" },
+  ) {
+    return request<ManagedAdmin>(`/admin/admin-users/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify(payload),
+    });
+  },
+
+  resetAdminPassword(token: string, id: string) {
+    return request<{ temporaryPassword: string }>(
+      `/admin/admin-users/${encodeURIComponent(id)}/reset-password`,
+      { method: "POST", token },
+    );
+  },
+
+  changeOwnPassword(token: string, currentPassword: string, newPassword: string) {
+    return request<{ changed: boolean }>("/admin/me/password", {
+      method: "POST",
+      token,
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+  },
+
+  auditLogs(
+    token: string,
+    filters: { action?: string; entityType?: string; page?: number } = {},
+  ) {
+    const params = new URLSearchParams();
+    if (filters.action) params.set("action", filters.action);
+    if (filters.entityType) params.set("entityType", filters.entityType);
+    params.set("page", String(filters.page ?? 1));
+    return request<PaginatedResult<AuditLogEntry>>(`/admin/audit-logs?${params}`, { token });
   },
 
   reviewQueue(token: string) {
