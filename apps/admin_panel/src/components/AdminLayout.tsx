@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { adminApi, clearAdminSession, readAdminSession } from "@/lib/api";
+import { roleLabel } from "@/lib/admin-labels";
 
 const navItems = [
   ["/dashboard", "الرئيسية"],
@@ -16,6 +17,7 @@ const navItems = [
   ["/admin-users", "المستخدمون والصلاحيات"],
   ["/audit-log", "سجل النشاط"],
   ["/analytics", "الإحصائيات"],
+  ["/account", "حسابي"],
   ["/", "تسجيل الخروج"],
 ];
 
@@ -41,7 +43,7 @@ export function AdminLayout({
     adminApi
       .me(session.accessToken)
       .then((profile) => {
-        setRole(profile.role || "غير محدد");
+        setRole(roleLabel(profile.role));
         setAdminName(profile.name || profile.email || "");
       })
       .catch(() => setRole("غير متاح"));

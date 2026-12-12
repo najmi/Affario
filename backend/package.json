@@ -10,6 +10,7 @@
     "start:dev": "nest start --watch",
     "start:prod": "node dist/src/main.js",
     "openapi:export": "node dist/src/export-openapi.js",
+    "admin:create": "node dist/src/cli/create-admin.js",
     "prisma:deploy": "prisma migrate deploy",
     "lint": "eslint \"src/**/*.ts\" \"tests/**/*.ts\"",
     "test": "jest",
