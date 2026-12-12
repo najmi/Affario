@@ -3,6 +3,10 @@ updates:
   - package-ecosystem: npm
     directory: /backend
     schedule: { interval: weekly, day: sunday }
+    ignore:
+      # No major-version upgrades before launch; revisit after the pilot.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 5
     groups:
       minor-and-patch:
@@ -11,6 +15,10 @@ updates:
   - package-ecosystem: npm
     directory: /apps/admin_panel
     schedule: { interval: weekly, day: sunday }
+    ignore:
+      # No major-version upgrades before launch; revisit after the pilot.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 3
     groups:
       minor-and-patch:
@@ -19,6 +27,10 @@ updates:
   - package-ecosystem: npm
     directory: /apps/merchant_panel
     schedule: { interval: weekly, day: sunday }
+    ignore:
+      # No major-version upgrades before launch; revisit after the pilot.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 3
     groups:
       minor-and-patch:
@@ -27,8 +39,16 @@ updates:
   - package-ecosystem: pub
     directory: /apps/user_app
     schedule: { interval: weekly, day: sunday }
+    ignore:
+      # No major-version upgrades before launch; revisit after the pilot.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 3
 
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    ignore:
+      # No major-version upgrades before launch; revisit after the pilot.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
