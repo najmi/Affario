@@ -56,6 +56,27 @@ in child-process environment variables. No `.env` files or actual credentials we
 changed. Those generated artifacts are not deployment artifacts: rebuild with the
 owner-approved real staging address before deployment.
 
+## Panel sessions (httpOnly cookies)
+
+Neither panel stores tokens in the browser. Login and logout go through the
+panel's own `/api/session` route and every API call through `/api/proxy/...`,
+which attach the token server-side from httpOnly, Secure, SameSite=Strict
+cookies scoped to `/api` (`affario_admin_*`, `affario_merchant_*`). Expired
+access tokens are refreshed automatically; requests without the
+`x-affario-panel: 1` header are refused (CSRF guard).
+
+Deployment requirements:
+
+- `AFFARIO_API_BASE_URL` (server-only, optional) is the address the panel
+  server uses to reach the API; it may be a private address. If unset, the
+  public `NEXT_PUBLIC_AFFARIO_API_BASE_URL` is used. Images still load from the
+  public URL.
+- Add the panel servers' outbound addresses to the backend's
+  `TRUST_PROXY_CIDRS`, otherwise every login appears to come from the panel
+  server and shares one per-IP limit.
+- Run the panels behind the hosting load balancer: the panel forwards the
+  **last** `X-Forwarded-For` entry (the one the load balancer appends).
+
 ## Verification
 
 From `C:\Affario\backend`:

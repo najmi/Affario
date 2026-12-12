@@ -1,6 +1,6 @@
 "use client";
 
-import type { AuthTokens } from "./api";
+import { COOKIE_SESSION, type AuthTokens } from "./api";
 
 const sessionKey = "affario.merchant.session";
 
@@ -20,7 +20,12 @@ export function loadMerchantSession(): MerchantSession | null {
 
   try {
     const session = JSON.parse(raw) as MerchantSession;
-    return session.accessToken ? session : null;
+    if (session.accessToken !== COOKIE_SESSION) {
+      // A real token stored by an older version: remove it and sign in again.
+      clearMerchantSession();
+      return null;
+    }
+    return session;
   } catch {
     clearMerchantSession();
     return null;

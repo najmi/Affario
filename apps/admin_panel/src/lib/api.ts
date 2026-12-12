@@ -7,6 +7,14 @@ export const apiBaseUrl =
 
 const sessionKey = "affario_admin_session";
 
+/**
+ * Tokens live in httpOnly cookies managed by /api/session and /api/proxy
+ * (see lib/server/backend-session.ts). The browser only keeps this marker to
+ * know a session exists; it is not a credential.
+ */
+export const COOKIE_SESSION = "cookie-session";
+const PANEL_HEADERS = { "x-affario-panel": "1" } as const;
+
 type ApiEnvelope<T> = {
   success?: boolean;
   data?: T;
@@ -186,15 +194,16 @@ async function request<T>(
   if (options.body && !(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
-  if (options.token) {
-    headers.set("Authorization", `Bearer ${options.token}`);
-  }
+  headers.set("x-affario-panel", "1");
+  // `token` is ignored: the proxy attaches the real token from the cookie.
+  const { token: _token, ...init } = options;
 
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, {
-      ...options,
+    response = await fetch(`/api/proxy${path}`, {
+      ...init,
       headers,
+      credentials: "same-origin",
     });
   } catch {
     throw new AdminApiError(ar("networkError"));
@@ -230,11 +239,23 @@ function errorMessage(status: number): string {
 }
 
 export const adminApi = {
-  login(identifier: string, password: string) {
-    return request<AuthTokens>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ identifier, password }),
-    });
+  async login(identifier: string, password: string): Promise<AuthTokens> {
+    let response: Response;
+    try {
+      response = await fetch("/api/session", {
+        method: "POST",
+        headers: { ...PANEL_HEADERS, "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ identifier, password }),
+      });
+    } catch {
+      throw new AdminApiError(ar("networkError"));
+    }
+    if (!response.ok) {
+      const envelope = await readEnvelope<unknown>(response);
+      throw new AdminApiError(errorMessage(response.status), response.status, envelope.requestId);
+    }
+    return { accessToken: COOKIE_SESSION };
   },
 
   me(token: string) {
@@ -367,7 +388,13 @@ export function saveAdminSession(session: AdminSession): void {
 export function readAdminSession(): AdminSession | null {
   try {
     const raw = window.localStorage.getItem(sessionKey);
-    return raw ? (JSON.parse(raw) as AdminSession) : null;
+    const session = raw ? (JSON.parse(raw) as AdminSession) : null;
+    if (session && session.accessToken !== COOKIE_SESSION) {
+      // A real token stored by an older version: remove it and sign in again.
+      window.localStorage.removeItem(sessionKey);
+      return null;
+    }
+    return session;
   } catch {
     return null;
   }
@@ -375,6 +402,12 @@ export function readAdminSession(): AdminSession | null {
 
 export function clearAdminSession(): void {
   window.localStorage.removeItem(sessionKey);
+  // Revoke the backend session and clear the httpOnly cookies.
+  void fetch("/api/session", {
+    method: "DELETE",
+    headers: PANEL_HEADERS,
+    credentials: "same-origin",
+  }).catch(() => undefined);
 }
 
 export function resolveImageUrl(imageUrl?: string | null): string | null {
