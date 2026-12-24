@@ -3,6 +3,7 @@ import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { AbuseProtectionModule } from "./abuse-protection/abuse-protection.module";
 import { AdminAuditLogsModule } from "./admin/audit-logs/admin-audit-logs.module";
+import { AdminUsersModule } from "./admin/admin-users/admin-users.module";
 import { AdminOffersModule } from "./admin/offers/admin-offers.module";
 import { AuditLogsModule } from "./audit-logs/audit-logs.module";
 import { AuthModule } from "./auth/auth.module";
@@ -45,6 +46,7 @@ import { RolesGuard } from "./common/guards/roles.guard";
     UserAuthModule,
     UsersModule,
     AdminAuditLogsModule,
+    AdminUsersModule,
     AdminOffersModule,
     AuditLogsModule,
     AbuseProtectionModule,

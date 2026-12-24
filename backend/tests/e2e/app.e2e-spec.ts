@@ -94,6 +94,7 @@ const E2E = {
     superAdmin: "superadmin.e2e-728@affario.local",
     admin: "admin.e2e-728@affario.local",
     suspendedAdmin: "suspended.e2e-728@affario.local",
+    managedAdmin: "managed.e2e-728@affario.local",
   },
 } as const;
 
@@ -1020,10 +1021,16 @@ async function cleanupE2eFixtures(prisma: PrismaService): Promise<void> {
     E2E.ids.canonicalRestaurantStore,
   ];
   const merchantUserIds = [E2E.ids.owner, E2E.ids.staff, E2E.ids.secondOwner];
+  // Admins created through the API during the suite have generated ids.
+  const managedAdmins = await prisma.adminUser.findMany({
+    where: { email: E2E.emails.managedAdmin },
+    select: { id: true },
+  });
   const adminUserIds = [
     E2E.ids.superAdmin,
     E2E.ids.admin,
     E2E.ids.suspendedAdmin,
+    ...managedAdmins.map((admin) => admin.id),
   ];
   const staleUsers = await prisma.user.findMany({
     where: { phone: { in: [...E2E.phones] } },
@@ -1188,10 +1195,16 @@ async function e2eResidueCounts(
     E2E.ids.canonicalRestaurantStore,
   ];
   const merchantUserIds = [E2E.ids.owner, E2E.ids.staff, E2E.ids.secondOwner];
+  // Admins created through the API during the suite have generated ids.
+  const managedAdmins = await prisma.adminUser.findMany({
+    where: { email: E2E.emails.managedAdmin },
+    select: { id: true },
+  });
   const adminUserIds = [
     E2E.ids.superAdmin,
     E2E.ids.admin,
     E2E.ids.suspendedAdmin,
+    ...managedAdmins.map((admin) => admin.id),
   ];
   const dealIds = trackedDealIds();
   const branchIds = trackedBranchIds();
@@ -2795,6 +2808,74 @@ describe("App auth and smoke endpoints", () => {
       .get("/admin/audit-logs")
       .set("Authorization", `Bearer ${adminLogin.body.data.accessToken}`)
       .expect(200);
+  });
+
+  it("manages admin accounts with permissions, safe self-service, session revocation, and an audit trail", async () => {
+    const server = app.getHttpServer();
+    const login = async (identifier: string, password: string, expected = 201) =>
+      (await request(server).post("/auth/login").send({ identifier, password }).expect(expected)).body.data;
+    const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+    const superToken = (await login(E2E.emails.superAdmin, E2E.password)).accessToken;
+    const adminToken = (await login(E2E.emails.admin, E2E.password)).accessToken;
+
+    // The plain "admin" role lacks manage_admin_users.
+    await request(server).get("/admin/admin-users").set(bearer(adminToken)).expect(403);
+
+    const roles = await request(server).get("/admin/admin-users/roles").set(bearer(superToken)).expect(200);
+    const roleNames = roles.body.data.map((role: { name: string }) => role.name);
+    expect(roleNames).toEqual(expect.arrayContaining(["super_admin", "content_reviewer"]));
+    expect(roleNames).not.toContain("merchant_owner");
+
+    const created = await request(server)
+      .post("/admin/admin-users")
+      .set(bearer(superToken))
+      .send({ email: E2E.emails.managedAdmin.toUpperCase(), name: "Managed Reviewer", roleName: "content_reviewer" })
+      .expect(201);
+    const managedId = created.body.data.admin.id;
+    expect(created.body.data.admin).toMatchObject({ email: E2E.emails.managedAdmin, status: "active" });
+    const temporaryPassword = created.body.data.temporaryPassword;
+
+    await request(server)
+      .post("/admin/admin-users")
+      .set(bearer(superToken))
+      .send({ email: E2E.emails.managedAdmin, name: "Duplicate", roleName: "content_reviewer" })
+      .expect(409);
+
+    // The new admin signs in with the one-time password and replaces it.
+    const managedToken = (await login(E2E.emails.managedAdmin, temporaryPassword)).accessToken;
+    await request(server)
+      .post("/admin/me/password")
+      .set(bearer(managedToken))
+      .send({ currentPassword: temporaryPassword, newPassword: "A-Brand-New-Passw0rd" })
+      .expect(201);
+    await login(E2E.emails.managedAdmin, temporaryPassword, 401);
+    const secondToken = (await login(E2E.emails.managedAdmin, "A-Brand-New-Passw0rd")).accessToken;
+
+    // Nobody disables themselves; disabling someone else ends their sessions.
+    await request(server)
+      .patch(`/admin/admin-users/${E2E.ids.superAdmin}`)
+      .set(bearer(superToken))
+      .send({ status: "disabled" })
+      .expect(400);
+    await request(server)
+      .patch(`/admin/admin-users/${managedId}`)
+      .set(bearer(superToken))
+      .send({ status: "disabled" })
+      .expect(200);
+    await request(server).get("/auth/me").set(bearer(secondToken)).expect(401);
+    await login(E2E.emails.managedAdmin, "A-Brand-New-Passw0rd", 401);
+
+    const trail = await request(server)
+      .get(`/admin/audit-logs?entityType=admin_user&entityId=${managedId}`)
+      .set(bearer(superToken))
+      .expect(200);
+    const actions = trail.body.data.items.map((item: { action: string }) => item.action);
+    expect(actions).toEqual(
+      expect.arrayContaining(["admin_user_created", "admin_password_changed", "admin_user_updated"]),
+    );
+    expect(JSON.stringify(trail.body)).not.toContain(temporaryPassword);
+    expect(trail.body.data.pagination).toMatchObject({ page: 1, limit: 50 });
   });
 
   it("supports merchant profile, branches, offers, and ownership boundaries", async () => {

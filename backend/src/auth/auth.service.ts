@@ -1,12 +1,12 @@
 import { Buffer } from 'buffer';
-import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'crypto';
-import { promisify } from 'util';
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { AbuseProtectionService } from '../abuse-protection/abuse-protection.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuthPrincipal, PrincipalType } from '../common/types/auth-principal';
+import { verifyPassword } from './password';
 
 interface LoginContext {
   requestId?: string;
@@ -47,12 +47,6 @@ const REFRESH_TOKEN_TTL_MS: Record<PrincipalType, number> = {
   merchant: 14 * DAY_MS,
   admin: 14 * DAY_MS,
 };
-
-const scryptAsync = promisify(scrypt) as (
-  password: string,
-  salt: string,
-  keylen: number,
-) => Promise<Buffer>;
 
 /**
  * Hash checked when the identifier matches no account, so a wrong email
@@ -473,15 +467,8 @@ export class AuthService {
   }
 
   /** Async so a login never blocks the event loop while hashing. */
-  private async verifyPassword(password: string, storedHash: string): Promise<boolean> {
-    const [algorithm, salt, hash] = storedHash.split(':');
-    if (algorithm !== 'scrypt' || !salt || !hash) {
-      return false;
-    }
-
-    const expected = Buffer.from(hash, 'hex');
-    const candidate = await scryptAsync(password, salt, 64);
-    return expected.length === candidate.length && timingSafeEqual(candidate, expected);
+  private verifyPassword(password: string, storedHash: string): Promise<boolean> {
+    return verifyPassword(password, storedHash);
   }
 
   private hashToken(token: string): string {
