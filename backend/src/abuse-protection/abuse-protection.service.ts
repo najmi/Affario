@@ -88,7 +88,7 @@ export class AbuseProtectionService {
   async assertOtpRequestAllowed(
     phone: string,
     ipAddress?: string,
-    ipHourlyLimit = 10,
+    ipHourlyLimit = 200,
   ): Promise<void> {
     await this.assertRollingLimit(`otp:phone:${phone}`, 3, HOUR);
     if (ipAddress) {
@@ -101,7 +101,7 @@ export class AbuseProtectionService {
    * well above normal traffic. A warning is logged at half of it so the team
    * can react before real users are refused.
    */
-  async assertGlobalOtpDailyLimit(limit = 500): Promise<void> {
+  async assertGlobalOtpDailyLimit(limit = 3000): Promise<void> {
     const count = await this.assertRollingLimit("otp:global", limit, DAY);
     if (count === Math.ceil(limit / 2)) {
       this.logger.warn(

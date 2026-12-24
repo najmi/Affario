@@ -16,6 +16,13 @@ class AuthSession extends ChangeNotifier {
 
   static final AuthSession instance = AuthSession._();
 
+  @visibleForTesting
+  factory AuthSession.forTesting({
+    UserAuthApiService? api,
+    AuthTokenStore? store,
+  }) =>
+      AuthSession._(api: api, store: store);
+
   final UserAuthApiService _api;
   final AuthTokenStore _store;
 
@@ -23,6 +30,7 @@ class AuthSession extends ChangeNotifier {
   UserProfile? _user;
   String? _accessToken;
   String? _refreshToken;
+  Future<bool>? _refreshInFlight;
   String? _knownPhone;
   String? _errorMessage;
   bool _restoreAttempted = false;
@@ -146,7 +154,15 @@ class AuthSession extends ChangeNotifier {
     }
   }
 
-  Future<bool> _refreshTokens() async {
+  /// The backend accepts each refresh token once, so screens that hit an
+  /// expired token at the same time share a single refresh.
+  Future<bool> _refreshTokens() {
+    return _refreshInFlight ??= _requestRefresh().whenComplete(() {
+      _refreshInFlight = null;
+    });
+  }
+
+  Future<bool> _requestRefresh() async {
     final refreshToken = _refreshToken;
     if (refreshToken == null || refreshToken.isEmpty) {
       return false;

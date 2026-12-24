@@ -36,6 +36,9 @@ export interface LoginResult {
 }
 
 const ACCESS_TOKEN_TTL_SECONDS = 2 * 60 * 60;
+// Reusing a refresh token this soon after it was used is treated as the same
+// client racing itself, not as a stolen copy.
+const REFRESH_REUSE_GRACE_MS = 10_000;
 const DAY_MS = 1000 * 60 * 60 * 24;
 /**
  * Refresh-token lifetime, renewed on every refresh (so it's an inactivity
@@ -106,6 +109,24 @@ export class AuthService {
     });
 
     if (
+      existing &&
+      existing.revokedAt &&
+      existing.principalId === payload.sub &&
+      existing.principalType === payload.typ &&
+      this.safeCompare(existing.refreshTokenHash, refreshTokenHash)
+    ) {
+      // A genuine but already-used refresh token. Within a few seconds this is
+      // usually the same client sending parallel requests; refuse it quietly.
+      // Later, it means someone else holds a copy: sign out every session that
+      // was refreshed from it, so whoever rotated first is signed out too.
+      if (Date.now() - existing.revokedAt.getTime() > REFRESH_REUSE_GRACE_MS) {
+        await this.revokeRotatedSessions(existing.id);
+      }
+      await this.abuseProtection.recordSuspiciousRefresh(context.requestId);
+      throw new UnauthorizedException();
+    }
+
+    if (
       !existing ||
       (expectedPrincipalType && existing.principalType !== expectedPrincipalType) ||
       existing.principalId !== payload.sub ||
@@ -123,10 +144,17 @@ export class AuthService {
       throw new UnauthorizedException();
     }
 
-    await this.prisma.userSession.update({
-      where: { id: existing.id },
+    // Only one request may use a refresh token. The conditional update makes
+    // concurrent refreshes with the same token race for a single row, so a
+    // copied token cannot be turned into several sessions.
+    const revoked = await this.prisma.userSession.updateMany({
+      where: { id: existing.id, revokedAt: null, refreshTokenHash },
       data: { revokedAt: new Date() },
     });
+    if (revoked.count !== 1) {
+      await this.abuseProtection.recordSuspiciousRefresh(context.requestId);
+      throw new UnauthorizedException();
+    }
 
     const session = await this.createSession(principal, context, existing.id);
     await this.auditLogs.recordAuthEvent({
@@ -375,6 +403,24 @@ export class AuthService {
     });
 
     return permissions.map((permission) => permission.key);
+  }
+
+  /** Revokes every live session refreshed, directly or not, from this one. */
+  private async revokeRotatedSessions(sessionId: string): Promise<void> {
+    let parents = [sessionId];
+    for (let depth = 0; parents.length && depth < 100; depth += 1) {
+      const children = await this.prisma.userSession.findMany({
+        where: { rotatedFromSessionId: { in: parents } },
+        select: { id: true },
+      });
+      parents = children.map((child) => child.id);
+      if (parents.length) {
+        await this.prisma.userSession.updateMany({
+          where: { id: { in: parents }, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+    }
   }
 
   private async createSession(
