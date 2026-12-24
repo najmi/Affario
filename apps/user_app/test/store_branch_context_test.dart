@@ -61,7 +61,7 @@ void main() {
     expect(find.textContaining('سوق الجمعة'), findsOneWidget);
     expect(find.text('حوالي 1.2 كم'), findsOneWidget);
     expect(find.textContaining('3 فروع'), findsOneWidget);
-    expect(find.textContaining('2 عروض نشطة'), findsOneWidget);
+    expect(find.textContaining('عرضان نشطان'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

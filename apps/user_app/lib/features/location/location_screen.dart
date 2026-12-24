@@ -4,6 +4,7 @@ import '../../app/theme/app_colors.dart';
 import '../../core/api/public_api_models.dart' show PublicArea, PublicCity;
 import '../../core/state/selected_city_state.dart';
 import '../../core/widgets/app_section_header.dart';
+import '../../core/utils/arabic_count.dart';
 
 class LocationScreen extends StatefulWidget {
   const LocationScreen({super.key});
@@ -86,7 +87,7 @@ class _LocationScreenState extends State<LocationScreen> {
       );
 
   String _availabilityLabel(int count) =>
-      count == 0 ? 'لا توجد عروض حالياً' : '$count عرض';
+      count == 0 ? 'لا توجد عروض حالياً' : arabicCount(count, offerCountForms);
 
   @override
   Widget build(BuildContext context) {

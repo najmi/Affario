@@ -31,6 +31,7 @@ import '../../core/widgets/recent_search_chips.dart';
 import 'store_details_screen.dart';
 import '../menu/followed_stores_screen.dart';
 import '../search/search_result_total.dart';
+import '../../core/utils/arabic_count.dart';
 
 bool storesAreaFilterEnabled({
   required bool nearbyActive,
@@ -1145,6 +1146,5 @@ class _StoreStateMessage extends StatelessWidget {
 
 String _activeDealsLabel(int count) {
   if (count == 0) return 'لا توجد عروض نشطة';
-  if (count == 1) return 'عرض واحد';
-  return '$count عروض';
+  return arabicCount(count, offerCountForms);
 }

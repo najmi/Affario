@@ -22,11 +22,6 @@ class MenuScreen extends StatelessWidget {
         const _AccountCard(),
         const SizedBox(height: 12),
         _MenuTile(
-          icon: Icons.notifications_none,
-          title: '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a',
-          onTap: () => _showComingSoon(context),
-        ),
-        _MenuTile(
           icon: Icons.place_outlined,
           title:
               '\u062a\u063a\u064a\u064a\u0631 \u0627\u0644\u0645\u062f\u064a\u0646\u0629/\u0627\u0644\u0645\u0646\u0637\u0642\u0629',
@@ -57,35 +52,35 @@ class MenuScreen extends StatelessWidget {
               '\u0634\u0627\u0631\u0643 Affario \u0645\u0639 \u0635\u062f\u064a\u0642',
           onTap: () => showShareAffarioSheet(context),
         ),
-        _MenuTile(
-          icon: Icons.support_agent_outlined,
-          title: '\u062a\u0648\u0627\u0635\u0644 \u0645\u0639\u0646\u0627',
-          onTap: () => _showComingSoon(context),
-        ),
-        _MenuTile(
-          icon: Icons.info_outline,
-          title: '\u0639\u0646 Affario',
-          onTap: () => _showComingSoon(context),
-        ),
-        _MenuTile(
-          icon: Icons.policy_outlined,
-          title:
-              '\u0627\u0644\u0634\u0631\u0648\u0637 \u0648\u0627\u0644\u0633\u064a\u0627\u0633\u0627\u062a',
-          onTap: () => _showComingSoon(context),
-        ),
+        // Items without real content stay hidden rather than leading to a
+        // "coming soon" message; they appear once their links are set.
+        if (ApiConfig.openableLink(ApiConfig.supportUrl)
+            case final supportLink?)
+          _MenuTile(
+            icon: Icons.support_agent_outlined,
+            title: 'تواصل معنا',
+            onTap: () => _openLink(context, supportLink),
+          ),
+        if (ApiConfig.openableLink(ApiConfig.policiesUrl)
+            case final policiesLink?)
+          _MenuTile(
+            icon: Icons.policy_outlined,
+            title: 'الشروط والسياسات',
+            onTap: () => _openLink(context, policiesLink),
+          ),
         const _DeleteAccountTile(),
       ],
     );
   }
 
-  void _showComingSoon(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          '\u0633\u064a\u062a\u0645 \u062a\u0641\u0639\u064a\u0644 \u0647\u0630\u0627 \u0627\u0644\u0642\u0633\u0645 \u0644\u0627\u062d\u0642\u0627\u064b',
-        ),
-      ),
-    );
+  Future<void> _openLink(BuildContext context, Uri link) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final opened = await launchUrl(link, mode: LaunchMode.externalApplication);
+    if (!opened) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('تعذر فتح الرابط حالياً')),
+      );
+    }
   }
 
   Future<void> _openMerchantPanel(BuildContext context) async {
@@ -152,6 +147,10 @@ class _AccountCard extends StatelessWidget {
                             session.phone ?? 'Affario',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
+                            // Phone numbers read left to right; inside the
+                            // Arabic layout the + sign otherwise lands last.
+                            textDirection: TextDirection.ltr,
+                            textAlign: TextAlign.right,
                           ),
                         ],
                       )

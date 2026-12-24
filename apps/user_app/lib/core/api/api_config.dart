@@ -15,6 +15,25 @@ class ApiConfig {
     defaultValue: 'http://localhost:3001',
   );
 
+  /// Where "تواصل معنا" leads: a https://wa.me/…, mailto: or web link.
+  /// Empty hides the menu item instead of showing a dead end.
+  static const String supportUrl =
+      String.fromEnvironment('AFFARIO_SUPPORT_URL');
+
+  /// The terms and privacy policy page (also required by the app stores).
+  /// Empty hides the menu item.
+  static const String policiesUrl =
+      String.fromEnvironment('AFFARIO_POLICIES_URL');
+
+  /// A configured link the app may open, or null when unset or unsafe.
+  static Uri? openableLink(String value) {
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null || value.trim().isEmpty) return null;
+    if (uri.scheme == 'mailto' && uri.path.contains('@')) return uri;
+    if (uri.scheme == 'https' && uri.hasAuthority) return uri;
+    return null;
+  }
+
   static const Duration requestTimeout = Duration(seconds: 15);
 
   static String? releaseBaseUrlError(
