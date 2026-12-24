@@ -2,9 +2,35 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 
+const PUBLIC_SWEEP_INTERVAL_MS = 60_000;
+
 @Injectable()
 export class OfferPublishingService {
+  private lastPublicSweep: { day: string; at: number } | null = null;
+
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Public reads call this on every request. Expiry only changes once a day,
+   * and public queries already filter by date, so sweeping on each request
+   * only added a write to every read. Sweep at most once a minute per
+   * process, and straight away when the UTC day changes.
+   */
+  async markExpiredOffersForPublicRead(now = new Date()): Promise<void> {
+    const day = this.publishingDate(now);
+    const at = Date.now();
+    const last = this.lastPublicSweep;
+    if (last && last.day === day && at - last.at < PUBLIC_SWEEP_INTERVAL_MS) {
+      return;
+    }
+    this.lastPublicSweep = { day, at };
+    try {
+      await this.markExpiredOffers(now);
+    } catch (error) {
+      this.lastPublicSweep = last;
+      throw error;
+    }
+  }
 
   async markExpiredOffers(now = new Date()): Promise<number> {
     const result = await this.prisma.deal.updateMany({
@@ -26,21 +52,19 @@ export class OfferPublishingService {
 
   async publishableWhere(now = new Date()): Promise<Prisma.DealWhereInput> {
     const today = this.publishingDateValue(now);
-    const [stores, categories, branches] = await Promise.all([
-      this.prisma.store.findMany({ where: { status: 'active' }, select: { id: true } }),
-      this.prisma.category.findMany({ where: { status: 'active' }, select: { id: true } }),
-      this.prisma.branch.findMany({ where: { status: 'active' }, select: { id: true } }),
-    ]);
 
+    // Relation filters let the database check store, category and branch
+    // status. Loading every active id and sending them back as IN lists cost
+    // CPU on every public request and grew with the number of merchants.
     return {
       status: 'active',
       startDate: { lte: today },
       endDate: { gte: today },
-      storeId: { in: stores.map((store) => store.id) },
-      categoryId: { in: categories.map((category) => category.id) },
+      store: { status: 'active' },
+      category: { status: 'active' },
       OR: [
         { scope: 'store', branchId: null },
-        { scope: 'branch', branchId: { in: branches.map((branch) => branch.id) } },
+        { scope: 'branch', branch: { status: 'active' } },
       ],
     };
   }

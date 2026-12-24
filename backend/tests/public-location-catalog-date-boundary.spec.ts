@@ -70,9 +70,42 @@ describe('Location Catalog publishing-date boundary', () => {
 
     const where = await publishing.publishableWhere(utcDay);
 
+    expect(where.store).toEqual({ status: 'active' });
+    expect(where.category).toEqual({ status: 'active' });
     expect(where.OR).toEqual([
       { scope: 'store', branchId: null },
-      { scope: 'branch', branchId: { in: ['active-branch'] } },
+      { scope: 'branch', branch: { status: 'active' } },
     ]);
+  });
+});
+
+describe('public expiry sweep', () => {
+  it('sweeps at most once a minute for public reads, and again when the day changes', async () => {
+    const updateMany = jest.fn().mockResolvedValue({ count: 0 });
+    const publishing = new OfferPublishingService({ deal: { updateMany } } as never);
+    const day1 = new Date('2026-08-16T10:00:00.000Z');
+    const day2 = new Date('2026-08-17T00:00:05.000Z');
+
+    await publishing.markExpiredOffersForPublicRead(day1);
+    await publishing.markExpiredOffersForPublicRead(day1);
+    expect(updateMany).toHaveBeenCalledTimes(1);
+
+    await publishing.markExpiredOffersForPublicRead(day2);
+    expect(updateMany).toHaveBeenCalledTimes(2);
+
+    await publishing.markExpiredOffers(day2);
+    expect(updateMany).toHaveBeenCalledTimes(3);
+  });
+
+  it('retries on the next public read when a sweep fails', async () => {
+    const updateMany = jest.fn()
+      .mockRejectedValueOnce(new Error('db down'))
+      .mockResolvedValue({ count: 0 });
+    const publishing = new OfferPublishingService({ deal: { updateMany } } as never);
+    const day = new Date('2026-08-16T10:00:00.000Z');
+
+    await expect(publishing.markExpiredOffersForPublicRead(day)).rejects.toThrow('db down');
+    await publishing.markExpiredOffersForPublicRead(day);
+    expect(updateMany).toHaveBeenCalledTimes(2);
   });
 });

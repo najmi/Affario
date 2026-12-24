@@ -54,7 +54,7 @@ function createService(branches: Array<Record<string, unknown>>) {
       },
       $queryRaw: queryRaw,
     } as never,
-    { markExpiredOffers: jest.fn().mockResolvedValue(undefined) } as never,
+    { markExpiredOffers: jest.fn().mockResolvedValue(undefined), markExpiredOffersForPublicRead: jest.fn().mockResolvedValue(undefined) } as never,
     {} as never,
     {} as never,
   );

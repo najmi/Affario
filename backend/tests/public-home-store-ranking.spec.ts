@@ -44,6 +44,7 @@ describe('PublicApiService.home store ranking', () => {
       } as never,
       {
         markExpiredOffers: jest.fn().mockResolvedValue(undefined),
+        markExpiredOffersForPublicRead: jest.fn().mockResolvedValue(undefined),
         publishableWhere: jest.fn().mockResolvedValue({ status: 'active' }),
       } as never,
       { listCategories: jest.fn().mockResolvedValue([]) } as never,

@@ -19,7 +19,7 @@ function createService(nearbyPage: unknown[] = []) {
       branch: { findMany: jest.fn() },
       $queryRaw: queryRaw,
     } as never,
-    { markExpiredOffers: jest.fn().mockResolvedValue(undefined) } as never,
+    { markExpiredOffers: jest.fn().mockResolvedValue(undefined), markExpiredOffersForPublicRead: jest.fn().mockResolvedValue(undefined) } as never,
     {} as never,
     {} as never,
   );
