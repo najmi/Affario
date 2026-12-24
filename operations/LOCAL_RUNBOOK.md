@@ -50,7 +50,9 @@ Phone URL:
 http://<PC_IP>:3001
 ```
 
-KNOWN LIMITATION: Merchant Panel mobile login/access from phone did not work during founder testing. Use PC Merchant Panel until a separate sprint fixes this.
+The phone and the PC must be on the same Wi-Fi. If the page does not load at all on the phone, allow ports `3000` and `3001` through Windows Firewall for private networks.
+
+Phone login was blank before because Next.js dev mode refused its own scripts to any address but `localhost`. Both panels now allow private Wi-Fi addresses (`10.*`, `172.16–31.*`, `192.168.*`) in `allowedDevOrigins`; this affects `npm run dev` only. The fix was verified with a phone-sized browser over a private address; confirm once on a real phone.
 
 ## Admin Panel
 
@@ -102,4 +104,4 @@ Allow inbound local network access if needed:
 
 - Do not use `localhost` in APK dart defines.
 - Do not forget to start backend before panels/apps.
-- Do not claim phone Merchant Panel login is working until separately verified.
+- Confirm phone Merchant Panel login once on a real phone before marking it done in the smoke checklist.
