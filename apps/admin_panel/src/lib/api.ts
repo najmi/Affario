@@ -212,6 +212,24 @@ export type AdminOfferReview = {
   }>;
 };
 
+export type OfferReportStatus = "open" | "resolved" | "dismissed";
+
+export type OfferReportGroup = {
+  offerId: string;
+  offerTitle: string;
+  offerStatus: string;
+  offerEndDate: string;
+  storeId: string;
+  storeName: string;
+  total: number;
+  byReason: Record<string, number>;
+  latestNotes: Array<{ reason: string; notes: string; createdAt: string }>;
+  firstReportedAt: string;
+  lastReportedAt: string;
+};
+
+export type OfferReportsResult = { groups: OfferReportGroup[]; openTotal: number };
+
 async function request<T>(
   path: string,
   options: RequestInit & { token?: string } = {},
@@ -340,6 +358,26 @@ export const adminApi = {
     if (filters.entityType) params.set("entityType", filters.entityType);
     params.set("page", String(filters.page ?? 1));
     return request<PaginatedResult<AuditLogEntry>>(`/admin/audit-logs?${params}`, { token });
+  },
+
+  offerReports(token: string, status: OfferReportStatus = "open") {
+    return request<OfferReportsResult>(`/admin/offer-reports?status=${status}`, { token });
+  },
+
+  closeOfferReports(token: string, offerId: string, outcome: "resolved" | "dismissed") {
+    return request<{ closed: number }>(`/admin/offer-reports/offers/${encodeURIComponent(offerId)}`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ outcome }),
+    });
+  },
+
+  pauseOffer(token: string, id: string, reason: string) {
+    return request<AdminOfferReview>(`/admin/offers/${encodeURIComponent(id)}/pause`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ reason }),
+    });
   },
 
   reviewQueue(token: string) {

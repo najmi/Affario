@@ -259,6 +259,10 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                 ],
                 _CompactOfferFacts(deal: deal),
                 const SizedBox(height: 8),
+                if (!isUnavailable) ...[
+                  const _ReviewedByAffarioNote(),
+                  const SizedBox(height: 8),
+                ],
                 _OfferScopeNotice(deal: deal),
                 const SizedBox(height: 10),
                 if (hasNavigationDestination) ...[
@@ -332,7 +336,7 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                   ],
                 ),
                 TextButton.icon(
-                  onPressed: () => showReportIssueSheet(context),
+                  onPressed: () => showReportIssueSheet(context, deal.id),
                   icon: const Icon(Icons.flag_outlined),
                   label: const Text(
                       '\u0627\u0644\u0625\u0628\u0644\u0627\u063a \u0639\u0646 \u0645\u0634\u0643\u0644\u0629'),
@@ -390,120 +394,236 @@ MockDeal _dealWithStoreContact(
   );
 }
 
-void showReportIssueSheet(BuildContext context) {
+void showReportIssueSheet(
+  BuildContext context,
+  String offerId, {
+  OfferReportSender? send,
+}) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (context) => const _ReportIssueSheet(),
+    builder: (context) => ReportIssueSheet(offerId: offerId, send: send),
   );
 }
 
-class _ReportIssueSheet extends StatefulWidget {
-  const _ReportIssueSheet();
+typedef OfferReportSender = Future<void> Function(
+  String offerId,
+  String reason,
+  String? notes,
+);
+
+/// Report reasons shown to the customer, with the codes the server accepts.
+const offerReportReasons = <(String, String)>[
+  ('offer_ended', 'العرض انتهى'),
+  ('wrong_price', 'السعر غير صحيح'),
+  ('wrong_location', 'الموقع غير صحيح'),
+  ('store_not_responding', 'المتجر لا يرد'),
+  ('unclear_info', 'معلومات غير واضحة'),
+  ('other', 'أخرى'),
+];
+
+class ReportIssueSheet extends StatefulWidget {
+  const ReportIssueSheet({super.key, required this.offerId, this.send});
+
+  final String offerId;
+  final OfferReportSender? send;
 
   @override
-  State<_ReportIssueSheet> createState() => _ReportIssueSheetState();
+  State<ReportIssueSheet> createState() => _ReportIssueSheetState();
 }
 
-class _ReportIssueSheetState extends State<_ReportIssueSheet> {
-  String _selectedReason = 'العرض انتهى';
+class _ReportIssueSheetState extends State<ReportIssueSheet> {
+  String _selectedReason = offerReportReasons.first.$1;
+  final _notes = TextEditingController();
+  bool _sending = false;
   bool _submitted = false;
+  String? _error;
 
-  final _reasons = const [
-    'العرض انتهى',
-    'السعر غير صحيح',
-    'الموقع غير صحيح',
-    'المتجر لا يرد',
-    'معلومات غير واضحة',
-    'أخرى',
-  ];
+  @override
+  void dispose() {
+    _notes.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_sending) return;
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      final send = widget.send ?? _sendToServer;
+      await send(widget.offerId, _selectedReason, _notes.text);
+      if (mounted) setState(() => _submitted = true);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.statusCode == 429
+            ? 'أرسلت بلاغات كثيرة على هذا العرض. شكراً لك، سنراجعها.'
+            : 'تعذر إرسال البلاغ حالياً. حاول مرة أخرى.';
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'تعذر إرسال البلاغ حالياً. حاول مرة أخرى.');
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  static Future<void> _sendToServer(
+    String offerId,
+    String reason,
+    String? notes,
+  ) async {
+    final api = PublicApiService();
+    try {
+      await api.reportOffer(offerId, reason: reason, notes: notes);
+    } finally {
+      api.close();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 22),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: _submitted
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const _SheetHandle(),
-                  const SizedBox(height: 18),
-                  const Icon(
-                    Icons.check_circle_outline,
-                    color: AppColors.green,
-                    size: 48,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'تم تسجيل البلاغ كتجربة محلية',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w900,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 22),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: _submitted
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const _SheetHandle(),
+                    const SizedBox(height: 18),
+                    const Icon(
+                      Icons.check_circle_outline,
+                      color: AppColors.green,
+                      size: 48,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'شكراً، وصلنا بلاغك',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w900,
+                          ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'سيراجعه فريق أفاريو ويتواصل مع المتجر إذا لزم.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodyMedium
+                          ?.copyWith(color: AppColors.muted),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('تم'),
+                    ),
+                  ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const _SheetHandle(),
+                    const SizedBox(height: 16),
+                    Text(
+                      'ما المشكلة في هذا العرض؟',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            color: AppColors.ink,
+                            fontWeight: FontWeight.w900,
+                          ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (code, label) in offerReportReasons)
+                          ChoiceChip(
+                            label: Text(label),
+                            selected: _selectedReason == code,
+                            onSelected: _sending
+                                ? null
+                                : (_) => setState(() => _selectedReason = code),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: _notes,
+                      enabled: !_sending,
+                      maxLines: 3,
+                      maxLength: 300,
+                      decoration: InputDecoration(
+                        labelText: 'ملاحظات اختيارية',
+                        hintText: 'مثلاً: المتجر قال إن العرض انتهى أمس',
+                        filled: true,
+                        fillColor: AppColors.surface,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
                         ),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('تم'),
-                  ),
-                ],
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const _SheetHandle(),
-                  const SizedBox(height: 16),
-                  Text(
-                    'ما المشكلة في هذا العرض؟',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: AppColors.ink,
-                          fontWeight: FontWeight.w900,
-                        ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final reason in _reasons)
-                        ChoiceChip(
-                          label: Text(reason),
-                          selected: _selectedReason == reason,
-                          onSelected: (_) =>
-                              setState(() => _selectedReason = reason),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    readOnly: true,
-                    maxLines: 3,
-                    decoration: InputDecoration(
-                      labelText: 'ملاحظات اختيارية',
-                      filled: true,
-                      fillColor: AppColors.surface,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  FilledButton(
-                    // TODO: Create DealReport in the database when backend APIs exist.
-                    onPressed: () => setState(() => _submitted = true),
-                    child: const Text('تسجيل البلاغ كتجربة'),
-                  ),
-                ],
-              ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        _error!,
+                        style: const TextStyle(
+                          color: AppColors.red,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    FilledButton(
+                      onPressed: _sending ? null : _submit,
+                      child:
+                          Text(_sending ? 'جاري الإرسال...' : 'إرسال البلاغ'),
+                    ),
+                  ],
+                ),
+        ),
       ),
+    );
+  }
+}
+
+/// Every public offer is checked by the Affario team before it appears, so
+/// the app says so. Customers can still report a problem from the same sheet.
+class _ReviewedByAffarioNote extends StatelessWidget {
+  const _ReviewedByAffarioNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      key: const ValueKey('offer-reviewed-note'),
+      children: [
+        const Icon(Icons.verified_outlined, color: AppColors.green, size: 18),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            'راجع فريق أفاريو هذا العرض قبل نشره',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.ink,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+        ),
+      ],
     );
   }
 }

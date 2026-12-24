@@ -35,6 +35,7 @@ export type EngagementEventType =
   | "store-details-open"
   | "directions-click"
   | "contact-click"
+  | "offer-report"
   | "search-zero-result";
 
 const ENGAGEMENT_LIMITS: Record<EngagementEventType, { perIp: number; perEntity: number }> = {
@@ -43,6 +44,8 @@ const ENGAGEMENT_LIMITS: Record<EngagementEventType, { perIp: number; perEntity:
   "store-details-open": { perIp: 600, perEntity: 10 },
   "directions-click": { perIp: 600, perEntity: 10 },
   "contact-click": { perIp: 600, perEntity: 10 },
+  // Reports reach the admin queue, so they are limited tightly.
+  "offer-report": { perIp: 20, perEntity: 3 },
   "search-zero-result": { perIp: 100, perEntity: 100 },
 };
 

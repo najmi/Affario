@@ -1,3 +1,4 @@
+import { OfferReportsModule } from "./offer-reports/offer-reports.module";
 import { ShareModule } from "./share/share.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { Module } from "@nestjs/common";
@@ -49,6 +50,7 @@ import { RolesGuard } from "./common/guards/roles.guard";
     UsersModule,
     NotificationsModule,
     ShareModule,
+    OfferReportsModule,
     AdminAuditLogsModule,
     AdminUsersModule,
     AdminOffersModule,
