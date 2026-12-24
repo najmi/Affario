@@ -286,7 +286,7 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                 _OfferAvailabilityNote(message: deal.availabilityNote),
                 const SizedBox(height: 8),
                 Text(
-                  'التذكير قبل انتهاء العرض سيتوفر لاحقاً',
+                  'احفظ العرض لننبهك قبل انتهائه بيوم',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppColors.muted,

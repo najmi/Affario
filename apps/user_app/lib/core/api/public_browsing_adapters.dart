@@ -113,7 +113,7 @@ MockStore storeToMock(PublicStore store) {
     address: safeLocationText(store.address),
     latitude: store.latitude,
     longitude: store.longitude,
-    shareUrl: '/stores/${store.id}',
+    shareUrl: store.shareUrl ?? '/stores/${store.id}',
   );
 }
 

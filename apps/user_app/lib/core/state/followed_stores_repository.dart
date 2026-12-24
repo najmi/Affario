@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
 import '../mock_data/mock_models.dart';
 import '../storage/followed_stores_store.dart';
+import '../../features/auth/auth_session.dart';
+import '../api/user_favorites_api_service.dart';
 
 class FollowedStore {
   const FollowedStore({
@@ -49,14 +52,22 @@ class FollowedStore {
       );
 }
 
+/// Saves a follow on the server so the person gets alerts for the store's new
+/// offers. Called only after the follow is saved on the phone.
+typedef FollowServerSync = Future<void> Function(String storeId, bool follow);
+
 class FollowedStoresRepository extends ChangeNotifier {
-  FollowedStoresRepository({FollowedStoresStore? store})
-      : _store = store ?? createFollowedStoresStore();
+  FollowedStoresRepository({
+    FollowedStoresStore? store,
+    FollowServerSync? serverSync,
+  })  : _store = store ?? createFollowedStoresStore(),
+        _serverSync = serverSync ?? _syncWithSignedInAccount;
 
   static final FollowedStoresRepository instance = FollowedStoresRepository();
   static const maxItems = 100;
 
   final FollowedStoresStore _store;
+  final FollowServerSync _serverSync;
   List<FollowedStore> _stores = const [];
   bool _loaded = false;
 
@@ -90,6 +101,7 @@ class FollowedStoresRepository extends ChangeNotifier {
     ].take(maxItems).toList(growable: false);
     notifyListeners();
     await _persist();
+    unawaited(_syncSafely(store.id, true));
   }
 
   Future<void> unfollow(String storeId) async {
@@ -99,6 +111,39 @@ class FollowedStoresRepository extends ChangeNotifier {
         );
     notifyListeners();
     await _persist();
+    unawaited(_syncSafely(storeId, false));
+  }
+
+  /// Sends every store followed on this phone to the signed-in account.
+  Future<void> syncAllToServer() async {
+    await load();
+    for (final store in _stores) {
+      await _syncSafely(store.id, true);
+    }
+  }
+
+  Future<void> _syncSafely(String storeId, bool follow) async {
+    try {
+      await _serverSync(storeId, follow);
+    } catch (_) {
+      // The follow is already saved on the phone; alerts are a bonus.
+    }
+  }
+
+  static Future<void> _syncWithSignedInAccount(
+    String storeId,
+    bool follow,
+  ) async {
+    final session = AuthSession.instance;
+    if (!session.isAuthenticated) return;
+    final token = await session.accessTokenForRequest();
+    if (token == null || token.isEmpty) return;
+    final api = UserFavoritesApiService();
+    if (follow) {
+      await api.addFavoriteStore(token, storeId);
+    } else {
+      await api.removeFavoriteStore(token, storeId);
+    }
   }
 
   Future<void> _persist() => _store.writeFollowedStores(

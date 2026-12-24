@@ -1,3 +1,4 @@
+import { offerShareUrl, storeShareUrl } from "../share/share-links";
 import {
   BadRequestException,
   Injectable,
@@ -1027,6 +1028,7 @@ export class PublicApiService {
       instagramUrl: store.instagramUrl,
       facebookUrl: store.facebookUrl,
       openingHours: store.openingHours,
+      shareUrl: storeShareUrl(store.id),
       branches: branches.map((branch) => ({
         id: branch.id,
         name: branch.name,
@@ -2075,7 +2077,7 @@ export class PublicApiService {
       pauseReason: detail && deal.status === "paused" ? deal.pauseReason : undefined,
       isFeatured: deal.isFeatured,
       popularity: deal.viewsCount + deal.shareCount + deal.saveCount,
-      shareUrl: detail ? `/offers/${deal.id}` : undefined,
+      shareUrl: detail ? offerShareUrl(deal.id) : undefined,
       deepLink: detail ? `affario://offers/${deal.id}` : undefined,
     };
   }

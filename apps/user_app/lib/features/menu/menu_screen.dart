@@ -7,6 +7,8 @@ import '../../core/api/api_config.dart';
 import '../../core/widgets/app_section_header.dart';
 import '../../core/widgets/share_options_sheet.dart';
 import '../auth/auth_session.dart';
+import '../../core/state/alerts_controller.dart';
+import '../alerts/alerts_screen.dart';
 
 class MenuScreen extends StatelessWidget {
   const MenuScreen({super.key});
@@ -21,6 +23,22 @@ class MenuScreen extends StatelessWidget {
         const SizedBox(height: 14),
         const _AccountCard(),
         const SizedBox(height: 12),
+        AnimatedBuilder(
+          animation: AlertsController.instance,
+          builder: (context, _) {
+            final unread = AlertsController.instance.unreadCount;
+            return _MenuTile(
+              icon: Icons.notifications_none_rounded,
+              title: 'التنبيهات',
+              subtitle: unread > 0
+                  ? '$unread تنبيه غير مقروء'
+                  : 'عروض جديدة من متاجرك وتذكير قبل انتهاء ما حفظته',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const AlertsScreen()),
+              ),
+            );
+          },
+        ),
         _MenuTile(
           icon: Icons.place_outlined,
           title:

@@ -34,16 +34,15 @@ void main() {
     }
   });
 
-  testWidgets('notification button shows one truthful empty-state message',
+  testWidgets('notification button opens the alerts screen',
       (WidgetTester tester) async {
     await tester.pumpWidget(const AffarioApp());
 
-    await tester.tap(find.byIcon(Icons.notifications_none_rounded));
+    await tester.tap(find.byIcon(Icons.notifications_none_rounded).first);
     await tester.pump();
-    expect(find.text('لا توجد إشعارات حاليًا'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
 
-    await tester.tap(find.byIcon(Icons.notifications_none_rounded));
-    await tester.pump();
-    expect(find.text('لا توجد إشعارات حاليًا'), findsOneWidget);
+    expect(find.text('التنبيهات'), findsWidgets);
+    expect(find.text('سجّل الدخول لتصلك التنبيهات'), findsOneWidget);
   });
 }
