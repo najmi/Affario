@@ -160,6 +160,55 @@ export type MerchantPerformance = {
   directionsClicks: number;
 };
 
+export type ReportMetrics = {
+  impressions: number;
+  offerOpens: number;
+  storeOpens: number;
+  directions: number;
+  whatsapp: number;
+  calls: number;
+  shares: number;
+  saves: number;
+  newFollowers: number;
+  reportedVisits: number;
+};
+
+export type ReportOffer = {
+  id: string;
+  title: string;
+  status: string;
+  startDate: string;
+  endDate: string;
+  impressions: number;
+  opens: number;
+  directions: number;
+  contacts: number;
+  saves: number;
+};
+
+export type ReportPeriodDays = 7 | 30 | 90;
+
+export type MerchantReport = {
+  period: { days: ReportPeriodDays; from: string; to: string };
+  current: ReportMetrics;
+  previous: ReportMetrics;
+  followersTotal: number;
+  offers: ReportOffer[];
+  bestOfferId: string | null;
+  activity: { byWeekday: number[]; byHour: number[] };
+  category: {
+    name: string;
+    storesCompared: number;
+    averageOpens: number;
+    averageDirections: number;
+    yourOpens: number;
+    yourDirections: number;
+  } | null;
+  unmetSearches: Array<{ query: string; count: number }>;
+};
+
+export type VisitCount = { todayCount: number; undone?: boolean };
+
 export function merchantOfferStatusDisplay(
   offer: MerchantOffer,
 ): MerchantOfferStatusDisplay {
@@ -457,6 +506,26 @@ export const merchantApi = {
 
   performance(token: string) {
     return request<MerchantPerformance>("/merchant/performance", { token });
+  },
+
+  report(token: string, days: ReportPeriodDays) {
+    return request<MerchantReport>(`/merchant/report?days=${days}`, { token });
+  },
+
+  todayVisits(token: string) {
+    return request<VisitCount>("/merchant/visits/today", { token });
+  },
+
+  recordVisit(token: string, offerId?: string) {
+    return request<VisitCount>("/merchant/visits", {
+      method: "POST",
+      token,
+      body: JSON.stringify(offerId ? { offerId } : {}),
+    });
+  },
+
+  undoVisit(token: string) {
+    return request<VisitCount>("/merchant/visits/undo", { method: "POST", token });
   },
 
   branches(token: string) {

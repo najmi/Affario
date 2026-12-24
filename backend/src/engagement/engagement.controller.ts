@@ -3,7 +3,12 @@ import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { IsIn, IsString, MaxLength, MinLength } from "class-validator";
 import { Public } from "../common/decorators/public.decorator";
 import { RequestWithContext } from "../common/types/request-with-context";
-import { EngagementService } from "./engagement.service";
+import { ContactChannel, EngagementService } from "./engagement.service";
+
+class ContactClickDto {
+  @IsIn(["WHATSAPP", "CALL", "SHARE"])
+  channel!: ContactChannel;
+}
 
 class SearchZeroResultDto {
   @IsString()
@@ -66,6 +71,28 @@ export class EngagementController {
     @Req() request: RequestWithContext,
   ) {
     await this.engagement.recordStoreDirectionsClick(id, request.ip);
+    return this.envelope(request);
+  }
+
+  @Post("offers/:id/contact-click")
+  @ApiOperation({ summary: "Record a WhatsApp, call or share tap on an offer" })
+  async offerContactClick(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Body() body: ContactClickDto,
+    @Req() request: RequestWithContext,
+  ) {
+    await this.engagement.recordOfferContactClick(id, body.channel, request.ip);
+    return this.envelope(request);
+  }
+
+  @Post("stores/:id/contact-click")
+  @ApiOperation({ summary: "Record a WhatsApp, call or share tap on a store" })
+  async storeContactClick(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Body() body: ContactClickDto,
+    @Req() request: RequestWithContext,
+  ) {
+    await this.engagement.recordStoreContactClick(id, body.channel, request.ip);
     return this.envelope(request);
   }
 

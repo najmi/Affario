@@ -248,3 +248,9 @@ export class PartialOfferMutationDto extends OfferMutationDto {
   @IsDateString()
   declare endDate: string;
 }
+
+export class RecordVisitDto {
+  @IsOptional()
+  @IsUUID()
+  offerId?: string;
+}

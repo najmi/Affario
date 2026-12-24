@@ -8,6 +8,12 @@ const offerImpression = "OFFER_IMPRESSION";
 const storeDetailsOpen = "STORE_DETAILS_OPEN";
 const directionsClick = "DIRECTIONS_CLICK";
 const searchZeroResult = "SEARCH_ZERO_RESULT";
+export const CONTACT_EVENT_TYPES = {
+  WHATSAPP: "WHATSAPP_CLICK",
+  CALL: "CALL_CLICK",
+  SHARE: "SHARE_CLICK",
+} as const;
+export type ContactChannel = keyof typeof CONTACT_EVENT_TYPES;
 // The top 20 are shown; fetch more so ties at the cut-off sort the same way.
 const ZERO_RESULT_CANDIDATES = 100;
 const detailOpenEventTypes = [offerDetailsOpen, storeDetailsOpen];
@@ -88,6 +94,31 @@ export class EngagementService {
     await this.publicApi.storeDetail(storeId);
     await this.prisma.analyticsEvent.create({
       data: { eventType: directionsClick, storeId },
+    });
+  }
+
+  async recordOfferContactClick(
+    offerId: string,
+    channel: ContactChannel,
+    ipAddress?: string,
+  ): Promise<void> {
+    await this.abuse.assertEngagementEventAllowed("contact-click", ipAddress, offerId);
+    const storeId = await this.publicApi.activeOfferStoreId(offerId);
+    if (!storeId) throw new NotFoundException();
+    await this.prisma.analyticsEvent.create({
+      data: { eventType: CONTACT_EVENT_TYPES[channel], dealId: offerId, storeId },
+    });
+  }
+
+  async recordStoreContactClick(
+    storeId: string,
+    channel: ContactChannel,
+    ipAddress?: string,
+  ): Promise<void> {
+    await this.abuse.assertEngagementEventAllowed("contact-click", ipAddress, storeId);
+    await this.publicApi.storeDetail(storeId);
+    await this.prisma.analyticsEvent.create({
+      data: { eventType: CONTACT_EVENT_TYPES[channel], storeId },
     });
   }
 

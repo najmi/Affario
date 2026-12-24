@@ -26,6 +26,8 @@ import '../../core/widgets/responsive_details_action_grid.dart';
 import '../../core/widgets/share_options_sheet.dart';
 import '../deals/deal_details_sheet.dart';
 import '../../core/utils/arabic_count.dart';
+import '../../core/utils/contact_click_reporter.dart';
+import '../../core/utils/share_content.dart';
 
 class StoreDetailsScreen extends StatefulWidget {
   const StoreDetailsScreen({
@@ -289,12 +291,17 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
                       _StoreActionButton(
                         icon: Icons.chat_outlined,
                         label: '\u0648\u0627\u062a\u0633\u0627\u0628',
-                        onPressed: () => ExternalActionHelper.openWhatsApp(
-                          context,
-                          whatsapp: _store.whatsapp,
-                          message:
-                              'مرحباً، أريد الاستفسار عن عروض ${_store.name} على Affario',
-                        ),
+                        onPressed: () {
+                          ContactClickReporter.recordStore(
+                            _store.id,
+                            ContactClickReporter.whatsapp,
+                          );
+                          ExternalActionHelper.openWhatsApp(
+                            context,
+                            whatsapp: _store.whatsapp,
+                            message: storeWhatsAppMessage(_store),
+                          );
+                        },
                       ),
                     _StoreActionButton(
                       icon: Icons.share_outlined,

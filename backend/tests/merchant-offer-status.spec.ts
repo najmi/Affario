@@ -62,6 +62,7 @@ function createService(existingStatus: string, eligible = true) {
       record: jest.fn().mockResolvedValue(undefined),
     } as never,
     {} as never,
+    {} as never,
   );
   const serviceInternals = service as never as {
     getOwnedOffer: jest.Mock;

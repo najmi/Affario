@@ -19,6 +19,7 @@ import {
   resolveImageUrl,
 } from "@/lib/api";
 import { clearMerchantSession, loadMerchantSession } from "@/lib/session";
+import { VisitCounter } from "@/components/VisitCounter";
 import { MerchantLayout } from "@/components/MerchantLayout";
 
 type DashboardState = {
@@ -486,6 +487,7 @@ export default function DashboardPage() {
             onCopyExpired={copyExpiredOffer}
           />
           <StoreSummary profile={state.profile} store={state.store} />
+          <VisitCounter />
           <StorePerformance performance={state.performance} />
           <BranchesList
             branches={state.branches}
@@ -1329,6 +1331,9 @@ function StorePerformance({
           <h2>أداء المتجر</h2>
           <p className="helper">إجمالي التفاعلات الناجحة مع صفحات التفاصيل.</p>
         </div>
+        <Link href="/analytics" className="secondary-button">
+          التقرير الكامل
+        </Link>
       </div>
       {performance ? (
         <div className="details-grid compact-details">

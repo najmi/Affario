@@ -2208,3 +2208,233 @@ button:disabled {
     width: auto;
   }
 }
+
+/* Merchant performance report */
+.report-toolbar,
+.visit-counter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.report-toolbar h2,
+.visit-counter h2 {
+  margin: 0 0 4px;
+}
+
+.visit-counter {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: linear-gradient(180deg, #f0fdf8, #ffffff);
+}
+
+.visit-counter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.visit-counter-button {
+  background: var(--green);
+  border-color: var(--green);
+  font-size: 16px;
+  padding-inline: 20px;
+}
+
+.visit-counter-today strong {
+  font-size: 20px;
+}
+
+.report-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.report-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.report-metric strong {
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.report-metric-strong {
+  border-color: rgba(21, 94, 239, 0.35);
+}
+
+.report-metric-help {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.report-change {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.report-change-up {
+  color: #047857;
+}
+
+.report-change-down {
+  color: var(--red);
+}
+
+.report-change-flat,
+.report-change-new {
+  color: var(--muted);
+}
+
+.report-honesty {
+  margin-top: -4px;
+}
+
+.report-best {
+  border-color: rgba(245, 183, 0, 0.6);
+  background: linear-gradient(180deg, #fffbeb, #ffffff);
+}
+
+.report-best h2 {
+  margin: 4px 0 8px;
+}
+
+.report-best-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-weight: 700;
+}
+
+.report-bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.report-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.report-bar-track {
+  width: 100%;
+  max-width: 44px;
+  height: 110px;
+  display: flex;
+  align-items: flex-end;
+  background: var(--surface);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.report-bar-fill {
+  width: 100%;
+  background: var(--blue);
+  border-radius: 10px 10px 0 0;
+  min-height: 2px;
+}
+
+.report-bar-value {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.report-bar-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.report-average {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.report-searches {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.report-searches li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-weight: 700;
+}
+
+.report-table-wrap {
+  overflow-x: auto;
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.report-table th,
+.report-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.report-table td:first-child {
+  white-space: normal;
+  min-width: 160px;
+  font-weight: 700;
+}
+
+.report-table th {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.report-row-best td {
+  background: #fffbeb;
+}
+
+.report-summary-text {
+  white-space: pre-wrap;
+  font-family: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 8px 0 12px;
+  line-height: 1.8;
+}
+
+@media (max-width: 520px) {
+  .report-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .report-metric strong {
+    font-size: 22px;
+  }
+
+  .report-bars {
+    gap: 4px;
+  }
+
+  .report-bar-label {
+    font-size: 10px;
+  }
+}

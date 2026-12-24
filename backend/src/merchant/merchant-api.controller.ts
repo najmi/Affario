@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
@@ -25,9 +26,11 @@ import {
   OfferStatusDto,
   PartialBranchMutationDto,
   PartialOfferMutationDto,
+  RecordVisitDto,
   StoreProfileMutationDto,
 } from "./dto/merchant-api.dto";
 import { MerchantApiService } from "./merchant-api.service";
+import { parseReportPeriod } from "../engagement/merchant-report.service";
 
 @ApiTags("merchant")
 @ApiBearerAuth(SWAGGER_ACCESS_TOKEN)
@@ -58,6 +61,43 @@ export class MerchantApiController {
     @Req() request: RequestWithContext,
   ) {
     return this.envelope(await this.merchantApi.performance(user), request);
+  }
+
+  @Get("report")
+  async report(
+    @CurrentUser() user: AuthPrincipal,
+    @Query("days") days: string | undefined,
+    @Req() request: RequestWithContext,
+  ) {
+    return this.envelope(
+      await this.merchantApi.report(user, parseReportPeriod(days)),
+      request,
+    );
+  }
+
+  @Get("visits/today")
+  async todayVisits(
+    @CurrentUser() user: AuthPrincipal,
+    @Req() request: RequestWithContext,
+  ) {
+    return this.envelope(await this.merchantApi.todayVisits(user), request);
+  }
+
+  @Post("visits")
+  async recordVisit(
+    @CurrentUser() user: AuthPrincipal,
+    @Body() body: RecordVisitDto,
+    @Req() request: RequestWithContext,
+  ) {
+    return this.envelope(await this.merchantApi.recordVisit(user, body.offerId), request);
+  }
+
+  @Post("visits/undo")
+  async undoVisit(
+    @CurrentUser() user: AuthPrincipal,
+    @Req() request: RequestWithContext,
+  ) {
+    return this.envelope(await this.merchantApi.undoVisit(user), request);
   }
 
   @Patch("store")

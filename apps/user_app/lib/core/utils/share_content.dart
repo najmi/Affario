@@ -124,3 +124,29 @@ String? _clean(String? value) {
   final clean = value?.trim();
   return clean == null || clean.isEmpty ? null : clean;
 }
+
+/// The message a customer sends a store from an offer. It names Affario in
+/// Arabic and adds the offer's public link, which WhatsApp shows as a preview
+/// card, so the merchant can tell where the customer came from.
+String offerWhatsAppMessage(MockDeal deal) {
+  final title = deal.title.trim();
+  final store = _clean(deal.storeName);
+  final lines = <String>[
+    store == null
+        ? 'مرحباً، رأيت عرض «$title» على أفاريو وأريد الاستفسار عنه.'
+        : 'مرحباً، رأيت عرض «$title» لدى $store على أفاريو وأريد الاستفسار عنه.',
+  ];
+  final publicUrl = safePublicShareUrl(deal.shareUrl);
+  if (publicUrl != null) lines.add(publicUrl);
+  return lines.join('\n');
+}
+
+/// The message a customer sends a store from its page on Affario.
+String storeWhatsAppMessage(MockStore store) {
+  final lines = <String>[
+    'مرحباً، وصلت إلى ${store.name.trim()} عبر أفاريو وأريد الاستفسار عن عروضكم.',
+  ];
+  final publicUrl = safePublicShareUrl(store.shareUrl);
+  if (publicUrl != null) lines.add(publicUrl);
+  return lines.join('\n');
+}
