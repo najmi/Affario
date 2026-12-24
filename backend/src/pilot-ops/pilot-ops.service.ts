@@ -100,7 +100,21 @@ export class PilotOpsService {
     const stores = await this.prisma.store.findMany({
       orderBy: [{ updatedAt: 'desc' }],
     });
-    return Promise.all(stores.map((store) => this.storeResponse(store)));
+    // Look up categories, cities and areas once for the whole list: one
+    // lookup per store meant 6,000 queries for 2,000 stores.
+    const [categories, cities, areas] = await Promise.all([
+      this.prisma.category.findMany({ where: { id: { in: this.unique(stores.map((s) => s.categoryId)) } } }),
+      this.prisma.city.findMany({ where: { id: { in: this.unique(stores.map((s) => s.cityId)) } } }),
+      this.prisma.area.findMany({ where: { id: { in: this.unique(stores.map((s) => s.areaId)) } } }),
+    ]);
+    const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((row) => [row.id, row]));
+    const [categoryById, cityById, areaById] = [byId(categories), byId(cities), byId(areas)];
+    return stores.map((store) => ({
+      ...store,
+      category: categoryById.get(store.categoryId) ?? null,
+      city: cityById.get(store.cityId) ?? null,
+      area: areaById.get(store.areaId) ?? null,
+    }));
   }
 
   async storeDetail(id: string) {
@@ -150,7 +164,17 @@ export class PilotOpsService {
 
   async listOffers() {
     const deals = await this.prisma.deal.findMany({ orderBy: [{ updatedAt: 'desc' }] });
-    return Promise.all(deals.map((deal) => this.offerResponse(deal)));
+    const [stores, categories] = await Promise.all([
+      this.prisma.store.findMany({ where: { id: { in: this.unique(deals.map((d) => d.storeId)) } } }),
+      this.prisma.category.findMany({ where: { id: { in: this.unique(deals.map((d) => d.categoryId)) } } }),
+    ]);
+    const storeById = new Map(stores.map((store) => [store.id, store]));
+    const categoryById = new Map(categories.map((category) => [category.id, category]));
+    return deals.map((deal) => ({
+      ...deal,
+      store: storeById.get(deal.storeId) ?? null,
+      category: categoryById.get(deal.categoryId) ?? null,
+    }));
   }
 
   async offerDetail(id: string) {
@@ -484,6 +508,10 @@ export class PilotOpsService {
 
   private assertDateWindow(startDate: string, endDate: string) {
     if (this.date(endDate) < this.date(startDate)) throw new BadRequestException();
+  }
+
+  private unique(ids: string[]): string[] {
+    return [...new Set(ids)];
   }
 
   private clean(value: string) {

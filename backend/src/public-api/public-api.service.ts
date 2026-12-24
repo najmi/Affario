@@ -48,8 +48,19 @@ interface NearbyStorePageItem extends StoreBranchContext {
   distanceKm: number;
 }
 
+const FACET_CACHE_TTL_MS = 30_000;
+const FACET_CACHE_MAX_ENTRIES = 500;
+
 @Injectable()
 export class PublicApiService {
+  private readonly facetCountCache = new Map<
+    string,
+    {
+      expiresAt: number;
+      value: Promise<{ areas: Map<string, number>; categories: Map<string, number> }>;
+    }
+  >();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly publishing: OfferPublishingService,
@@ -1289,16 +1300,7 @@ export class PublicApiService {
           this.matchingLocationIds(searchTerms),
         ]);
       const matches = [
-        ...[
-          "title",
-          "description",
-          "display_discount_label",
-          "discount_type",
-          "terms",
-          "availability_note",
-        ].flatMap((field) =>
-          this.sqlContains(Prisma.raw(`deal.${field}`), searchTerms),
-        ),
+        ...this.dealTextMatches(searchTerms),
         this.sqlIn(Prisma.sql`deal.discount_value`, discountValues),
         this.sqlUuidIn(Prisma.sql`deal.store_id`, stores),
         this.sqlUuidIn(Prisma.sql`deal.category_id`, categories),
@@ -1343,11 +1345,85 @@ export class PublicApiService {
     return Prisma.sql`${value}::uuid`;
   }
 
-  private sqlContains(column: Prisma.Sql, terms: string[]): Prisma.Sql[] {
-    return terms.map((term) => Prisma.sql`${column} ILIKE ${`%${term}%`}`);
+  /**
+   * Offer text search. Literal terms (letters, digits, spaces, hyphens) are
+   * matched against all text fields joined by a separator they cannot
+   * contain, which gives the same results as matching each field and lets
+   * the deals_search_text_trgm_idx trigram index serve it. Other terms keep
+   * per-field matching so wildcards cannot span field boundaries.
+   */
+  private dealTextMatches(searchTerms: string[]): Prisma.Sql[] {
+    const textFields = [
+      "title",
+      "description",
+      "display_discount_label",
+      "discount_type",
+      "terms",
+      "availability_note",
+    ].map((field) => Prisma.raw(`deal.${field}`));
+    if (searchTerms.every((term) => /^[\p{L}\p{N} -]+$/u.test(term))) {
+      return [Prisma.sql`(${Prisma.join(
+        textFields.map((field) => Prisma.sql`COALESCE(${field}, '')`),
+        " || chr(1) || ",
+      )}) ILIKE ANY (${searchTerms.map((term) => `%${term}%`)}::text[])`];
+    }
+    return textFields.flatMap((field) => this.sqlContains(field, searchTerms));
   }
 
+  private sqlContains(column: Prisma.Sql, terms: string[]): Prisma.Sql[] {
+    // % and _ in what people type are literal text, not wildcards: without
+    // escaping, a search for "%%" matched every offer and store.
+    return terms.map(
+      (term) => Prisma.sql`${column} ILIKE ${`%${this.escapeLike(term)}%`}`,
+    );
+  }
+
+  /** Makes %, _ and \ match literally in LIKE/ILIKE (default escape: \). */
+  private escapeLike(term: string): string {
+    return term.replace(/[\\%_]/g, "\\$&");
+  }
+
+  /**
+   * Area/category counts change only when offers or stores change, yet this
+   * query was the heaviest left on Home and the offer lists (about 50 ms at
+   * 2,000 stores). Requests with the same filters share one result for 30 s;
+   * paging and sorting do not affect it, so they are not part of the key.
+   */
   private async offerAreaFacetCounts(
+    query: PublicOffersQueryDto,
+    areaIds: string[],
+    includeCategories: boolean,
+  ) {
+    const key = JSON.stringify([
+      this.publishing.publishingDate(),
+      query.q ?? null,
+      query.categoryId ?? null,
+      query.storeId ?? null,
+      query.branchId ?? null,
+      query.cityId ?? null,
+      query.minDiscount ?? null,
+      query.createdToday ?? null,
+      query.endingToday ?? null,
+      query.dayStartUtc ?? null,
+      query.dayEndUtc ?? null,
+      areaIds,
+      includeCategories,
+    ]);
+    const now = Date.now();
+    const cached = this.facetCountCache.get(key);
+    if (cached && cached.expiresAt > now) return cached.value;
+    const value = this.computeOfferAreaFacetCounts(query, areaIds, includeCategories);
+    if (this.facetCountCache.size >= FACET_CACHE_MAX_ENTRIES) {
+      // Drop the oldest entry; Map keeps insertion order.
+      this.facetCountCache.delete(this.facetCountCache.keys().next().value!);
+    }
+    this.facetCountCache.set(key, { expiresAt: now + FACET_CACHE_TTL_MS, value });
+    // A failed query must not be served from the cache.
+    value.catch(() => this.facetCountCache.delete(key));
+    return value;
+  }
+
+  private async computeOfferAreaFacetCounts(
     query: PublicOffersQueryDto,
     areaIds: string[],
     includeCategories: boolean,
@@ -1407,24 +1483,8 @@ export class PublicApiService {
         );
     }
     if (searchTerms.length) {
-      const textFields = [
-        "title",
-        "description",
-        "display_discount_label",
-        "discount_type",
-        "terms",
-        "availability_note",
-      ].map((field) => Prisma.raw(`deal.${field}`));
-      // Literal terms cannot cross the separator. Keep wildcard patterns
-      // on individual fields so they cannot match across field boundaries.
-      const textMatches = searchTerms.every((term) => /^[\p{L}\p{N} -]+$/u.test(term))
-        ? [Prisma.sql`(${Prisma.join(
-            textFields.map((field) => Prisma.sql`COALESCE(${field}, '')`),
-            " || chr(1) || ",
-          )}) ILIKE ANY (${searchTerms.map((term) => `%${term}%`)}::text[])`]
-        : textFields.flatMap((field) => this.sqlContains(field, searchTerms));
       const matches = [
-        ...textMatches,
+        ...this.dealTextMatches(searchTerms),
         this.sqlIn(Prisma.sql`deal.discount_value`, discountValues),
         this.sqlUuidIn(Prisma.sql`deal.store_id`, stores),
         this.sqlUuidIn(Prisma.sql`deal.category_id`, categories),
@@ -1741,7 +1801,8 @@ export class PublicApiService {
     return searchTerms.flatMap(
       (term) =>
         fields.map((field) => ({
-          [field]: { contains: term, mode: "insensitive" },
+          // Prisma passes `contains` to LIKE without escaping % and _.
+          [field]: { contains: this.escapeLike(term), mode: "insensitive" },
         })) as Array<Record<T, { contains: string; mode: "insensitive" }>>,
     );
   }
@@ -2167,8 +2228,8 @@ export class PublicApiService {
         cityId,
         OR: [
           ...searchTerms.flatMap((term) => [
-            { name: { contains: term, mode: "insensitive" as const } },
-            { address: { contains: term, mode: "insensitive" as const } },
+            { name: { contains: this.escapeLike(term), mode: "insensitive" as const } },
+            { address: { contains: this.escapeLike(term), mode: "insensitive" as const } },
           ]),
           ...(areaIds.length ? [{ areaId: { in: areaIds } }] : []),
         ],

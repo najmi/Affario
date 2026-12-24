@@ -9,6 +9,7 @@ describe("EngagementService", () => {
     findMany: jest.fn(),
   };
   const store = { findMany: jest.fn() };
+  const queryRaw = jest.fn();
   const publicApi = {
     offerDetail: jest.fn(),
     storeDetail: jest.fn(),
@@ -16,7 +17,7 @@ describe("EngagementService", () => {
   };
   const abuse = { assertEngagementEventAllowed: jest.fn() };
   const service = new EngagementService(
-    { analyticsEvent, store } as never,
+    { analyticsEvent, store, $queryRaw: queryRaw } as never,
     publicApi as never,
     abuse as never,
   );
@@ -40,6 +41,7 @@ describe("EngagementService", () => {
     expect(abuse.assertEngagementEventAllowed).toHaveBeenCalledWith(
       "offer-details-open",
       "127.0.0.1",
+      "offer-a",
     );
   });
 
@@ -54,6 +56,7 @@ describe("EngagementService", () => {
     expect(abuse.assertEngagementEventAllowed).toHaveBeenCalledWith(
       "store-details-open",
       undefined,
+      "store-a",
     );
   });
 
@@ -139,10 +142,7 @@ describe("EngagementService", () => {
           _count: { _all: 5 },
         },
       ]);
-    analyticsEvent.findMany.mockResolvedValue([
-      { metadata: { query: "قهوة", scope: "GENERAL" } },
-      { metadata: { query: "قهوة", scope: "GENERAL" } },
-    ]);
+    queryRaw.mockResolvedValue([{ query: "قهوة", scope: "GENERAL", count: 2 }]);
     store.findMany.mockResolvedValue([{ id: "store-a", nameAr: "متجر أ" }]);
 
     await expect(service.adminAnalytics()).resolves.toEqual({
