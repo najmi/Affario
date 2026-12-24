@@ -116,6 +116,42 @@ class ApiClient {
     }
   }
 
+  Future<ApiEnvelope<T>> patch<T>(
+    String path, {
+    Map<String, Object?> body = const <String, Object?>{},
+    Map<String, String> headers = const <String, String>{},
+    required T Function(Object? json) parser,
+  }) async {
+    final uri = Uri.parse(baseUrl).resolve(path);
+
+    try {
+      final response = await _httpClient
+          .patch(
+            uri,
+            headers: {
+              'Accept': 'application/json',
+              'Content-Type': 'application/json',
+              ...headers,
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(timeout);
+      return _parseEnvelope(response, parser);
+    } on TimeoutException {
+      throw const ApiException(message: 'Request timed out', code: 'TIMEOUT');
+    } on http.ClientException {
+      throw const ApiException(
+        message: 'Unable to reach the Affario API',
+        code: 'NETWORK_ERROR',
+      );
+    } on FormatException {
+      throw const ApiException(
+        message: 'Invalid Affario API response',
+        code: 'INVALID_RESPONSE',
+      );
+    }
+  }
+
   Future<ApiEnvelope<T>> delete<T>(
     String path, {
     Map<String, String> headers = const <String, String>{},

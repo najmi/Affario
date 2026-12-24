@@ -25,6 +25,8 @@ class UserAlert {
   final bool read;
 
   bool get opensOffer => entityType == 'offer' && (entityId ?? '').isNotEmpty;
+  bool get opensStore => entityType == 'store' && (entityId ?? '').isNotEmpty;
+  bool get opensFavorites => entityType == 'favorites';
 
   UserAlert copyWith({bool? read}) => UserAlert(
         id: id,
@@ -53,6 +55,21 @@ class UserAlert {
           value['entityId'] is String ? value['entityId'] as String : null,
       createdAt: DateTime.tryParse('${value['createdAt']}') ?? DateTime.now(),
       read: value['read'] == true,
+    );
+  }
+}
+
+class AlertSettings {
+  const AlertSettings({required this.newOffers, required this.offerEnding});
+
+  final bool newOffers;
+  final bool offerEnding;
+
+  static AlertSettings fromJson(Object? value) {
+    final map = value is Map ? value : const {};
+    return AlertSettings(
+      newOffers: map['newOffers'] != false,
+      offerEnding: map['offerEnding'] != false,
     );
   }
 }
@@ -114,6 +131,32 @@ class UserAlertsApiService {
       headers: _headers(accessToken),
       parser: (_) => null,
     );
+  }
+
+  Future<AlertSettings> settings(String accessToken) async {
+    final envelope = await _client.get(
+      '/users/me/notifications/settings',
+      headers: _headers(accessToken),
+      parser: AlertSettings.fromJson,
+    );
+    return envelope.data;
+  }
+
+  Future<AlertSettings> updateSettings(
+    String accessToken, {
+    bool? newOffers,
+    bool? offerEnding,
+  }) async {
+    final envelope = await _client.patch(
+      '/users/me/notifications/settings',
+      headers: _headers(accessToken),
+      body: {
+        if (newOffers != null) 'newOffers': newOffers,
+        if (offerEnding != null) 'offerEnding': offerEnding,
+      },
+      parser: AlertSettings.fromJson,
+    );
+    return envelope.data;
   }
 
   void close() => _client.close();

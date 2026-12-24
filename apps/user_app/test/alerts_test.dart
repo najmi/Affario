@@ -93,6 +93,60 @@ void main() {
     });
   });
 
+  group('alerts screen when signed in', () {
+    testWidgets(
+        'a grouped store alert opens the store, a reminder opens saved offers',
+        (tester) async {
+      final controller = _FakeAlertsController([
+        _alert('a1',
+            entityType: 'store',
+            entityId: 'store-1',
+            title: 'مقهى روق نشر 3 عروض جديدة'),
+        _alert('a2',
+            entityType: 'favorites', title: '3 من عروضك المحفوظة تنتهي غداً'),
+      ]);
+      final opened = <String>[];
+      await tester.pumpWidget(MaterialApp(
+        home: AlertsScreen(
+          controller: controller,
+          openStore: (_, id) async => opened.add('store:$id'),
+          openFavorites: (_) => opened.add('favorites'),
+          now: () => DateTime(2026, 12, 25, 12),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('مقهى روق نشر 3 عروض جديدة'));
+      await tester.tap(find.text('3 من عروضك المحفوظة تنتهي غداً'));
+      await tester.pumpAndSettle();
+
+      expect(opened, ['store:store-1', 'favorites']);
+      expect(controller.read, ['a1', 'a2']);
+    });
+
+    testWidgets('the settings sheet turns new-offer alerts off',
+        (tester) async {
+      final controller = _FakeAlertsController(const []);
+      await tester
+          .pumpWidget(MaterialApp(home: AlertsScreen(controller: controller)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('إعدادات التنبيهات'));
+      await tester.pumpAndSettle();
+      expect(find.text('عروض جديدة من متاجري'), findsOneWidget);
+      expect(find.textContaining('3 تنبيهات كحد أقصى'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('alerts-new-offers-switch')));
+      await tester.pumpAndSettle();
+
+      expect(controller.saved, ['newOffers=false']);
+      final toggle = tester.widget<SwitchListTile>(
+        find.byKey(const ValueKey('alerts-new-offers-switch')),
+      );
+      expect(toggle.value, isFalse);
+    });
+  });
+
   group('alerts screen', () {
     testWidgets('asks a signed-out person to sign in', (tester) async {
       final session = AuthSession.forTesting(
@@ -113,6 +167,62 @@ void main() {
       expect(find.text('تسجيل الدخول'), findsOneWidget);
     });
   });
+}
+
+UserAlert _alert(
+  String id, {
+  required String entityType,
+  String? entityId,
+  required String title,
+}) =>
+    UserAlert(
+      id: id,
+      type: UserAlert.newOfferFromFollowedStore,
+      title: title,
+      entityType: entityType,
+      entityId: entityId,
+      createdAt: DateTime(2026, 12, 25, 10),
+      read: false,
+    );
+
+class _FakeAlertsController extends AlertsController {
+  _FakeAlertsController(this._items)
+      : super(
+            followedStores:
+                FollowedStoresRepository(store: _MemoryFollowStore()));
+
+  final List<UserAlert> _items;
+  final read = <String>[];
+  final saved = <String>[];
+  AlertSettings _settings =
+      const AlertSettings(newOffers: true, offerEnding: true);
+
+  @override
+  bool get isSignedIn => true;
+
+  @override
+  List<UserAlert> get alerts => _items;
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  Future<void> markRead(UserAlert alert) async => read.add(alert.id);
+
+  @override
+  Future<AlertSettings> loadSettings() async => _settings;
+
+  @override
+  Future<AlertSettings> updateSettings(
+      {bool? newOffers, bool? offerEnding}) async {
+    if (newOffers != null) saved.add('newOffers=$newOffers');
+    if (offerEnding != null) saved.add('offerEnding=$offerEnding');
+    _settings = AlertSettings(
+      newOffers: newOffers ?? _settings.newOffers,
+      offerEnding: offerEnding ?? _settings.offerEnding,
+    );
+    return _settings;
+  }
 }
 
 MockStore _store(String id) => MockStore(
