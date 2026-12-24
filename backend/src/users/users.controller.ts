@@ -29,6 +29,12 @@ export class UsersController {
     return this.wrap(this.users.updateMe(user, body), request);
   }
 
+  /** Deletes the signed-in user's account and personal data (store policy). */
+  @Delete()
+  deleteMe(@CurrentUser() user: AuthPrincipal, @Req() request: RequestWithContext) {
+    return this.wrap(this.users.deleteAccount(user, this.context(request)), request);
+  }
+
   @Get('favorites/offers')
   favoriteOffers(@CurrentUser() user: AuthPrincipal, @Req() request: RequestWithContext) {
     return this.wrap(this.users.favoriteOffers(user), request);

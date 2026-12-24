@@ -397,6 +397,65 @@ export class UsersService {
     }
   }
 
+  /**
+   * Deletes the account and personal data in one transaction. Records other
+   * people rely on (offer reports, store suggestions, uploads, analytics)
+   * are kept but lose every link to the person and their name and phone.
+   * The phone number can sign up again afterwards as a new account.
+   */
+  async deleteAccount(user: AuthPrincipal, context: RequestContext) {
+    this.assertUser(user);
+    const account = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { id: true, phone: true },
+    });
+    if (!account) {
+      throw new NotFoundException();
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.favoriteDeal.deleteMany({ where: { userId: account.id } }),
+      this.prisma.followedStore.deleteMany({ where: { userId: account.id } }),
+      this.prisma.favoriteCategory.deleteMany({ where: { userId: account.id } }),
+      this.prisma.notification.deleteMany({ where: { userId: account.id } }),
+      this.prisma.userSession.deleteMany({
+        where: { principalType: "user", principalId: account.id },
+      }),
+      ...(account.phone
+        ? [this.prisma.userOtpChallenge.deleteMany({ where: { phone: account.phone } })]
+        : []),
+      this.prisma.storeRequestSubmission.updateMany({
+        where: { userId: account.id },
+        data: { userId: null, submitterName: null, submitterPhone: null },
+      }),
+      this.prisma.dealReport.updateMany({
+        where: { userId: account.id },
+        data: { userId: null },
+      }),
+      this.prisma.mediaAsset.updateMany({
+        where: { uploadedByUserId: account.id },
+        data: { uploadedByUserId: null },
+      }),
+      this.prisma.analyticsEvent.updateMany({
+        where: { userId: account.id },
+        data: { userId: null },
+      }),
+      this.prisma.user.delete({ where: { id: account.id } }),
+    ]);
+
+    // The audit entry names no person: only that an account was deleted.
+    await this.auditLogs.recordUserAction({
+      action: "user_account_deleted",
+      principal: null,
+      entityType: "user",
+      entityId: null,
+      requestId: context.requestId,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+    });
+    return { deleted: true };
+  }
+
   private assertUser(user: AuthPrincipal): void {
     if (user.type !== "user" || user.role !== "user") {
       throw new ForbiddenException();

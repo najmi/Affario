@@ -101,6 +101,8 @@ or signing validation has been performed on Windows.
 Approve a clean release commit, final package/bundle IDs, Play/App Store access,
 Android upload key and Apple Team, hosting/DB/storage/OTP accounts and DNS access.
 Provide real OTP integration and delivery verification, media storage, backup/PITR,
-monitoring destination, retention policy and incident owner. Account deletion and
-privacy review remain a separate release blocker. A passing build alone does not
+monitoring destination, retention policy and incident owner. In-app account
+deletion exists (Menu > حذف الحساب, `DELETE /users/me`); Google Play also asks
+for a web page where people can request deletion without the app, and a privacy
+policy link. The privacy review remains a release blocker. A passing build alone does not
 prove store or production readiness.

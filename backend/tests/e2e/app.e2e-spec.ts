@@ -37,6 +37,7 @@ const E2E = {
     "+218917280004",
     "+218917280005",
     "+218917280006",
+    "+218917280007",
   ],
   storeRequestName: "affario-e2e-728 suggested store",
   password: "AffarioE2E728!",
@@ -2292,6 +2293,84 @@ describe("App auth and smoke endpoints", () => {
     }
 
     await request(server).get("/public/home").expect(200);
+  });
+
+  it("deletes a user account and its personal data, and lets the phone sign up again", async () => {
+    const server = app.getHttpServer();
+    const phone = e2ePhone();
+    const signUp = async () => {
+      const otp = await request(server)
+        .post("/user-auth/request-otp")
+        .send({ phone })
+        .expect(201);
+      runtime.otpChallengeIds.add(otp.body.data.challengeId);
+      const verified = await request(server)
+        .post("/user-auth/verify-otp")
+        .send({ phone, code: otp.body.data.developmentOtp })
+        .expect(201);
+      const user = await prisma.user.findUniqueOrThrow({ where: { phone } });
+      runtime.userIds.add(user.id);
+      return { token: verified.body.data.accessToken as string, userId: user.id };
+    };
+
+    const { token, userId } = await signUp();
+    const auth = { Authorization: `Bearer ${token}` };
+    await request(server)
+      .post(`/users/me/favorites/offers/${E2E.ids.activeDeal}`)
+      .set(auth)
+      .expect(201);
+    await request(server)
+      .post(`/users/me/favorites/stores/${E2E.ids.primaryStore}`)
+      .set(auth)
+      .expect(201);
+    const suggestion = await request(server)
+      .post("/users/me/suggest-stores")
+      .set(auth)
+      .send({
+        storeName: E2E.storeRequestName,
+        cityId: E2E.ids.city,
+        areaId: E2E.ids.area,
+        categoryId: E2E.ids.category,
+        address: "Tripoli test address",
+        googleMapsUrl: "https://maps.google.com/?q=Tripoli",
+        notes: "Account deletion e2e",
+      })
+      .expect(201);
+    runtime.storeRequestIds.add(suggestion.body.data.id);
+    await prisma.storeRequestSubmission.updateMany({
+      where: { userId },
+      data: { submitterName: "Deleted Person", submitterPhone: phone },
+    });
+
+    await request(server).delete("/users/me").expect(401);
+    await request(server)
+      .delete("/users/me")
+      .set(auth)
+      .expect(200)
+      .expect(({ body }) => expect(body.data).toEqual({ deleted: true }));
+
+    expect(await prisma.user.findUnique({ where: { id: userId } })).toBeNull();
+    expect(await prisma.favoriteDeal.count({ where: { userId } })).toBe(0);
+    expect(await prisma.followedStore.count({ where: { userId } })).toBe(0);
+    expect(
+      await prisma.userSession.count({ where: { principalType: "user", principalId: userId } }),
+    ).toBe(0);
+    expect(await prisma.userOtpChallenge.count({ where: { phone } })).toBe(0);
+    expect(await prisma.storeRequestSubmission.count({ where: { userId } })).toBe(0);
+    expect(
+      await prisma.storeRequestSubmission.count({
+        where: { OR: [{ submitterPhone: phone }, { submitterName: "Deleted Person" }] },
+      }),
+    ).toBe(0);
+    // The suggestion itself stays for the sales team.
+    expect(
+      await prisma.storeRequest.count({ where: { id: suggestion.body.data.id } }),
+    ).toBe(1);
+
+    // The old token no longer works, and the phone can register again.
+    await request(server).get("/users/me").set(auth).expect(401);
+    const again = await signUp();
+    expect(again.userId).not.toBe(userId);
   });
 
   it("supports secure media uploads, merchant linking, and public image URLs", async () => {

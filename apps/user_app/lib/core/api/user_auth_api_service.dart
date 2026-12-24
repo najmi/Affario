@@ -48,6 +48,15 @@ class UserAuthApiService {
     );
   }
 
+  /// Permanently deletes the signed-in account and its personal data.
+  Future<ApiEnvelope<Map<String, Object?>>> deleteAccount(String accessToken) {
+    return _client.delete(
+      '/users/me',
+      headers: _authHeaders(accessToken),
+      parser: _map,
+    );
+  }
+
   Future<ApiEnvelope<UserProfile>> me(String accessToken) {
     return _client.get(
       '/user-auth/me',
