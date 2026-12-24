@@ -191,6 +191,23 @@ class PublicApiService {
     );
   }
 
+  /// [channel] is `WHATSAPP`, `CALL` or `SHARE`.
+  Future<void> recordOfferContactClick(String id, String channel) async {
+    await _client.post(
+      '/public/engagement/offers/${Uri.encodeComponent(id)}/contact-click',
+      body: {'channel': channel},
+      parser: (_) => null,
+    );
+  }
+
+  Future<void> recordStoreContactClick(String id, String channel) async {
+    await _client.post(
+      '/public/engagement/stores/${Uri.encodeComponent(id)}/contact-click',
+      body: {'channel': channel},
+      parser: (_) => null,
+    );
+  }
+
   Future<void> recordSearchZeroResult({
     required String query,
     required String scope,

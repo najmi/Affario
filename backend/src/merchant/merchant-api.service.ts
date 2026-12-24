@@ -8,6 +8,7 @@ import {
 import { Prisma } from "@prisma/client";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { EngagementService } from "../engagement/engagement.service";
+import { MerchantReportService, ReportPeriod } from "../engagement/merchant-report.service";
 import { AuthPrincipal } from "../common/types/auth-principal";
 import { PrismaService } from "../database/prisma.service";
 import { OfferPublishingService } from "../offers/offer-publishing.service";
@@ -74,6 +75,7 @@ export class MerchantApiService {
     private readonly publishing: OfferPublishingService,
     private readonly media: MediaService,
     private readonly engagement: EngagementService,
+    private readonly reports: MerchantReportService,
   ) {}
 
   async getMe(user: AuthPrincipal) {
@@ -113,6 +115,26 @@ export class MerchantApiService {
   async performance(user: AuthPrincipal) {
     const assignment = await this.getAssignment(user);
     return this.engagement.totalsForStore(assignment.storeId);
+  }
+
+  async report(user: AuthPrincipal, days: ReportPeriod) {
+    const assignment = await this.getAssignment(user);
+    return this.reports.report(assignment.storeId, days);
+  }
+
+  async recordVisit(user: AuthPrincipal, offerId?: string) {
+    const assignment = await this.getAssignment(user);
+    return this.reports.recordSelfReportedVisit(assignment.storeId, user.id, offerId);
+  }
+
+  async undoVisit(user: AuthPrincipal) {
+    const assignment = await this.getAssignment(user);
+    return this.reports.undoSelfReportedVisit(assignment.storeId, user.id);
+  }
+
+  async todayVisits(user: AuthPrincipal) {
+    const assignment = await this.getAssignment(user);
+    return { todayCount: await this.reports.todaySelfReportedVisits(assignment.storeId) };
   }
 
   async updateStore(

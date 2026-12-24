@@ -34,6 +34,7 @@ export type EngagementEventType =
   | "offer-impression"
   | "store-details-open"
   | "directions-click"
+  | "contact-click"
   | "search-zero-result";
 
 const ENGAGEMENT_LIMITS: Record<EngagementEventType, { perIp: number; perEntity: number }> = {
@@ -41,6 +42,7 @@ const ENGAGEMENT_LIMITS: Record<EngagementEventType, { perIp: number; perEntity:
   "offer-details-open": { perIp: 600, perEntity: 10 },
   "store-details-open": { perIp: 600, perEntity: 10 },
   "directions-click": { perIp: 600, perEntity: 10 },
+  "contact-click": { perIp: 600, perEntity: 10 },
   "search-zero-result": { perIp: 100, perEntity: 100 },
 };
 

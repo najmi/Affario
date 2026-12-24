@@ -69,3 +69,12 @@ Accepted:
 - ACCEPTED WITH UX NOTE: rejected save success next action can be refined later.
 - Confirm Merchant Panel phone login on a real phone (fix is in place).
 - FUTURE SPRINT: production deployment/domain configuration.
+
+## Performance report (December 2026)
+
+- `/analytics` (menu: «تقرير الأداء») shows, for the last 7, 30 or 90 days and compared with the previous period of the same length: offer impressions, offer opens, store opens, favourites saves, direction taps, WhatsApp taps, shares, new followers (and the total), and customers the merchant recorded.
+- Per-offer table, best offer, busiest weekday and hours (Tripoli time, week starts Saturday), comparison with the average of other active stores in the same category (shown only with at least 3 other stores, names never shown), and searches on Affario that found nothing (shown only when made at least 3 times).
+- A ready-made Arabic summary the merchant can copy or send on WhatsApp.
+- «+ زبون من أفاريو» on the dashboard and report: the merchant taps it when a customer says they came from Affario (`POST /merchant/visits`, undo within 15 minutes with `POST /merchant/visits/undo`). It is the merchant's own count and is labelled that way.
+- The report states clearly that these are interest numbers, not sales.
+- API: `GET /merchant/report?days=7|30|90`. New public events: `POST /public/engagement/{offers|stores}/:id/contact-click` with `channel` `WHATSAPP`, `CALL` or `SHARE`.

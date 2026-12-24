@@ -7,6 +7,7 @@ import { clearMerchantSession, loadMerchantSession } from "@/lib/session";
 
 const navItems = [
   { href: "/dashboard", label: "الرئيسية" },
+  { href: "/analytics", label: "تقرير الأداء" },
   { href: "/store-profile", label: "بيانات المتجر" },
 ];
 

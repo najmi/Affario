@@ -640,6 +640,7 @@ model AnalyticsEvent {
   @@index([entityType, entityId])
   @@index([eventType, createdAt])
   @@index([storeId, eventType])
+  @@index([storeId, createdAt, eventType])
   @@map("analytics_events")
 }
 

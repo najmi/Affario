@@ -187,6 +187,7 @@ describe("MerchantApiService performance scope", () => {
       {} as never,
       {} as never,
       { totalsForStore } as never,
+      {} as never,
     );
 
     await expect(

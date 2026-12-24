@@ -18,6 +18,8 @@ import '../../core/widgets/share_options_sheet.dart';
 import '../../core/utils/external_action_helper.dart';
 import '../../core/utils/directions_click_reporter.dart';
 import '../stores/store_details_screen.dart';
+import '../../core/utils/contact_click_reporter.dart';
+import '../../core/utils/share_content.dart';
 
 void showDealDetailsSheet(BuildContext context, MockDeal deal) {
   showModalBottomSheet<void>(
@@ -167,13 +169,13 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
     final isPaused = deal.status == 'paused';
     final isTemporarilyUnavailable =
         deal.status == 'unavailable' || deal.status == 'pending_review';
-    final isUnavailable = isPaused || isTemporarilyUnavailable || deal.status == 'expired';
-    final hasNavigationDestination =
-        !isUnavailable &&
-            ExternalActionHelper.hasNavigationDestination(
-      latitude: deal.navigationLatitude,
-      longitude: deal.navigationLongitude,
-    );
+    final isUnavailable =
+        isPaused || isTemporarilyUnavailable || deal.status == 'expired';
+    final hasNavigationDestination = !isUnavailable &&
+        ExternalActionHelper.hasNavigationDestination(
+          latitude: deal.navigationLatitude,
+          longitude: deal.navigationLongitude,
+        );
 
     return SafeArea(
       top: false,
@@ -296,17 +298,22 @@ class _DealDetailsSheetState extends State<DealDetailsSheet> {
                   children: [
                     if (!isUnavailable &&
                         ExternalActionHelper.hasWhatsAppDestination(
-                      deal.storeWhatsApp,
-                    ))
+                          deal.storeWhatsApp,
+                        ))
                       _ActionButton(
                         icon: Icons.chat_outlined,
                         label: '\u0648\u0627\u062a\u0633\u0627\u0628',
-                        onPressed: () => ExternalActionHelper.openWhatsApp(
-                          context,
-                          whatsapp: deal.storeWhatsApp,
-                          message:
-                              '\u0645\u0631\u062d\u0628\u0627\u064b\u060c \u0623\u0631\u064a\u062f \u0627\u0644\u0627\u0633\u062a\u0641\u0633\u0627\u0631 \u0639\u0646 \u0639\u0631\u0636 ${deal.title} \u0645\u0646 ${deal.storeName} \u0639\u0644\u0649 Affario',
-                        ),
+                        onPressed: () {
+                          ContactClickReporter.recordOffer(
+                            deal.id,
+                            ContactClickReporter.whatsapp,
+                          );
+                          ExternalActionHelper.openWhatsApp(
+                            context,
+                            whatsapp: deal.storeWhatsApp,
+                            message: offerWhatsAppMessage(deal),
+                          );
+                        },
                       ),
                     _ActionButton(
                       icon: Icons.share_outlined,
