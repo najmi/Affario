@@ -47,6 +47,31 @@ void main() {
     }
   });
 
+  test('offer sharing falls back to a safe app link when it has none', () {
+    const appUrl = 'https://www.affario.example/app';
+    final fallback = offerShareContent(
+      _deal(shareUrl: null),
+      fallbackUrl: appUrl,
+    );
+    expect(fallback.publicUrl, appUrl);
+    expect(fallback.text.split('\n').last, appUrl);
+
+    const ownUrl = 'https://www.affario.example/deals/1';
+    final own = offerShareContent(
+      _deal(shareUrl: ownUrl),
+      fallbackUrl: appUrl,
+    );
+    expect(own.publicUrl, ownUrl);
+    expect(own.text, isNot(contains(appUrl)));
+
+    final unsafe = offerShareContent(
+      _deal(shareUrl: null),
+      fallbackUrl: 'http://localhost:3000',
+    );
+    expect(unsafe.publicUrl, isNull);
+    expect(unsafe.text, isNot(contains('localhost')));
+  });
+
   test('formats store sharing at store level and omits zero offers', () {
     final content = storeShareContent(
       const MockStore(

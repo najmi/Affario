@@ -163,9 +163,10 @@ export default function DealReviewsPage() {
     setError("");
     try {
       await adminApi.approveOffer(token, offer.id);
-      setMessage("تم اعتماد العرض وإزالته من قائمة المراجعة.");
       setMobileReviewOfferId("");
+      // Reload first: loadQueue clears the message when it starts.
       await loadQueue(token);
+      setMessage("تم اعتماد العرض وإزالته من قائمة المراجعة.");
     } catch (caught) {
       handleAuthError(caught, router);
       setError(errorText(caught));
@@ -193,9 +194,10 @@ export default function DealReviewsPage() {
     setReasonError("");
     try {
       await adminApi.rejectOffer(token, offer.id, cleanReason);
-      setMessage("تم رفض العرض وإرسال السبب للتاجر.");
       setMobileReviewOfferId("");
+      // Reload first: loadQueue clears the message when it starts.
       await loadQueue(token);
+      setMessage("تم رفض العرض وإرسال السبب للتاجر.");
     } catch (caught) {
       handleAuthError(caught, router);
       setError(errorText(caught));

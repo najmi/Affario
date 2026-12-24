@@ -12,7 +12,7 @@ class ShareContent {
   final String? publicUrl;
 }
 
-ShareContent offerShareContent(MockDeal deal) {
+ShareContent offerShareContent(MockDeal deal, {String? fallbackUrl}) {
   final lines = <String>['عرض ${deal.title.trim()}'];
   final discount = _clean(deal.discountLabel);
   final store = _clean(deal.storeName);
@@ -37,7 +37,8 @@ ShareContent offerShareContent(MockDeal deal) {
   final expiry = _clean(deal.endsIn);
   if (expiry != null) lines.add(expiry);
   lines.add('اكتشفه على أفاريو');
-  final publicUrl = safePublicShareUrl(deal.shareUrl);
+  final publicUrl =
+      safePublicShareUrl(deal.shareUrl) ?? safePublicShareUrl(fallbackUrl);
   _appendPublicUrl(lines, publicUrl);
   return ShareContent(
     subject: 'عرض من أفاريو',
@@ -46,7 +47,7 @@ ShareContent offerShareContent(MockDeal deal) {
   );
 }
 
-ShareContent storeShareContent(MockStore store) {
+ShareContent storeShareContent(MockStore store, {String? fallbackUrl}) {
   final lines = <String>[store.name.trim()];
   final category = _clean(store.category);
   final location = _firstNonEmpty([store.address, store.area]);
@@ -60,7 +61,8 @@ ShareContent storeShareContent(MockStore store) {
   if (store.activeOfferCount > 0)
     lines.add(_activeOffersLabel(store.activeOfferCount));
   lines.add('اكتشف المتجر على أفاريو');
-  final publicUrl = safePublicShareUrl(store.shareUrl);
+  final publicUrl =
+      safePublicShareUrl(store.shareUrl) ?? safePublicShareUrl(fallbackUrl);
   _appendPublicUrl(lines, publicUrl);
   return ShareContent(
     subject: 'متجر على أفاريو',

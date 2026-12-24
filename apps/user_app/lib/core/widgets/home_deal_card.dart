@@ -9,6 +9,8 @@ import 'offer_impression.dart';
 import 'store_logo_avatar.dart';
 import '../utils/distance_formatter.dart';
 import '../utils/offer_status_cue.dart';
+import '../api/public_browsing_adapters.dart'
+    show arabicMonthNames, offerExpiryDatePrefix;
 
 class HomeDealCard extends StatelessWidget {
   const HomeDealCard({
@@ -44,7 +46,8 @@ class HomeDealCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (deal.status != null && deal.status != 'active') return _buildCard(context);
+    if (deal.status != null && deal.status != 'active')
+      return _buildCard(context);
     return OfferImpression(offerId: deal.id, child: _buildCard(context));
   }
 
@@ -52,7 +55,7 @@ class HomeDealCard extends StatelessWidget {
     final location = deal.area.trim();
     final hasLocation = location.isNotEmpty && location != 'الموقع غير محدد';
 
-    final expiryLabel = _compactExpiryLabel(deal.endsIn);
+    final expiryLabel = compactExpiryLabel(deal.endsIn);
     final isUrgentExpiry = expiryLabel == '\u0627\u0644\u064a\u0648\u0645' ||
         expiryLabel == '\u063a\u062f\u064b\u0627';
     final distance =
@@ -207,12 +210,14 @@ class _HomeOfferStatusBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         decoration: BoxDecoration(
-          color: cue == OfferStatusCue.endingSoon ? AppColors.red : AppColors.blue,
+          color:
+              cue == OfferStatusCue.endingSoon ? AppColors.red : AppColors.blue,
           borderRadius: BorderRadius.circular(9),
         ),
         child: Text(
           offerStatusCueLabel(cue),
-          style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+          style: const TextStyle(
+              color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
         ),
       );
 }
@@ -413,8 +418,22 @@ class _MetaRow extends StatelessWidget {
   }
 }
 
-String _compactExpiryLabel(String label) {
+/// Short expiry text for the small chip on Home offer cards.
+String compactExpiryLabel(String label, {DateTime? now}) {
   final value = label.trim();
+  if (value.startsWith(offerExpiryDatePrefix)) {
+    // "ينتهي في 31 يناير 2027" -> "31 يناير", keeping the year only when it
+    // is not the current one.
+    final parts = value.substring(offerExpiryDatePrefix.length).split(' ');
+    if (parts.length == 3 && arabicMonthNames.contains(parts[1])) {
+      final year = int.tryParse(parts[2]);
+      final currentYear = (now ?? DateTime.now()).year;
+      return year == null || year == currentYear
+          ? '${parts[0]} ${parts[1]}'
+          : '${parts[0]} ${parts[1]} ${parts[2]}';
+    }
+    return value.substring(offerExpiryDatePrefix.length);
+  }
   if (value.contains('\u0627\u0644\u064a\u0648\u0645'))
     return '\u0627\u0644\u064a\u0648\u0645';
   if (value.contains('\u063a\u062f\u0627\u064b'))
@@ -428,7 +447,8 @@ String _compactExpiryLabel(String label) {
   if (days <= 0) return '\u0627\u0644\u064a\u0648\u0645';
   if (days == 1) return '\u063a\u062f\u064b\u0627';
   if (days == 2) return '\u064a\u0648\u0645\u0627\u0646';
-  return '$days \u0623\u064a\u0627\u0645';
+  if (days <= 10) return '$days أيام';
+  return '$days يوماً';
 }
 
 class _DealImageFallback extends StatelessWidget {

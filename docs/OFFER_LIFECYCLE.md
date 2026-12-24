@@ -10,7 +10,7 @@ This document describes the accepted MVP offer lifecycle across Merchant Panel, 
 | Pending review | No | Submitted offer is locked for merchant edits |
 | Active | Yes, if publishing rules pass | Admin-approved and public-valid |
 | Rejected | No | Merchant can see rejection reason and correct |
-| Paused | No | Not public |
+| Paused | No | Hidden from lists and search; a direct link shows it as paused |
 | Expired | No | End date has passed |
 
 ## Draft
@@ -69,6 +69,16 @@ Excluded from public User App:
 - expired
 - future scheduled if not currently valid
 - inactive store/category offers
+
+## Paused Offer Direct Links
+
+Paused offers never appear in lists, search, Home or store pages. The offer
+detail endpoint (`GET /public/offers/:id`) still returns a paused offer that
+would otherwise be publicly valid, with `status: "paused"` and its
+`pauseReason`. This lets saved favorites and links shared before the pause
+open on a clear "paused" state instead of an error. The User App shows that
+state in the offer sheet and on offer cards. Every other excluded status above
+returns 404 from that endpoint.
 
 ## Expired / Future Behavior
 

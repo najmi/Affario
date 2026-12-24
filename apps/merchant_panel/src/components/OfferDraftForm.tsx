@@ -134,6 +134,7 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
   const isLockedOffer = isEdit && !isEditableOffer(loadedOffer?.status);
   const isReadOnly = !isOwner || isLockedOffer || categoryMismatch;
   const isPausedOffer = loadedOffer?.status === "paused";
+  const isPendingReviewOffer = loadedOffer?.status === "pending_review";
   const isPausedOfferEdited =
     isPausedOffer && loadedOffer?.pausedHasChanges === true;
   const hasMeaningfulChange = hasMeaningfulOfferChange(
@@ -172,10 +173,11 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
     : form.startDate && form.startDate > todayInput
       ? form.startDate
       : todayInput;
+  // A locked offer gets its own status panel below, so no second red notice.
   const readOnlyMessage = !isOwner
     ? "ليس لديك صلاحية تعديل العروض"
     : isLockedOffer
-      ? "هذا العرض قيد المراجعة أو غير قابل للتعديل حالياً"
+      ? ""
       : categoryMismatch
         ? "تصنيف هذا العرض لا يطابق فئة المتجر."
         : "";
@@ -517,7 +519,15 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
             ? "تعديل بيانات العرض"
             : "إضافة عرض جديد"
       }
-      eyebrow={isPausedOffer ? "عرض متوقف مؤقتًا" : "مسودة عرض للتاجر"}
+      eyebrow={
+        isPausedOffer
+          ? "عرض متوقف مؤقتًا"
+          : isPendingReviewOffer
+            ? "عرض قيد المراجعة"
+            : isLockedOffer
+              ? "عرض للتاجر"
+              : "مسودة عرض للتاجر"
+      }
     >
       {isLoading ? (
         <section className="card">
@@ -525,13 +535,15 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
         </section>
       ) : (
         <form className="card form-grid" onSubmit={handleSubmit} noValidate>
-          <div className="compact-form-intro">
-            <p className="helper">
-              {isPausedOffer
-                ? "احفظ التعديلات ثم أرسل العرض للمراجعة لتطبيقها قبل إعادة نشره."
-                : "يمكنك حفظ العرض كمسودة أو إرساله للمراجعة عند اكتمال البيانات."}
-            </p>
-          </div>
+          {isLockedOffer ? null : (
+            <div className="compact-form-intro">
+              <p className="helper">
+                {isPausedOffer
+                  ? "احفظ التعديلات ثم أرسل العرض للمراجعة لتطبيقها قبل إعادة نشره."
+                  : "يمكنك حفظ العرض كمسودة أو إرساله للمراجعة عند اكتمال البيانات."}
+              </p>
+            </div>
+          )}
 
           {offerStatusDisplay ? (
             <OfferStatusNotice display={offerStatusDisplay} />
@@ -545,8 +557,14 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
           {isLockedOffer ? (
             <section className="post-submit-panel action-feedback-panel">
               <div>
-                <strong>هذا العرض قيد المراجعة وغير قابل للتعديل حالياً.</strong>
-                <p className="helper">سيتم إشعارك بعد مراجعة فريق Affario.</p>
+                {isPendingReviewOffer ? (
+                  <>
+                    <strong>هذا العرض قيد المراجعة وغير قابل للتعديل حالياً.</strong>
+                    <p className="helper">سيتم إشعارك بعد مراجعة فريق Affario.</p>
+                  </>
+                ) : (
+                  <strong>هذا العرض غير قابل للتعديل في حالته الحالية.</strong>
+                )}
               </div>
               <div className="actions-row">
                 <button
