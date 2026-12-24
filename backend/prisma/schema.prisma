@@ -46,6 +46,8 @@ model User {
   areaId                   String?   @map("area_id") @db.Uuid
   locationPermissionStatus String?   @map("location_permission_status")
   status                   String    @default("active")
+  alertsNewOffers          Boolean   @default(true) @map("alerts_new_offers")
+  alertsOfferEnding        Boolean   @default(true) @map("alerts_offer_ending")
   createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt                DateTime  @default(now()) @map("updated_at") @db.Timestamptz
 
@@ -614,11 +616,13 @@ model Notification {
   scheduledAt DateTime? @map("scheduled_at") @db.Timestamptz
   sentAt      DateTime? @map("sent_at") @db.Timestamptz
   readAt      DateTime? @map("read_at") @db.Timestamptz
+  dedupeKey   String?   @map("dedupe_key")
+  data        Json?
   status      String    @default("pending")
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz
 
-  @@unique([userId, type, entityId])
+  @@unique([userId, dedupeKey])
   @@index([userId, status])
   @@index([userId, createdAt])
   @@map("notifications")

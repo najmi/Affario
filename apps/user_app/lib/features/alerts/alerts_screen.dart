@@ -7,15 +7,30 @@ import '../../app/theme/app_colors.dart';
 import '../../core/api/user_alerts_api_service.dart';
 import '../../core/state/alerts_controller.dart';
 import '../../core/widgets/empty_state.dart';
+import '../../core/api/public_api_service.dart';
+import '../../core/api/public_browsing_adapters.dart';
 import '../deals/deal_details_sheet.dart';
+import '../favorites/favorites_screen.dart';
+import '../stores/store_details_screen.dart';
 
 typedef OpenOffer = void Function(BuildContext context, String offerId);
+typedef OpenStore = Future<void> Function(BuildContext context, String storeId);
+typedef OpenFavorites = void Function(BuildContext context);
 
 class AlertsScreen extends StatefulWidget {
-  const AlertsScreen({super.key, this.controller, this.openOffer, this.now});
+  const AlertsScreen({
+    super.key,
+    this.controller,
+    this.openOffer,
+    this.openStore,
+    this.openFavorites,
+    this.now,
+  });
 
   final AlertsController? controller;
   final OpenOffer? openOffer;
+  final OpenStore? openStore;
+  final OpenFavorites? openFavorites;
   final DateTime Function()? now;
 
   @override
@@ -49,10 +64,56 @@ class _AlertsScreenState extends State<AlertsScreen> {
 
   void _open(UserAlert alert) {
     unawaited(_controller.markRead(alert));
-    if (!alert.opensOffer) return;
-    final open = widget.openOffer ??
-        (context, id) => showPublicDealDetailsSheet(context, id);
-    open(context, alert.entityId!);
+    if (alert.opensOffer) {
+      final open = widget.openOffer ??
+          (context, id) => showPublicDealDetailsSheet(context, id);
+      open(context, alert.entityId!);
+    } else if (alert.opensStore) {
+      final open = widget.openStore ?? _openStoreById;
+      unawaited(open(context, alert.entityId!));
+    } else if (alert.opensFavorites) {
+      final open = widget.openFavorites ?? _openSavedOffers;
+      open(context);
+    }
+  }
+
+  static Future<void> _openStoreById(BuildContext context, String id) async {
+    final api = PublicApiService();
+    try {
+      final response = await api.fetchStoreDetail(id);
+      if (!context.mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => StoreDetailsScreen(store: storeToMock(response.data)),
+        ),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح المتجر حالياً')),
+      );
+    } finally {
+      api.close();
+    }
+  }
+
+  static void _openSavedOffers(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('المفضلة')),
+          body: const FavoritesScreen(),
+        ),
+      ),
+    );
+  }
+
+  void _openSettings() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => AlertSettingsSheet(controller: _controller),
+    );
   }
 
   @override
@@ -62,6 +123,12 @@ class _AlertsScreenState extends State<AlertsScreen> {
       appBar: AppBar(
         title: const Text('التنبيهات'),
         actions: [
+          if (_controller.isSignedIn)
+            IconButton(
+              tooltip: 'إعدادات التنبيهات',
+              icon: const Icon(Icons.tune_rounded),
+              onPressed: _openSettings,
+            ),
           if (hasUnread)
             TextButton(
               onPressed: () => unawaited(_controller.markAllRead()),
@@ -127,6 +194,130 @@ class _AlertsScreenState extends State<AlertsScreen> {
   }
 }
 
+/// Lets the person choose which alerts they get.
+class AlertSettingsSheet extends StatefulWidget {
+  const AlertSettingsSheet({super.key, required this.controller});
+
+  final AlertsController controller;
+
+  @override
+  State<AlertSettingsSheet> createState() => _AlertSettingsSheetState();
+}
+
+class _AlertSettingsSheetState extends State<AlertSettingsSheet> {
+  AlertSettings? _settings;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.loadSettings().then((value) {
+      if (mounted) setState(() => _settings = value);
+    }).catchError((Object _) {
+      if (mounted) {
+        setState(() {
+          _settings = const AlertSettings(newOffers: true, offerEnding: true);
+          _error = 'تعذر تحميل الإعدادات. تحقق من الاتصال.';
+        });
+      }
+    });
+  }
+
+  Future<void> _update({bool? newOffers, bool? offerEnding}) async {
+    final previous = _settings!;
+    setState(() {
+      _saving = true;
+      _error = null;
+      _settings = AlertSettings(
+        newOffers: newOffers ?? previous.newOffers,
+        offerEnding: offerEnding ?? previous.offerEnding,
+      );
+    });
+    try {
+      final saved = await widget.controller.updateSettings(
+        newOffers: newOffers,
+        offerEnding: offerEnding,
+      );
+      if (mounted) setState(() => _settings = saved);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _settings = previous;
+          _error = 'تعذر حفظ التغيير. حاول مرة أخرى.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = _settings;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                'التنبيهات التي تصلك',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+            ),
+            const SizedBox(height: 4),
+            if (settings == null)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else ...[
+              SwitchListTile(
+                key: const ValueKey('alerts-new-offers-switch'),
+                value: settings.newOffers,
+                onChanged:
+                    _saving ? null : (value) => _update(newOffers: value),
+                title: const Text('عروض جديدة من متاجري'),
+                subtitle: const Text(
+                  'تنبيه واحد لكل متجر في اليوم، و3 تنبيهات كحد أقصى يومياً',
+                ),
+              ),
+              SwitchListTile(
+                key: const ValueKey('alerts-offer-ending-switch'),
+                value: settings.offerEnding,
+                onChanged:
+                    _saving ? null : (value) => _update(offerEnding: value),
+                title: const Text('تذكير قبل انتهاء المحفوظ'),
+                subtitle: const Text(
+                  'تذكير واحد في اليوم بالعروض المحفوظة التي تنتهي غداً',
+                ),
+              ),
+            ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Text(
+                _error ?? 'لا نرسل تنبيهات بين 10 مساءً و9 صباحاً.',
+                style: TextStyle(
+                  color: _error == null ? AppColors.muted : AppColors.red,
+                  fontWeight:
+                      _error == null ? FontWeight.w500 : FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _SignedOut extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -181,7 +372,11 @@ class _AlertTile extends StatelessWidget {
                 backgroundColor:
                     ending ? const Color(0xFFFFF4D6) : const Color(0xFFE5EDFF),
                 child: Icon(
-                  ending ? Icons.timer_outlined : Icons.local_offer_outlined,
+                  ending
+                      ? Icons.timer_outlined
+                      : alert.opensStore
+                          ? Icons.storefront_outlined
+                          : Icons.local_offer_outlined,
                   color: ending ? const Color(0xFFB45309) : AppColors.blue,
                   size: 20,
                 ),

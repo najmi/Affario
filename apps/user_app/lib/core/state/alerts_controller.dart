@@ -137,6 +137,38 @@ class AlertsController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Reads which alerts the person wants. Throws when offline.
+  Future<AlertSettings> loadSettings() async {
+    final token = await _token();
+    if (token == null) {
+      return const AlertSettings(newOffers: true, offerEnding: true);
+    }
+    final api = _api();
+    try {
+      return await api.settings(token);
+    } finally {
+      api.close();
+    }
+  }
+
+  Future<AlertSettings> updateSettings({
+    bool? newOffers,
+    bool? offerEnding,
+  }) async {
+    final token = await _token();
+    if (token == null) throw StateError('signed out');
+    final api = _api();
+    try {
+      return await api.updateSettings(
+        token,
+        newOffers: newOffers,
+        offerEnding: offerEnding,
+      );
+    } finally {
+      api.close();
+    }
+  }
+
   void _setUnread(int value) {
     if (_unreadCount == value) {
       notifyListeners();
