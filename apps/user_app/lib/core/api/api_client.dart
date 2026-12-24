@@ -1,10 +1,29 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'api_config.dart';
+
+/// A random id made once per app launch and kept only in memory. The server
+/// uses it for rate limits, because many people on Libyan mobile networks
+/// share one internet address. It is never stored and identifies no one.
+final String appSessionId = _randomUuid();
+
+const _sessionHeaderName = 'X-Affario-Session';
+final Map<String, String> _sessionHeader = {_sessionHeaderName: appSessionId};
+
+String _randomUuid() {
+  final random = Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-'
+      '${hex.substring(16, 20)}-${hex.substring(20)}';
+}
 
 class ApiEnvelope<T> {
   const ApiEnvelope({required this.data, this.requestId});
@@ -62,7 +81,7 @@ class ApiClient {
     try {
       final response = await _httpClient.get(
         uri,
-        headers: {'Accept': 'application/json', ...headers},
+        headers: {'Accept': 'application/json', ..._sessionHeader, ...headers},
       ).timeout(timeout);
       return _parseEnvelope(response, parser);
     } on TimeoutException {
@@ -95,6 +114,7 @@ class ApiClient {
             headers: {
               'Accept': 'application/json',
               'Content-Type': 'application/json',
+              ..._sessionHeader,
               ...headers,
             },
             body: jsonEncode(body),
@@ -131,6 +151,7 @@ class ApiClient {
             headers: {
               'Accept': 'application/json',
               'Content-Type': 'application/json',
+              ..._sessionHeader,
               ...headers,
             },
             body: jsonEncode(body),
@@ -162,7 +183,7 @@ class ApiClient {
     try {
       final response = await _httpClient.delete(
         uri,
-        headers: {'Accept': 'application/json', ...headers},
+        headers: {'Accept': 'application/json', ..._sessionHeader, ...headers},
       ).timeout(timeout);
       return _parseEnvelope(response, parser);
     } on TimeoutException {

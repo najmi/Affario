@@ -10,3 +10,9 @@
 - **App.** The home bell shows the unread count and opens «التنبيهات»; the menu has the same entry. Following a store from its page now also saves the follow to the signed-in account (and stores followed before signing in are sent after sign-in), so follows produce alerts.
 - **Phone notifications.** Android already shows a local reminder before a saved offer ends. Sending phone notifications for new offers needs Firebase Cloud Messaging (a Firebase project, its service account, and `google-services.json`/`GoogleService-Info.plist` in the app). Until then alerts appear inside the app.
 - **Shared pages.** With `AFFARIO_PUBLIC_SHARE_BASE_URL` set, offer and store links become `https://<api-host>/share/offers/<id>` and `/share/stores/<id>`: small public pages with Open Graph tags, so WhatsApp, Facebook and Telegram show a preview card with the offer picture and the Affario name. Without the variable, links stay relative and the app leaves them out of shared text, as before. Set `AFFARIO_PUBLIC_APP_URL` for the download button.
+
+## Review round (December 2026)
+
+- **Shared mobile networks.** Many Libyan mobile users share one internet address, so engagement limits counted per address would silently drop real views and taps from merchant reports. The app now sends a random id made at each launch (`X-Affario-Session`, kept only in memory, never stored, identifies no one). Limits are counted per session, with a ceiling of 25 sessions' worth per address. Requests without it keep the old per-address limits.
+- **Shared pages** no longer show an "open in app" button: the app does not handle `affario://` links yet. Add it back once Android App Links / iOS Universal Links are set up.
+- **Privacy policy:** store follows (for signed-in users), alert settings and customer reports on offers are now stored on the server. Account deletion already removes follows and alerts; reports hold no personal data. Update the privacy policy text before launch.

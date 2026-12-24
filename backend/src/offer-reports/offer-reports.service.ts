@@ -42,6 +42,14 @@ export type OfferReportGroup = {
   lastReportedAt: string;
 };
 
+export type MerchantOfferReport = {
+  offerId: string;
+  offerTitle: string;
+  total: number;
+  byReason: Partial<Record<OfferReportReason, number>>;
+  latestNote: string | null;
+};
+
 /** Removes phone numbers and links people may paste into a note. */
 export function cleanReportNotes(raw: string | undefined | null): string | null {
   if (!raw) return null;
@@ -68,8 +76,9 @@ export class OfferReportsService {
     reason: OfferReportReason,
     notes: string | undefined,
     ipAddress?: string,
+    sessionId?: string,
   ): Promise<{ received: true }> {
-    await this.abuse.assertEngagementEventAllowed("offer-report", ipAddress, offerId);
+    await this.abuse.assertEngagementEventAllowed("offer-report", ipAddress, offerId, sessionId);
     // Active and paused offers can be opened from a link, so both can be reported.
     const offer = await this.prisma.deal.findFirst({
       where: { id: offerId, status: { in: ["active", "paused"] }, store: { status: "active" } },
@@ -196,5 +205,38 @@ export class OfferReportsService {
       userAgent: context.userAgent,
     });
     return { closed: result.count };
+  }
+
+  /**
+   * Open reports on the merchant's own offers, so they can fix an ended or
+   * wrong offer themselves. Notes are already stripped of numbers and links.
+   */
+  async openForStore(storeId: string): Promise<MerchantOfferReport[]> {
+    const rows = await this.prisma.$queryRaw<Array<{ deal_id: string; title: string; report_type: string; count: number }>>`
+      SELECT r.deal_id, d.title, r.report_type, COUNT(*)::int AS count
+      FROM deal_reports r
+      JOIN deals d ON d.id = r.deal_id
+      WHERE d.store_id = ${storeId}::uuid AND r.status = 'open'
+      GROUP BY r.deal_id, d.title, r.report_type`;
+    if (rows.length === 0) return [];
+    const byOffer = new Map<string, MerchantOfferReport>();
+    for (const row of rows) {
+      const entry = byOffer.get(row.deal_id) ?? { offerId: row.deal_id, offerTitle: row.title, total: 0, byReason: {}, latestNote: null };
+      const count = Number(row.count);
+      entry.total += count;
+      entry.byReason[row.report_type as OfferReportReason] = count;
+      byOffer.set(row.deal_id, entry);
+    }
+    const notes = await this.prisma.dealReport.findMany({
+      where: { dealId: { in: [...byOffer.keys()] }, status: "open", notes: { not: null } },
+      orderBy: { createdAt: "desc" },
+      select: { dealId: true, notes: true },
+      take: 50,
+    });
+    for (const note of notes) {
+      const entry = byOffer.get(note.dealId);
+      if (entry && !entry.latestNote) entry.latestNote = note.notes;
+    }
+    return [...byOffer.values()].sort((a, b) => b.total - a.total);
   }
 }

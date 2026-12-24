@@ -78,3 +78,6 @@ Accepted:
 - «+ زبون من أفاريو» on the dashboard and report: the merchant taps it when a customer says they came from Affario (`POST /merchant/visits`, undo within 15 minutes with `POST /merchant/visits/undo`). It is the merchant's own count and is labelled that way.
 - The report states clearly that these are interest numbers, not sales.
 - API: `GET /merchant/report?days=7|30|90`. New public events: `POST /public/engagement/{offers|stores}/:id/contact-click` with `channel` `WHATSAPP`, `CALL` or `SHARE`.
+- Changes on small numbers show the plain difference ("+2 عن الفترة السابقة") instead of a misleading percentage; percentages start once the previous period had at least 10.
+- The category comparison is framed as next steps rather than "below average".
+- «ملاحظات من العملاء على عروضك» appears on the dashboard when customers have reported a problem with the store's offers (`GET /merchant/offer-reports`), so the merchant can pause or fix the offer before the Affario team has to.

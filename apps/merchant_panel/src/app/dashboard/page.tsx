@@ -19,6 +19,7 @@ import {
   resolveImageUrl,
 } from "@/lib/api";
 import { clearMerchantSession, loadMerchantSession } from "@/lib/session";
+import { CustomerReports } from "@/components/CustomerReports";
 import { VisitCounter } from "@/components/VisitCounter";
 import { MerchantLayout } from "@/components/MerchantLayout";
 
@@ -487,6 +488,7 @@ export default function DashboardPage() {
             onCopyExpired={copyExpiredOffer}
           />
           <StoreSummary profile={state.profile} store={state.store} />
+          <CustomerReports />
           <VisitCounter />
           <StorePerformance performance={state.performance} />
           <BranchesList

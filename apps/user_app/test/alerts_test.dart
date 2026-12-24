@@ -6,6 +6,7 @@ import 'package:affario_user_app/core/state/alerts_controller.dart';
 import 'package:affario_user_app/core/state/followed_stores_repository.dart';
 import 'package:affario_user_app/core/storage/auth_token_store_base.dart';
 import 'package:affario_user_app/core/storage/followed_stores_store.dart';
+import 'package:affario_user_app/core/widgets/follow_store_button.dart';
 import 'package:affario_user_app/features/alerts/alerts_screen.dart';
 import 'package:affario_user_app/features/auth/auth_session.dart';
 import 'package:flutter/material.dart';
@@ -144,6 +145,66 @@ void main() {
         find.byKey(const ValueKey('alerts-new-offers-switch')),
       );
       expect(toggle.value, isFalse);
+    });
+  });
+
+  group('follow sign-in hint', () {
+    testWidgets('tells a signed-out person once that alerts need sign-in',
+        (tester) async {
+      FollowStoreButton.resetHintForTesting();
+      final repository = FollowedStoresRepository(
+        store: _MemoryFollowStore(),
+        serverSync: (_, __) async {},
+      );
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Column(children: [
+            FollowStoreButton(
+              store: _store('store-a'),
+              repository: repository,
+              isSignedIn: () => false,
+            ),
+            FollowStoreButton(
+              store: _store('store-b'),
+              repository: repository,
+              isSignedIn: () => false,
+            ),
+          ]),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('follow-store-store-a')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('follow-sign-in-hint')), findsOneWidget);
+
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold)))
+          .clearSnackBars();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('follow-store-store-b')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('follow-sign-in-hint')), findsNothing);
+    });
+
+    testWidgets('says nothing to a signed-in person', (tester) async {
+      FollowStoreButton.resetHintForTesting();
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: FollowStoreButton(
+            store: _store('store-a'),
+            repository: FollowedStoresRepository(
+              store: _MemoryFollowStore(),
+              serverSync: (_, __) async {},
+            ),
+            isSignedIn: () => true,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('follow-store-store-a')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('follow-sign-in-hint')), findsNothing);
     });
   });
 

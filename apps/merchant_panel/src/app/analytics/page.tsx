@@ -38,7 +38,7 @@ const METRICS: MetricDefinition[] = [
   { key: "saves", label: "الحفظ في المفضلة", help: "مرات حفظ عروضك للرجوع إليها" },
   { key: "directions", label: "طلبات الاتجاه", help: "ضغطات على زر الاتجاه إلى متجرك", strong: true },
   { key: "whatsapp", label: "رسائل واتساب", help: "ضغطات على زر واتساب لمراسلتك", strong: true },
-  { key: "shares", label: "مشاركات", help: "مرات مشاركة عروضك أو متجرك مع الآخرين" },
+  { key: "shares", label: "مشاركات", help: "مرات ضغط زر المشاركة على عروضك أو متجرك" },
   { key: "newFollowers", label: "متابعون جدد", help: "أشخاص بدأوا متابعة متجرك" },
   { key: "reportedVisits", label: "زبائن من أفاريو", help: "زبائن سجلتهم بزر «زبون من أفاريو»", strong: true },
 ];
@@ -267,10 +267,14 @@ function CategoryComparison({ report }: { report: MerchantReport }) {
   const opensVsAverage =
     category.averageOpens > 0 ? category.yourOpens / category.averageOpens : null;
   let message = "";
+  // Framed as next steps, not a ranking: a merchant told they are "below
+  // average" with nothing to do tends to stop posting.
   if (opensVsAverage === null) message = "لا يوجد تفاعل كافٍ في فئتك للمقارنة بعد.";
-  else if (opensVsAverage >= 1.2) message = "متجرك يجذب اهتماماً أعلى من متوسط فئته. أحسنت.";
-  else if (opensVsAverage <= 0.8) message = "متجرك أقل من متوسط فئته. صور أوضح وأسعار محددة تساعد عادةً.";
-  else message = "متجرك قريب من متوسط فئته.";
+  else if (opensVsAverage >= 1.2) message = "متجرك يجذب اهتماماً أعلى من متوسط فئته. استمر بنشر عروض بنفس الأسلوب.";
+  else if (opensVsAverage <= 0.8)
+    message =
+      "فرصة لزيادة الاهتمام: المتاجر الأكثر تفاعلاً تنشر صورة واضحة للمنتج، وتكتب السعر قبل وبعد الخصم، وتجدد عروضها كل أسبوع.";
+  else message = "متجرك قريب من متوسط فئته. عرض جديد بصورة واضحة قد يضعك في المقدمة.";
   return (
     <section className="card">
       <h2>مقارنة مع متاجر {category.name}</h2>

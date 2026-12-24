@@ -1,4 +1,16 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from "@nestjs/common";
+import { PrismaService } from "../database/prisma.service";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { IsIn, IsOptional, IsString, MaxLength } from "class-validator";
 import { SWAGGER_ACCESS_TOKEN } from "../common/constants/swagger.constants";
@@ -54,7 +66,7 @@ export class PublicOfferReportsController {
     @Body() body: CreateOfferReportDto,
     @Req() request: RequestWithContext,
   ) {
-    return envelope(await this.reports.create(id, body.reason, body.notes, request.ip), request);
+    return envelope(await this.reports.create(id, body.reason, body.notes, request.ip, request.header("x-affario-session") ?? undefined), request);
   }
 }
 
@@ -86,5 +98,29 @@ export class AdminOfferReportsController {
       }),
       request,
     );
+  }
+}
+
+@ApiTags("merchant")
+@ApiBearerAuth(SWAGGER_ACCESS_TOKEN)
+@Controller("merchant/offer-reports")
+@Roles("merchant_owner", "merchant_staff")
+export class MerchantOfferReportsController {
+  constructor(
+    private readonly reports: OfferReportsService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  @Get()
+  @ApiOperation({ summary: "Open customer reports on this merchant's offers" })
+  async list(@CurrentUser() user: AuthPrincipal, @Req() request: RequestWithContext) {
+    if (user.type !== "merchant") throw new ForbiddenException();
+    const assignment = await this.prisma.merchantUserStore.findFirst({
+      where: { merchantUserId: user.id, status: "active" },
+      orderBy: { createdAt: "asc" },
+      select: { storeId: true },
+    });
+    if (!assignment) throw new ForbiddenException();
+    return envelope(await this.reports.openForStore(assignment.storeId), request);
   }
 }

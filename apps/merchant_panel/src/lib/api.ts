@@ -207,6 +207,14 @@ export type MerchantReport = {
   unmetSearches: Array<{ query: string; count: number }>;
 };
 
+export type MerchantOfferReport = {
+  offerId: string;
+  offerTitle: string;
+  total: number;
+  byReason: Record<string, number>;
+  latestNote: string | null;
+};
+
 export type VisitCount = { todayCount: number; undone?: boolean };
 
 export function merchantOfferStatusDisplay(
@@ -510,6 +518,10 @@ export const merchantApi = {
 
   report(token: string, days: ReportPeriodDays) {
     return request<MerchantReport>(`/merchant/report?days=${days}`, { token });
+  },
+
+  offerReports(token: string) {
+    return request<MerchantOfferReport[]>("/merchant/offer-reports", { token });
   },
 
   todayVisits(token: string) {

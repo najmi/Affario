@@ -46,8 +46,8 @@ export class EngagementService {
     private readonly abuse: AbuseProtectionService,
   ) {}
 
-  async recordOfferImpression(offerId: string, ipAddress?: string): Promise<void> {
-    await this.abuse.assertEngagementEventAllowed("offer-impression", ipAddress, offerId);
+  async recordOfferImpression(offerId: string, ipAddress?: string, sessionId?: string): Promise<void> {
+    await this.abuse.assertEngagementEventAllowed("offer-impression", ipAddress, offerId, sessionId);
     const storeId = await this.publicApi.activeOfferStoreId(offerId);
     if (!storeId) throw new NotFoundException();
     await this.prisma.analyticsEvent.create({
@@ -58,8 +58,9 @@ export class EngagementService {
   async recordOfferDetailsOpen(
     offerId: string,
     ipAddress?: string,
+    sessionId?: string,
   ): Promise<void> {
-    await this.abuse.assertEngagementEventAllowed("offer-details-open", ipAddress, offerId);
+    await this.abuse.assertEngagementEventAllowed("offer-details-open", ipAddress, offerId, sessionId);
     const offer = await this.publicApi.offerDetail(offerId);
     const storeId = offer.store?.id;
     if (!storeId) throw new NotFoundException();
@@ -71,16 +72,17 @@ export class EngagementService {
   async recordStoreDetailsOpen(
     storeId: string,
     ipAddress?: string,
+    sessionId?: string,
   ): Promise<void> {
-    await this.abuse.assertEngagementEventAllowed("store-details-open", ipAddress, storeId);
+    await this.abuse.assertEngagementEventAllowed("store-details-open", ipAddress, storeId, sessionId);
     await this.publicApi.storeDetail(storeId);
     await this.prisma.analyticsEvent.create({
       data: { eventType: storeDetailsOpen, storeId },
     });
   }
 
-  async recordOfferDirectionsClick(offerId: string, ipAddress?: string) {
-    await this.abuse.assertEngagementEventAllowed("directions-click", ipAddress, offerId);
+  async recordOfferDirectionsClick(offerId: string, ipAddress?: string, sessionId?: string) {
+    await this.abuse.assertEngagementEventAllowed("directions-click", ipAddress, offerId, sessionId);
     const offer = await this.publicApi.offerDetail(offerId);
     const storeId = offer.store?.id;
     if (!storeId) throw new NotFoundException();
@@ -89,8 +91,8 @@ export class EngagementService {
     });
   }
 
-  async recordStoreDirectionsClick(storeId: string, ipAddress?: string) {
-    await this.abuse.assertEngagementEventAllowed("directions-click", ipAddress, storeId);
+  async recordStoreDirectionsClick(storeId: string, ipAddress?: string, sessionId?: string) {
+    await this.abuse.assertEngagementEventAllowed("directions-click", ipAddress, storeId, sessionId);
     await this.publicApi.storeDetail(storeId);
     await this.prisma.analyticsEvent.create({
       data: { eventType: directionsClick, storeId },
@@ -101,8 +103,9 @@ export class EngagementService {
     offerId: string,
     channel: ContactChannel,
     ipAddress?: string,
+    sessionId?: string,
   ): Promise<void> {
-    await this.abuse.assertEngagementEventAllowed("contact-click", ipAddress, offerId);
+    await this.abuse.assertEngagementEventAllowed("contact-click", ipAddress, offerId, sessionId);
     const storeId = await this.publicApi.activeOfferStoreId(offerId);
     if (!storeId) throw new NotFoundException();
     await this.prisma.analyticsEvent.create({
@@ -114,8 +117,9 @@ export class EngagementService {
     storeId: string,
     channel: ContactChannel,
     ipAddress?: string,
+    sessionId?: string,
   ): Promise<void> {
-    await this.abuse.assertEngagementEventAllowed("contact-click", ipAddress, storeId);
+    await this.abuse.assertEngagementEventAllowed("contact-click", ipAddress, storeId, sessionId);
     await this.publicApi.storeDetail(storeId);
     await this.prisma.analyticsEvent.create({
       data: { eventType: CONTACT_EVENT_TYPES[channel], storeId },
@@ -126,8 +130,9 @@ export class EngagementService {
     rawQuery: string,
     scope: "GENERAL" | "OFFERS" | "STORES",
     ipAddress?: string,
+    sessionId?: string,
   ): Promise<void> {
-    await this.abuse.assertEngagementEventAllowed("search-zero-result", ipAddress);
+    await this.abuse.assertEngagementEventAllowed("search-zero-result", ipAddress, undefined, sessionId);
     const query = this.publicApi.normalizeSearchForAnalytics(rawQuery).slice(0, 80);
     if (!query || this.isSensitiveSearchInput(query)) return;
     await this.prisma.analyticsEvent.create({

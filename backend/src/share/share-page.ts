@@ -25,7 +25,6 @@ export type SharePageContent = {
   imageUrl: string | null;
   canonicalUrl: string | null;
   appUrl: string | null;
-  deepLink: string | null;
   unavailable?: boolean;
 };
 
@@ -57,14 +56,11 @@ export function renderSharePage(content: SharePageContent): string {
   const image = content.imageUrl
     ? `<img class="hero" src="${escapeHtml(content.imageUrl)}" alt="">`
     : "";
+  // No "open in app" button: the app does not handle affario:// links yet,
+  // and a button that does nothing hurts trust more than no button.
   const buttons: string[] = [];
-  if (content.deepLink && !content.unavailable) {
-    buttons.push(`<a class="button" href="${escapeHtml(content.deepLink)}">افتح في تطبيق أفاريو</a>`);
-  }
   if (content.appUrl) {
-    buttons.push(
-      `<a class="button ${buttons.length ? "secondary" : ""}" href="${escapeHtml(content.appUrl)}">حمّل أفاريو</a>`,
-    );
+    buttons.push(`<a class="button" href="${escapeHtml(content.appUrl)}">حمّل أفاريو</a>`);
   }
 
   return `<!DOCTYPE html>

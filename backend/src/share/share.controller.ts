@@ -79,7 +79,6 @@ export class ShareController {
       imageUrl: absoluteMediaUrl(offer.imageUrl) ?? absoluteMediaUrl(offer.store?.logoImageUrl),
       canonicalUrl: shareBaseUrl() ? offerShareUrl(offer.id) : null,
       appUrl: publicAppUrl(),
-      deepLink: offer.deepLink ?? null,
     };
     return this.send(response, 200, renderSharePage(content));
   }
@@ -109,7 +108,6 @@ export class ShareController {
       imageUrl: absoluteMediaUrl(store.coverImageUrl) ?? absoluteMediaUrl(store.logoImageUrl),
       canonicalUrl: shareBaseUrl() ? storeShareUrl(store.id) : null,
       appUrl: publicAppUrl(),
-      deepLink: `affario://stores/${store.id}`,
     };
     return this.send(response, 200, renderSharePage(content));
   }
@@ -122,7 +120,6 @@ export class ShareController {
       imageUrl: null,
       canonicalUrl: null,
       appUrl: publicAppUrl(),
-      deepLink: null,
       unavailable: true,
     });
   }

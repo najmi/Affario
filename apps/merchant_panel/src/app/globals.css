@@ -2438,3 +2438,42 @@ button:disabled {
     font-size: 10px;
   }
 }
+
+/* Customer reports on the merchant dashboard */
+.customer-reports {
+  border-color: rgba(225, 29, 72, 0.35);
+  background: linear-gradient(180deg, #fff5f7, #ffffff);
+}
+
+.customer-reports h2 {
+  margin: 0 0 4px;
+}
+
+.customer-reports-list {
+  list-style: none;
+  margin: 10px 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.customer-reports-list li {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+
+.customer-reports-list p {
+  margin: 6px 0 0;
+}
+
+.customer-reports-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 6px;
+  font-size: 14px;
+  color: #9f1239;
+  font-weight: 700;
+}

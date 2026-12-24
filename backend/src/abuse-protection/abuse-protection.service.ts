@@ -29,6 +29,10 @@ export const LOGIN_LIMITS = {
   account: { max: 100, windowMs: HOUR },
 } as const;
 
+const ENGAGEMENT_SESSION_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// How many app sessions' worth of events one network address may carry.
+const SHARED_ADDRESS_FACTOR = 25;
+
 export type EngagementEventType =
   | "offer-details-open"
   | "offer-impression"
@@ -158,25 +162,41 @@ export class AbuseProtectionService {
    * views. Per IP and offer/store, tight: one person cannot inflate a single
    * merchant's numbers. Search events have no entity and keep one limit.
    */
+  /**
+   * Engagement events are counted per app session when the app sends its
+   * random per-launch id, because many Libyan mobile users share one network
+   * address. The address still has a ceiling, so rotating ids cannot inflate
+   * numbers without limit. Without a session id the address limits apply.
+   */
   async assertEngagementEventAllowed(
     eventType: EngagementEventType,
     ipAddress?: string,
     entityId?: string,
+    sessionId?: string,
   ): Promise<void> {
     const ip = ipAddress ?? "unknown";
     const limits = ENGAGEMENT_LIMITS[eventType];
+    const session = sessionId && ENGAGEMENT_SESSION_PATTERN.test(sessionId) ? sessionId.toLowerCase() : null;
+    const subject = session ? `session:${session}` : `ip:${ip}`;
     if (entityId) {
       await this.assertRollingLimit(
-        `engagement:${eventType}:ip:${ip}:entity:${entityId}`,
+        `engagement:${eventType}:${subject}:entity:${entityId}`,
         limits.perEntity,
         15 * MINUTE,
       );
     }
     await this.assertRollingLimit(
-      `engagement:${eventType}:ip:${ip}`,
+      `engagement:${eventType}:${subject}`,
       limits.perIp,
       15 * MINUTE,
     );
+    if (session) {
+      await this.assertRollingLimit(
+        `engagement:${eventType}:shared-ip:${ip}`,
+        limits.perIp * SHARED_ADDRESS_FACTOR,
+        15 * MINUTE,
+      );
+    }
   }
 
   /**

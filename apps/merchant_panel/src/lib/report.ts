@@ -25,10 +25,21 @@ export function periodLabel(days: number): string {
 
 export type Change = { tone: "up" | "down" | "flat" | "new"; label: string } | null;
 
+// Below this, a percentage exaggerates (1 → 3 would read "↑ 200%"), so the
+// plain difference is shown instead.
+const MIN_PREVIOUS_FOR_PERCENT = 10;
+
 /** Compares with the previous period of the same length. */
 export function changeFrom(current: number, previous: number): Change {
   if (current === 0 && previous === 0) return null;
   if (previous === 0) return { tone: "new", label: "جديد في هذه الفترة" };
+  if (previous < MIN_PREVIOUS_FOR_PERCENT) {
+    const difference = current - previous;
+    if (difference === 0) return { tone: "flat", label: "مثل الفترة السابقة" };
+    return difference > 0
+      ? { tone: "up", label: `+${formatNumber(difference)} عن الفترة السابقة` }
+      : { tone: "down", label: `−${formatNumber(Math.abs(difference))} عن الفترة السابقة` };
+  }
   const percent = Math.round(((current - previous) / previous) * 100);
   if (percent === 0) return { tone: "flat", label: "مثل الفترة السابقة" };
   return percent > 0

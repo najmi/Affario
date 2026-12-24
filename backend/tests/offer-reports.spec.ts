@@ -20,7 +20,7 @@ describe("OfferReportsService", () => {
 
     await expect(service.create("offer-1", "offer_ended", " انتهى أمس ", "10.0.0.1")).resolves.toEqual({ received: true });
 
-    expect(abuse.assertEngagementEventAllowed).toHaveBeenCalledWith("offer-report", "10.0.0.1", "offer-1");
+    expect(abuse.assertEngagementEventAllowed).toHaveBeenCalledWith("offer-report", "10.0.0.1", "offer-1", undefined);
     expect(prisma.deal.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ status: { in: ["active", "paused"] } }) }),
     );
@@ -98,5 +98,24 @@ describe("OfferReportsService", () => {
     prisma.dealReport.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(service.close({ id: "admin-1" } as never, "o9", "dismissed", {})).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("lists open reports on the merchant's own offers, most reported first", async () => {
+    const { prisma, service } = setup();
+    prisma.$queryRaw.mockResolvedValue([
+      { deal_id: "o1", title: "عرض أ", report_type: "wrong_price", count: 1 },
+      { deal_id: "o2", title: "عرض ب", report_type: "offer_ended", count: 2 },
+      { deal_id: "o2", title: "عرض ب", report_type: "other", count: 1 },
+    ]);
+    (prisma.dealReport as unknown as { findMany: jest.Mock }).findMany = jest
+      .fn()
+      .mockResolvedValue([{ dealId: "o2", notes: "انتهى أمس" }, { dealId: "o2", notes: "أقدم" }]);
+
+    const reports = await service.openForStore("store-1");
+
+    expect(reports).toEqual([
+      { offerId: "o2", offerTitle: "عرض ب", total: 3, byReason: { offer_ended: 2, other: 1 }, latestNote: "انتهى أمس" },
+      { offerId: "o1", offerTitle: "عرض أ", total: 1, byReason: { wrong_price: 1 }, latestNote: null },
+    ]);
   });
 });
