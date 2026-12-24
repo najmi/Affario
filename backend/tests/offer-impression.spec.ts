@@ -6,6 +6,7 @@ import { PublicApiService } from "../src/public-api/public-api.service";
 function setup() {
   const prisma = {
     analyticsEvent: { create: jest.fn(), groupBy: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+    $queryRaw: jest.fn().mockResolvedValue([]),
     store: { findMany: jest.fn().mockResolvedValue([{ id: "store-a", nameAr: "A" }]) },
   };
   const publicApi = {
@@ -36,13 +37,25 @@ describe("qualified offer impressions", () => {
     expect(prisma.analyticsEvent.create).not.toHaveBeenCalled();
   });
 
-  it("limits impression requests independently without consuming the opens allowance", async () => {
+  it("limits impressions per offer from one IP without limiting other offers or opens", async () => {
     const { service, prisma, abuse } = setup();
-    for (let i = 0; i < 240; i++) await abuse.assertEngagementEventAllowed("offer-impression", "same-ip");
+    for (let i = 0; i < 30; i++) await abuse.assertEngagementEventAllowed("offer-impression", "same-ip", "offer-a");
     await expect(service.recordOfferImpression("offer-a", "same-ip")).rejects.toBeInstanceOf(HttpException);
     expect(prisma.analyticsEvent.create).not.toHaveBeenCalled();
-    await expect(abuse.assertEngagementEventAllowed("offer-details-open", "same-ip")).resolves.toBeUndefined();
-    await expect(abuse.assertEngagementEventAllowed("offer-impression", "another-ip")).resolves.toBeUndefined();
+    // Other phones behind the same carrier IP still count for other offers.
+    await expect(service.recordOfferImpression("offer-b", "same-ip")).resolves.toBeUndefined();
+    await expect(abuse.assertEngagementEventAllowed("offer-details-open", "same-ip", "offer-a")).resolves.toBeUndefined();
+    await expect(abuse.assertEngagementEventAllowed("offer-impression", "another-ip", "offer-a")).resolves.toBeUndefined();
+  });
+
+  it("allows many phones behind one carrier IP, up to a per-IP ceiling", async () => {
+    const { abuse } = setup();
+    for (let i = 0; i < 600; i++) {
+      await abuse.assertEngagementEventAllowed("offer-details-open", "carrier-ip", `offer-${i}`);
+    }
+    await expect(
+      abuse.assertEngagementEventAllowed("offer-details-open", "carrier-ip", "offer-new"),
+    ).rejects.toBeInstanceOf(HttpException);
   });
 
   it("includes impression-only stores in admin aggregates without returning CTR", async () => {

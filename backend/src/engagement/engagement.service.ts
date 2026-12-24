@@ -8,6 +8,8 @@ const offerImpression = "OFFER_IMPRESSION";
 const storeDetailsOpen = "STORE_DETAILS_OPEN";
 const directionsClick = "DIRECTIONS_CLICK";
 const searchZeroResult = "SEARCH_ZERO_RESULT";
+// The top 20 are shown; fetch more so ties at the cut-off sort the same way.
+const ZERO_RESULT_CANDIDATES = 100;
 const detailOpenEventTypes = [offerDetailsOpen, storeDetailsOpen];
 const merchantPerformanceEventTypes = [...detailOpenEventTypes, directionsClick];
 const adminPerformanceEventTypes = [...merchantPerformanceEventTypes, offerImpression];
@@ -39,7 +41,7 @@ export class EngagementService {
   ) {}
 
   async recordOfferImpression(offerId: string, ipAddress?: string): Promise<void> {
-    await this.abuse.assertEngagementEventAllowed("offer-impression", ipAddress);
+    await this.abuse.assertEngagementEventAllowed("offer-impression", ipAddress, offerId);
     const storeId = await this.publicApi.activeOfferStoreId(offerId);
     if (!storeId) throw new NotFoundException();
     await this.prisma.analyticsEvent.create({
@@ -51,7 +53,7 @@ export class EngagementService {
     offerId: string,
     ipAddress?: string,
   ): Promise<void> {
-    await this.abuse.assertEngagementEventAllowed("offer-details-open", ipAddress);
+    await this.abuse.assertEngagementEventAllowed("offer-details-open", ipAddress, offerId);
     const offer = await this.publicApi.offerDetail(offerId);
     const storeId = offer.store?.id;
     if (!storeId) throw new NotFoundException();
@@ -64,7 +66,7 @@ export class EngagementService {
     storeId: string,
     ipAddress?: string,
   ): Promise<void> {
-    await this.abuse.assertEngagementEventAllowed("store-details-open", ipAddress);
+    await this.abuse.assertEngagementEventAllowed("store-details-open", ipAddress, storeId);
     await this.publicApi.storeDetail(storeId);
     await this.prisma.analyticsEvent.create({
       data: { eventType: storeDetailsOpen, storeId },
@@ -72,7 +74,7 @@ export class EngagementService {
   }
 
   async recordOfferDirectionsClick(offerId: string, ipAddress?: string) {
-    await this.abuse.assertEngagementEventAllowed("directions-click", ipAddress);
+    await this.abuse.assertEngagementEventAllowed("directions-click", ipAddress, offerId);
     const offer = await this.publicApi.offerDetail(offerId);
     const storeId = offer.store?.id;
     if (!storeId) throw new NotFoundException();
@@ -82,7 +84,7 @@ export class EngagementService {
   }
 
   async recordStoreDirectionsClick(storeId: string, ipAddress?: string) {
-    await this.abuse.assertEngagementEventAllowed("directions-click", ipAddress);
+    await this.abuse.assertEngagementEventAllowed("directions-click", ipAddress, storeId);
     await this.publicApi.storeDetail(storeId);
     await this.prisma.analyticsEvent.create({
       data: { eventType: directionsClick, storeId },
@@ -134,11 +136,18 @@ export class EngagementService {
         where: { storeId: { not: null }, eventType: { in: adminPerformanceEventTypes } },
         _count: { _all: true },
       }),
-      this.prisma.analyticsEvent.findMany({
-        where: { eventType: searchZeroResult },
-        select: { metadata: true },
-        orderBy: { createdAt: "desc" },
-      }),
+      // Counted in the database: loading every zero-result event into memory
+      // grew without limit as searches accumulated.
+      this.prisma.$queryRaw<Array<{ query: string; scope: string; count: number }>>`
+        SELECT metadata->>'query' AS query, metadata->>'scope' AS scope, COUNT(*)::int AS count
+        FROM analytics_events
+        WHERE event_type = ${searchZeroResult}
+          AND jsonb_typeof(metadata) = 'object'
+          AND jsonb_typeof(metadata->'query') = 'string'
+          AND metadata->>'scope' IN ('GENERAL', 'OFFERS', 'STORES')
+        GROUP BY 1, 2
+        ORDER BY count DESC
+        LIMIT ${ZERO_RESULT_CANDIDATES}`,
     ]);
     const totals = new Map(summaryGroups.map((group) => [group.eventType, group._count._all]));
     const storeIds = [...new Set(storeGroups.flatMap((group) => group.storeId ? [group.storeId] : []))];
@@ -162,17 +171,11 @@ export class EngagementService {
       if (group.eventType === directionsClick) metrics.directionsClicks = group._count._all;
       storeMetrics.set(group.storeId, metrics);
     }
-    const zeroCounts = new Map<string, AdminZeroResultSearch>();
-    for (const event of zeroEvents) {
-      const metadata = event.metadata;
-      if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) continue;
-      const item = metadata as Record<string, unknown>;
-      if (typeof item.query !== "string" || !["GENERAL", "OFFERS", "STORES"].includes(String(item.scope))) continue;
-      const key = `${item.scope}:${item.query}`;
-      const result = zeroCounts.get(key) ?? { query: item.query, scope: item.scope as AdminZeroResultSearch["scope"], count: 0 };
-      result.count += 1;
-      zeroCounts.set(key, result);
-    }
+    const zeroResults: AdminZeroResultSearch[] = zeroEvents.map((row) => ({
+      query: row.query,
+      scope: row.scope as AdminZeroResultSearch["scope"],
+      count: Number(row.count),
+    }));
     return {
       summary: {
         offerImpressions: totals.get(offerImpression) ?? 0,
@@ -183,7 +186,7 @@ export class EngagementService {
       stores: [...storeMetrics.entries()]
         .map(([storeId, metrics]) => ({ storeId, storeName: storeNames.get(storeId) ?? "غير متوفر", ...metrics }))
         .sort((a, b) => b.directionsClicks - a.directionsClicks || b.offerDetailsOpens - a.offerDetailsOpens || a.storeName.localeCompare(b.storeName, "ar")),
-      zeroResultSearches: [...zeroCounts.values()]
+      zeroResultSearches: zeroResults
         .sort((a, b) => b.count - a.count || a.query.localeCompare(b.query, "ar"))
         .slice(0, 20),
     };

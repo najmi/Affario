@@ -60,14 +60,11 @@ export class UsersService {
       where: { userId: user.id },
       orderBy: { createdAt: "desc" },
     });
-    const items: unknown[] = [];
-    for (const favorite of favorites) {
-      const offer = await this.publicApi.favoriteOffer(favorite.dealId);
-      if (offer) {
-        items.push(offer);
-      }
-    }
-    return items;
+    // Load saved offers together, not one after another; order is kept.
+    const offers = await Promise.all(
+      favorites.map((favorite) => this.publicApi.favoriteOffer(favorite.dealId)),
+    );
+    return offers.filter((offer) => offer != null);
   }
 
   async addFavoriteOffer(user: AuthPrincipal, offerId: string) {
@@ -95,14 +92,10 @@ export class UsersService {
       where: { userId: user.id },
       orderBy: { createdAt: "desc" },
     });
-    const items: unknown[] = [];
-    for (const favorite of favorites) {
-      const store = await this.publicApi.favoriteStore(favorite.storeId);
-      if (store) {
-        items.push(store);
-      }
-    }
-    return items;
+    const stores = await Promise.all(
+      favorites.map((favorite) => this.publicApi.favoriteStore(favorite.storeId)),
+    );
+    return stores.filter((store) => store != null);
   }
 
   async addFavoriteStore(user: AuthPrincipal, storeId: string) {

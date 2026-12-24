@@ -36,6 +36,14 @@ export type EngagementEventType =
   | "directions-click"
   | "search-zero-result";
 
+const ENGAGEMENT_LIMITS: Record<EngagementEventType, { perIp: number; perEntity: number }> = {
+  "offer-impression": { perIp: 2400, perEntity: 30 },
+  "offer-details-open": { perIp: 600, perEntity: 10 },
+  "store-details-open": { perIp: 600, perEntity: 10 },
+  "directions-click": { perIp: 600, perEntity: 10 },
+  "search-zero-result": { perIp: 100, perEntity: 100 },
+};
+
 @Injectable()
 export class AbuseProtectionService {
   private readonly logger = new Logger(AbuseProtectionService.name);
@@ -139,15 +147,29 @@ export class AbuseProtectionService {
     }
   }
 
+  /**
+   * Two limits per 15 minutes. Per IP, generous: Libyan carriers put many
+   * phones behind one public IP, and a tight per-IP limit dropped real
+   * views. Per IP and offer/store, tight: one person cannot inflate a single
+   * merchant's numbers. Search events have no entity and keep one limit.
+   */
   async assertEngagementEventAllowed(
     eventType: EngagementEventType,
     ipAddress?: string,
+    entityId?: string,
   ): Promise<void> {
-    const limit =
-      eventType === "search-zero-result" ? 20 : eventType === "offer-impression" ? 240 : 60;
+    const ip = ipAddress ?? "unknown";
+    const limits = ENGAGEMENT_LIMITS[eventType];
+    if (entityId) {
+      await this.assertRollingLimit(
+        `engagement:${eventType}:ip:${ip}:entity:${entityId}`,
+        limits.perEntity,
+        15 * MINUTE,
+      );
+    }
     await this.assertRollingLimit(
-      `engagement:${eventType}:ip:${ipAddress ?? "unknown"}`,
-      limit,
+      `engagement:${eventType}:ip:${ip}`,
+      limits.perIp,
       15 * MINUTE,
     );
   }
