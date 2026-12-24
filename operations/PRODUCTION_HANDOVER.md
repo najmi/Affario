@@ -104,7 +104,10 @@ release; com.example remains a blocker. Configure ignored android/key.properties
 or AFFARIO_RELEASE_STORE_FILE/STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD. Keep a secure
 recoverable owner-held upload key. Build using the approved HTTPS
 AFFARIO_API_BASE_URL and AFFARIO_MERCHANT_PANEL_URL via --dart-define, with a unique
-version/build number. Also pass the owner-approved HTTPS AFFARIO_PUBLIC_APP_URL (the
+version/build number. Optional menu links: AFFARIO_SUPPORT_URL (https://wa.me/…,
+mailto: or web; shows "تواصل معنا") and AFFARIO_POLICIES_URL (terms and privacy
+policy, which the stores require; shows "الشروط والسياسات"). Each item is hidden
+until its link is set. Also pass the owner-approved HTTPS AFFARIO_PUBLIC_APP_URL (the
 app's download or landing page): shared offers, stores and "share Affario" add this
 link, and without it shares go out as text only. Validate release on physical
 Android devices.

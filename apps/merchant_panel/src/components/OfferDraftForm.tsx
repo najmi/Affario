@@ -574,13 +574,6 @@ export function OfferDraftForm({ offerId }: { offerId?: string }) {
                 >
                   العودة إلى قائمة العروض
                 </button>
-                <button
-                  className="secondary-button compact-action"
-                  type="button"
-                  onClick={() => router.push("/dashboard")}
-                >
-                  العودة للرئيسية
-                </button>
               </div>
             </section>
           ) : null}

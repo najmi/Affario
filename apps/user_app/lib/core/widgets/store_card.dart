@@ -4,6 +4,7 @@ import '../../app/theme/app_colors.dart';
 import '../mock_data/mock_models.dart';
 import '../utils/distance_formatter.dart';
 import 'store_logo_avatar.dart';
+import '../utils/arabic_count.dart';
 
 class StoreCard extends StatelessWidget {
   const StoreCard({
@@ -144,8 +145,10 @@ String _storeMeta(MockStore store) {
   final parts = [
     store.category,
     store.area,
-    store.branches > 1 ? '${store.branches} فروع' : null,
-    store.activeOfferCount > 0 ? '${store.activeOfferCount} عروض نشطة' : null,
+    store.branches > 1 ? arabicCount(store.branches, branchCountForms) : null,
+    store.activeOfferCount > 0
+        ? arabicCount(store.activeOfferCount, activeOfferCountForms)
+        : null,
   ].whereType<String>().where((part) => part.trim().isNotEmpty).toList();
   if (parts.isEmpty) return 'بيانات المتجر غير مكتملة';
   return parts.join(' • ');

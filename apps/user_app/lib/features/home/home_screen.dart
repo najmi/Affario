@@ -9,12 +9,14 @@ import '../../core/api/api_client.dart';
 import '../../core/api/public_api_models.dart'
     show
         Category,
+        PublicFacetOption,
         PaginatedResult,
         PublicArea,
         PublicCity,
         PublicLocationCatalog,
         PublicOffer,
         PublicStoreSummary;
+import '../../core/widgets/smart_facet_picker_sheet.dart';
 import '../../core/api/public_api_service.dart';
 import '../../core/api/public_browsing_adapters.dart';
 import '../../core/models/category_display_config.dart';
@@ -44,6 +46,7 @@ import '../stores/store_details_screen.dart';
 import '../menu/followed_stores_screen.dart';
 import '../menu/recently_viewed_screen.dart';
 import 'home_category_icon.dart';
+import '../../core/utils/arabic_count.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -400,6 +403,41 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _refreshing = false;
       });
     }
+  }
+
+  /// "عرض كل الفئات" opens the full list: the strip shows only a few
+  /// categories at a time, and the link used to just reset to "All".
+  Future<void> _openAllCategoriesSheet(List<_HomeCategoryItem> items) async {
+    if (items.isEmpty) return;
+    final options = [
+      for (final item in items.skip(1))
+        if (item.backendCategoryId != null)
+          PublicFacetOption(
+            id: item.key,
+            name: item.category.name,
+            count: item.category.activeOffersCount ?? 0,
+          ),
+    ];
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SmartFacetPickerSheet(
+        title: '\u0627\u062e\u062a\u0631 \u0627\u0644\u0641\u0626\u0629',
+        allLabel: '\u0643\u0644 \u0627\u0644\u0641\u0626\u0627\u062a',
+        allCount: items.first.category.activeOffersCount ?? 0,
+        options: options,
+        selectedId: _selectedCategoryKey,
+        icon: Icons.category_outlined,
+        onSelect: (option) {
+          Navigator.of(sheetContext).pop();
+          _selectCategory(items.firstWhere((item) => item.key == option.id));
+        },
+        onClear: () {
+          Navigator.of(sheetContext).pop();
+          _selectAllCategories();
+        },
+      ),
+    );
   }
 
   Future<void> _selectAllCategories() async {
@@ -1156,7 +1194,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   children: [
                     const Spacer(),
                     TextButton(
-                      onPressed: _selectAllCategories,
+                      onPressed: () => _openAllCategoriesSheet(categoryItems),
                       style: TextButton.styleFrom(
                         minimumSize: Size.zero,
                         padding: const EdgeInsets.symmetric(
@@ -2403,13 +2441,15 @@ class _HomeStoreCard extends StatelessWidget {
                               if (store.activeOfferCount > 0)
                                 _StoreCardMetadata(
                                   icon: Icons.local_offer_outlined,
-                                  label: '${store.activeOfferCount} عروض',
+                                  label: arabicCount(
+                                      store.activeOfferCount, offerCountForms),
                                   color: AppColors.red,
                                 ),
                               if (store.branches > 1)
                                 _StoreCardMetadata(
                                   icon: Icons.account_tree_outlined,
-                                  label: '${store.branches} فروع',
+                                  label: arabicCount(
+                                      store.branches, branchCountForms),
                                   color: AppColors.muted,
                                 ),
                             ],

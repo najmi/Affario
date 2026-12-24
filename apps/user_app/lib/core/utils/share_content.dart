@@ -1,4 +1,5 @@
 import '../mock_data/mock_models.dart';
+import 'arabic_count.dart';
 
 class ShareContent {
   const ShareContent({
@@ -108,9 +109,7 @@ void _appendPublicUrl(List<String> lines, String? link) {
 }
 
 String _activeOffersLabel(int count) {
-  if (count == 1) return 'لديه عرض واحد حالياً';
-  if (count == 2) return 'لديه عرضان حالياً';
-  return 'لديه $count عروض حالياً';
+  return 'لديه ${arabicCount(count, offerCountForms)} حالياً';
 }
 
 String? _firstNonEmpty(Iterable<String?> values) {

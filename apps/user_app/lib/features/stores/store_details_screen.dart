@@ -25,6 +25,7 @@ import '../../core/widgets/follow_store_button.dart';
 import '../../core/widgets/responsive_details_action_grid.dart';
 import '../../core/widgets/share_options_sheet.dart';
 import '../deals/deal_details_sheet.dart';
+import '../../core/utils/arabic_count.dart';
 
 class StoreDetailsScreen extends StatefulWidget {
   const StoreDetailsScreen({
@@ -245,7 +246,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  '${_store.category} \u2022 ${_store.area} \u2022 ${_store.branches} \u0641\u0631\u0648\u0639',
+                  '${_store.category} \u2022 ${_store.area} \u2022 ${arabicCount(_store.branches, branchCountForms)}',
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,

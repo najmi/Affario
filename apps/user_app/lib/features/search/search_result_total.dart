@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/utils/arabic_count.dart';
 
 class SearchResultTotal extends StatelessWidget {
   const SearchResultTotal(
@@ -20,10 +21,8 @@ class SearchResultTotal extends StatelessWidget {
 class SearchArabicCountFormatter {
   const SearchArabicCountFormatter._();
 
-  static String offers(int count) =>
-      '$count ${count == 1 ? '\u0639\u0631\u0636' : '\u0639\u0631\u0648\u0636'}';
-  static String stores(int count) =>
-      '$count ${count == 1 ? '\u0645\u062a\u062c\u0631' : '\u0645\u062a\u0627\u062c\u0631'}';
+  static String offers(int count) => arabicCount(count, offerCountForms);
+  static String stores(int count) => arabicCount(count, storeCountForms);
 }
 
 class SearchQueryResultSummary extends StatelessWidget {

@@ -186,7 +186,7 @@ class _OtpScreenState extends State<OtpScreen> {
           Text(
             args == null
                 ? '\u062a\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0637\u0644\u0628 \u0627\u0644\u062a\u062d\u0642\u0642'
-                : '\u0623\u0631\u0633\u0644\u0646\u0627 \u0631\u0645\u0632\u0627\u064b \u0625\u0644\u0649 \u0631\u0642\u0645\u0643 ${args.phone}',
+                : '\u0623\u0631\u0633\u0644\u0646\u0627 \u0631\u0645\u0632\u0627\u064b \u0625\u0644\u0649 \u0631\u0642\u0645\u0643 \u2066${args.phone}\u2069',
           ),
           const SizedBox(height: 18),
           TextField(
