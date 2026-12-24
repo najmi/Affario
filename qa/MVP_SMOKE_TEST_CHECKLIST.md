@@ -66,4 +66,4 @@ Confirm these do not appear publicly:
 
 ## Known Pending Item
 
-- [ ] Merchant Panel mobile login/access from phone remains pending and should be tested/fixed in a separate sprint.
+- [ ] Merchant Panel login from a phone on the same Wi-Fi (`http://<PC_IP>:3001`): fixed in code, confirm on a real phone.

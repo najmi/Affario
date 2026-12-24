@@ -4,7 +4,7 @@
 
 WORKING on PC local development for accepted MVP merchant offer management flows.
 
-Known limitation: Merchant Panel mobile login/access from phone did not work during founder testing. Use PC Merchant Panel for now; fix mobile access/login in a separate sprint.
+Phone access: login from a phone at `http://<PC_IP>:3001` was blank because Next.js dev mode blocked its scripts for non-localhost addresses. Fixed by allowing private Wi-Fi addresses in `allowedDevOrigins` (dev server only); confirm once on a real phone.
 
 ## Login And Session
 
@@ -67,5 +67,5 @@ Accepted:
 
 - ACCEPTED WITH UX NOTE: post-submit return/sticky navigation can be improved later.
 - ACCEPTED WITH UX NOTE: rejected save success next action can be refined later.
-- FUTURE SPRINT: Merchant Panel mobile login/access from phone.
+- Confirm Merchant Panel phone login on a real phone (fix is in place).
 - FUTURE SPRINT: production deployment/domain configuration.
