@@ -48,6 +48,7 @@ const ids = {
     "+218917280004",
     "+218917280005",
     "+218917280006",
+    "+218917280007",
   ],
   storeRequestName: "affario-e2e-728 suggested store",
 };

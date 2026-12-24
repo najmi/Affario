@@ -92,6 +92,32 @@ class AuthSession extends ChangeNotifier {
     await clear();
   }
 
+  /// Deletes the account on the server, then signs out on this device.
+  /// Returns false and keeps the user signed in if the server refuses.
+  Future<bool> deleteAccount() async {
+    await restore();
+    final accessToken = _accessToken;
+    if (accessToken == null || accessToken.isEmpty) {
+      return false;
+    }
+    try {
+      await _api.deleteAccount(accessToken);
+    } on ApiException catch (error) {
+      if (error.statusCode != 401 || !await _refreshTokens()) {
+        return false;
+      }
+      try {
+        await _api.deleteAccount(_accessToken!);
+      } catch (_) {
+        return false;
+      }
+    } catch (_) {
+      return false;
+    }
+    await clear();
+    return true;
+  }
+
   Future<void> clear() async {
     _accessToken = null;
     _refreshToken = null;

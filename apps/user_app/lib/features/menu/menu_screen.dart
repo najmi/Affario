@@ -73,6 +73,7 @@ class MenuScreen extends StatelessWidget {
               '\u0627\u0644\u0634\u0631\u0648\u0637 \u0648\u0627\u0644\u0633\u064a\u0627\u0633\u0627\u062a',
           onTap: () => _showComingSoon(context),
         ),
+        const _DeleteAccountTile(),
       ],
     );
   }
@@ -188,6 +189,71 @@ class _AccountCard extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Shown only when signed in. App stores require apps with sign-up to let
+/// people delete their account from inside the app.
+class _DeleteAccountTile extends StatelessWidget {
+  const _DeleteAccountTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: AuthSession.instance,
+      builder: (context, _) {
+        if (!AuthSession.instance.isAuthenticated) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: ListTile(
+            leading: const Icon(Icons.delete_outline, color: AppColors.red),
+            title: const Text(
+              'حذف الحساب',
+              style: TextStyle(color: AppColors.red),
+            ),
+            onTap: () => _confirmAndDelete(context),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmAndDelete(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف حسابك نهائياً؟'),
+        content: const Text(
+          'سيتم حذف حسابك ورقم هاتفك ومفضلاتك والمتاجر التي تتابعها. '
+          'لا يمكن التراجع عن ذلك، ويمكنك التسجيل من جديد بنفس الرقم لاحقاً.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppColors.red),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('حذف الحساب'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    final deleted = await AuthSession.instance.deleteAccount();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          deleted ? 'تم حذف حسابك.' : 'تعذّر حذف الحساب الآن. حاول مرة أخرى.',
+        ),
+      ),
     );
   }
 }
