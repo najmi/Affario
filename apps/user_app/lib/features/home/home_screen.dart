@@ -47,6 +47,8 @@ import '../menu/followed_stores_screen.dart';
 import '../menu/recently_viewed_screen.dart';
 import 'home_category_icon.dart';
 import '../../core/utils/arabic_count.dart';
+import '../../core/state/alerts_controller.dart';
+import '../alerts/alerts_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -135,7 +137,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _nearbyRequestGeneration = 0;
   bool _locationScreenOpen = false;
   bool _bannerAssetsPrecached = false;
-  bool _notificationSnackBarVisible = false;
   bool _nearbyActive = false;
   final _locationSettingsRetry = LocationSettingsNearbyRetryController();
   UserLocationPosition? _nearbyPosition;
@@ -857,15 +858,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  void _showNoNotificationsMessage() {
-    if (_notificationSnackBarVisible) return;
-    _notificationSnackBarVisible = true;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(
-          const SnackBar(content: Text('لا توجد إشعارات حاليًا')),
-        )
-        .closed
-        .whenComplete(() => _notificationSnackBarVisible = false);
+  void _openAlerts() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const AlertsScreen()),
+    );
   }
 
   void _handleBannerAction(_BannerAction action) {
@@ -1160,7 +1156,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               builder: (context, _) => _HomeHeader(
                 location: _cityState.area ?? 'كل المناطق',
                 onLocationTap: _pickHomeLocation,
-                onNotificationsTap: _showNoNotificationsMessage,
+                onNotificationsTap: _openAlerts,
                 nearbyActive: _isNearbyActive,
                 locationResolving: _locationResolving,
                 onNearbyTap: _locationResolving ? null : _toggleNearby,
@@ -2650,10 +2646,50 @@ class _HomeHeader extends StatelessWidget {
         textDirection: TextDirection.rtl,
         child: Row(
           children: [
-            _SoftIconButton(
-              icon: Icons.notifications_none_rounded,
-              tooltip: '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a',
-              onPressed: onNotificationsTap,
+            AnimatedBuilder(
+              animation: AlertsController.instance,
+              builder: (context, _) {
+                final unread = AlertsController.instance.unreadCount;
+                return Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    _SoftIconButton(
+                      icon: unread > 0
+                          ? Icons.notifications_active_outlined
+                          : Icons.notifications_none_rounded,
+                      tooltip: unread > 0
+                          ? 'التنبيهات، $unread غير مقروءة'
+                          : 'التنبيهات',
+                      onPressed: onNotificationsTap,
+                    ),
+                    if (unread > 0)
+                      PositionedDirectional(
+                        top: -2,
+                        end: -2,
+                        child: Container(
+                          key: const ValueKey('home-alerts-badge'),
+                          constraints:
+                              const BoxConstraints(minWidth: 18, minHeight: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.red,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: Colors.white, width: 1.5),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            unread > 9 ? '9+' : '$unread',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
             const SizedBox(width: 6),
             Expanded(

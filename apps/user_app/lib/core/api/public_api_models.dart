@@ -407,6 +407,7 @@ class PublicStore {
     this.openingHours,
     this.branches = const [],
     this.offers = const [],
+    this.shareUrl,
   });
 
   factory PublicStore.fromJson(Object? json) {
@@ -436,6 +437,7 @@ class PublicStore {
       whatsapp: _string(value['whatsapp']),
       instagramUrl: _string(value['instagramUrl']),
       facebookUrl: _string(value['facebookUrl']),
+      shareUrl: _string(value['shareUrl']),
       openingHours: value['openingHours'],
       branches:
           _list(value['branches']).map(Branch.fromJson).toList(growable: false),
@@ -447,6 +449,7 @@ class PublicStore {
 
   final String id;
   final String nameAr;
+  final String? shareUrl;
   final String? logoImageId;
   final String? logoImageUrl;
   final String? logoThumbnailUrl;

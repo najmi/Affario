@@ -1,0 +1,7 @@
+
+## Customer alerts and shared offer pages (December 2026)
+
+- **Alerts.** Every 15 minutes the backend creates in-app alerts for signed-in users: a new live offer from a store they follow (offers created in the last 3 days, so switching it on does not flood anyone), and a saved offer that ends tomorrow. Each alert is created once per person and offer; alerts older than 60 days are removed. Several server instances can run it safely (database lock). Turn off with `AFFARIO_ALERTS_JOB=off`.
+- **App.** The home bell shows the unread count and opens «التنبيهات»; the menu has the same entry. Following a store from its page now also saves the follow to the signed-in account (and stores followed before signing in are sent after sign-in), so follows produce alerts.
+- **Phone notifications.** Android already shows a local reminder before a saved offer ends. Sending phone notifications for new offers needs Firebase Cloud Messaging (a Firebase project, its service account, and `google-services.json`/`GoogleService-Info.plist` in the app). Until then alerts appear inside the app.
+- **Shared pages.** With `AFFARIO_PUBLIC_SHARE_BASE_URL` set, offer and store links become `https://<api-host>/share/offers/<id>` and `/share/stores/<id>`: small public pages with Open Graph tags, so WhatsApp, Facebook and Telegram show a preview card with the offer picture and the Affario name. Without the variable, links stay relative and the app leaves them out of shared text, as before. Set `AFFARIO_PUBLIC_APP_URL` for the download button.
