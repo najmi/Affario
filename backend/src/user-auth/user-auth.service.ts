@@ -27,7 +27,7 @@ const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const OTP_PHONE_HOURLY_LIMIT = 3;
 const OTP_PHONE_DAILY_LIMIT = 5;
-const OTP_GLOBAL_DAILY_LIMIT = 500;
+const OTP_GLOBAL_DAILY_LIMIT = 3000;
 const DEFAULT_OTP_CHANNEL: OtpChannel = 'whatsapp';
 const DEFAULT_OTP_REASON: OtpReason = 'profile';
 
@@ -320,7 +320,7 @@ export class UserAuthService {
 
   private otpIpHourlyLimit(): number {
     const configured = this.config.get<number>('security.otpIpHourlyLimit');
-    return configured && configured > 0 ? configured : 10;
+    return configured && configured > 0 ? configured : 200;
   }
 
   private otpGlobalDailyLimit(): number {

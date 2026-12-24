@@ -94,7 +94,27 @@ export function clearSessionCookies(response: NextResponse): void {
 }
 
 /** Exchanges a refresh token for new tokens; null if the backend refuses it. */
-export async function refreshTokens(
+// The backend accepts each refresh token once. A page that fires several
+// requests as its access token expires would otherwise send several
+// refreshes, and all but one would fail. Requests on this server share one
+// refresh per token, and keep its result briefly for requests just behind.
+const refreshesInFlight = new Map<string, Promise<Tokens | null>>();
+const REFRESH_SHARE_MS = 5_000;
+
+export function refreshTokens(
+  request: NextRequest,
+  refreshToken: string,
+): Promise<Tokens | null> {
+  const pending = refreshesInFlight.get(refreshToken);
+  if (pending) return pending;
+  const refresh = requestRefresh(request, refreshToken).finally(() => {
+    setTimeout(() => refreshesInFlight.delete(refreshToken), REFRESH_SHARE_MS);
+  });
+  refreshesInFlight.set(refreshToken, refresh);
+  return refresh;
+}
+
+async function requestRefresh(
   request: NextRequest,
   refreshToken: string,
 ): Promise<Tokens | null> {

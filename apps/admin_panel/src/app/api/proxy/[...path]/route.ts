@@ -67,8 +67,13 @@ async function proxy(request: NextRequest, context: Context): Promise<NextRespon
     status: upstream.status,
     headers,
   });
+  // A failed refresh leaves the cookies alone: another request may have just
+  // rotated them, and clearing here would sign the user out. Cookies are
+  // cleared only when there was nothing to refresh with.
   if (refreshed) setSessionCookies(response, refreshed);
-  else if (upstream.status === 401) clearSessionCookies(response);
+  else if (upstream.status === 401 && !request.cookies.get(REFRESH_COOKIE)?.value) {
+    clearSessionCookies(response);
+  }
   return response;
 }
 
