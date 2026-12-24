@@ -6,12 +6,16 @@ import '../utils/share_content.dart';
 
 const _configuredAppShareUrl = String.fromEnvironment('AFFARIO_PUBLIC_APP_URL');
 
+// Offers and stores without their own public link fall back to the app link.
 void showShareDealSheet(BuildContext context, MockDeal deal) {
-  _share(context, offerShareContent(deal));
+  _share(context, offerShareContent(deal, fallbackUrl: _configuredAppShareUrl));
 }
 
 void showShareStoreSheet(BuildContext context, MockStore store) {
-  _share(context, storeShareContent(store));
+  _share(
+    context,
+    storeShareContent(store, fallbackUrl: _configuredAppShareUrl),
+  );
 }
 
 void showShareAffarioSheet(BuildContext context) {

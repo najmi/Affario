@@ -2,12 +2,35 @@ import 'reflect-metadata';
 import { validate } from "class-validator";
 import { plainToInstance } from "class-transformer";
 import { SuggestStoreDto } from "../src/users/dto/users.dto";
+import { AdminOfferReasonDto } from "../src/admin/offers/dto/admin-offer.dto";
 import {
   PublicOffersQueryDto,
   PublicStoresQueryDto,
 } from "../src/public-api/dto/public-query.dto";
 
 describe("validation rules", () => {
+  it.each([undefined, "", "   ", "  a  "])(
+    "rejects a missing, blank or too-short offer review reason (%p)",
+    async (reason) => {
+      const dto = plainToInstance(AdminOfferReasonDto, { reason });
+
+      const errors = await validate(dto);
+
+      expect(errors.some((error) => error.property === "reason")).toBe(true);
+    },
+  );
+
+  it("accepts an offer review reason and trims its spaces", async () => {
+    const dto = plainToInstance(AdminOfferReasonDto, {
+      reason: "  الصورة غير واضحة  ",
+    });
+
+    const errors = await validate(dto);
+
+    expect(errors).toHaveLength(0);
+    expect(dto.reason).toBe("الصورة غير واضحة");
+  });
+
   it("rejects an overlong store suggestion name", async () => {
     const dto = plainToInstance(SuggestStoreDto, {
       storeName: "x".repeat(121),

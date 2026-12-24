@@ -133,8 +133,8 @@ void main() {
     expect(
       find.descendant(
         of: normalMainRow,
-        matching: find.text(
-            '\u064a\u0646\u062a\u0647\u064a \u0644\u0627\u062d\u0642\u0627\u064b'),
+        // Fixture offers end on 2099-12-31, past the 30-day countdown.
+        matching: find.text('ينتهي في 31 ديسمبر 2099'),
       ),
       findsOneWidget,
     );
@@ -185,8 +185,8 @@ void main() {
         of: find.byKey(
           const ValueKey('home-main-offer-nearby-retained-offer'),
         ),
-        matching: find.text(
-            '\u064a\u0646\u062a\u0647\u064a \u0644\u0627\u062d\u0642\u0627\u064b'),
+        // Fixture offers end on 2099-12-31, past the 30-day countdown.
+        matching: find.text('ينتهي في 31 ديسمبر 2099'),
       ),
       findsOneWidget,
     );

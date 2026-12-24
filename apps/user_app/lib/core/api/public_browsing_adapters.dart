@@ -235,8 +235,26 @@ String offerExpiryLabel(String? endDate, {DateTime? now}) {
     return '\u064a\u0646\u062a\u0647\u064a \u0627\u0644\u064a\u0648\u0645';
   if (days == 1)
     return '\u064a\u0646\u062a\u0647\u064a \u063a\u062f\u0627\u064b';
-  if (days <= 30) {
-    return '\u064a\u0646\u062a\u0647\u064a \u062e\u0644\u0627\u0644 $days \u0623\u064a\u0627\u0645';
-  }
-  return '\u064a\u0646\u062a\u0647\u064a \u0644\u0627\u062d\u0642\u0627\u064b';
+  if (days == 2) return 'ينتهي خلال يومين';
+  if (days <= 10) return 'ينتهي خلال $days أيام';
+  if (days <= 30) return 'ينتهي خلال $days يوماً';
+  return '$offerExpiryDatePrefix${endDay.day} ${arabicMonthNames[endDay.month - 1]} ${endDay.year}';
 }
+
+/// Start of the expiry label for offers ending more than 30 days from now.
+const offerExpiryDatePrefix = 'ينتهي في ';
+
+const arabicMonthNames = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];

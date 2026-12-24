@@ -20,6 +20,15 @@ class OfferAreaResolver {
       offer.branch?.address,
       offer.store?.address,
     ]);
+    // A store-wide offer has no single branch, so with no address the honest
+    // label is "all branches" rather than "location not set".
+    if (offer.scope == 'store' &&
+        safeOfferLocationText(address) == _unknownLocation) {
+      return const ResolvedOfferArea(
+        displayLocation: storeWideOfferLocation,
+        fullLocation: storeWideOfferLocation,
+      );
+    }
     return ResolvedOfferArea(
       displayLocation: compactOfferLocationText(address),
       fullLocation: safeOfferLocationText(address),
@@ -82,6 +91,7 @@ String compactOfferLocationText(String? value) {
 }
 
 const _unknownLocation = 'الموقع غير محدد';
+const storeWideOfferLocation = 'كل فروع المتجر';
 
 String safeOfferLocationText(String? value) {
   final text = value?.trim() ?? '';
