@@ -48,7 +48,7 @@ describe('public offer primary sort dispatch', () => {
     const sortableService = new PublicApiService(
       { deal: { count: jest.fn().mockResolvedValue(3), findMany } } as never,
       {
-        markExpiredOffers: jest.fn().mockResolvedValue(undefined),
+        markExpiredOffers: jest.fn().mockResolvedValue(undefined), markExpiredOffersForPublicRead: jest.fn().mockResolvedValue(undefined),
         publishableWhere: jest.fn().mockResolvedValue({ status: 'active' }),
       } as never,
       {} as never,

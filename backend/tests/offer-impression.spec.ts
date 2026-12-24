@@ -111,7 +111,7 @@ describe("lightweight offer impression eligibility", () => {
     const publishing = {
       publishingDate: jest.fn().mockReturnValue("2026-11-12"),
       publishableWhere: jest.fn(),
-      markExpiredOffers: jest.fn(),
+      markExpiredOffers: jest.fn(), markExpiredOffersForPublicRead: jest.fn(),
     };
     const media = {
       storeMediaUrls: jest.fn(),
@@ -164,6 +164,7 @@ describe("lightweight offer impression eligibility", () => {
     expect(publishing.publishingDate).toHaveBeenCalledWith(now);
     expect(publishing.publishableWhere).not.toHaveBeenCalled();
     expect(publishing.markExpiredOffers).not.toHaveBeenCalled();
+    expect(publishing.markExpiredOffersForPublicRead).not.toHaveBeenCalled();
     expect(media.storeMediaUrls).not.toHaveBeenCalled();
     expect(media.storeMediaUrlsBatch).not.toHaveBeenCalled();
   });

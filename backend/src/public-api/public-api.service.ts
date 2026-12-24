@@ -60,7 +60,7 @@ export class PublicApiService {
   // Coordinates are validated by the DTO but not yet used to limit by distance:
   // this lists categories that have geo-located active branches anywhere.
   async nearbyCategoryFacets(_query: PublicNearbyCategoryFacetsQueryDto) {
-    await this.publishing.markExpiredOffers();
+    await this.publishing.markExpiredOffersForPublicRead();
     const today = new Date();
     const date = new Date(
       Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
@@ -232,7 +232,7 @@ export class PublicApiService {
   }
 
   async locations() {
-    await this.publishing.markExpiredOffers();
+    await this.publishing.markExpiredOffersForPublicRead();
     const [cities, areas, locationCounts] = await Promise.all([
       this.prisma.city.findMany({
         where: { status: "active" },
@@ -323,7 +323,7 @@ export class PublicApiService {
 
   async home(query: PublicLocationQueryDto) {
     await this.assertLocation(query);
-    await this.publishing.markExpiredOffers();
+    await this.publishing.markExpiredOffersForPublicRead();
     const baseWhere = await this.publishing.publishableWhere();
     const locationWhere = await this.offerLocationWhere(query);
     const where = this.andWhere(baseWhere, locationWhere);
@@ -410,7 +410,7 @@ export class PublicApiService {
     if (query.subcategoryId) {
       throw new BadRequestException();
     }
-    await this.publishing.markExpiredOffers();
+    await this.publishing.markExpiredOffersForPublicRead();
     const baseWhere = await this.publishing.publishableWhere();
     const filterWhere = await this.offerFilters(query);
     const todayWhere = this.todayWhere(query);
@@ -713,7 +713,7 @@ export class PublicApiService {
   }
 
   async offerDetail(id: string) {
-    await this.publishing.markExpiredOffers();
+    await this.publishing.markExpiredOffersForPublicRead();
     const publishableWhere = await this.publishing.publishableWhere();
     const { status: _activeStatus, ...pausedDetailEligibility } =
       publishableWhere;
@@ -754,7 +754,7 @@ export class PublicApiService {
   }
 
   async favoriteOffer(id: string) {
-    await this.publishing.markExpiredOffers();
+    await this.publishing.markExpiredOffersForPublicRead();
     const deal = await this.prisma.deal.findUnique({ where: { id } });
     if (!deal) return null;
 
@@ -775,7 +775,7 @@ export class PublicApiService {
 
   async listStores(query: PublicStoresQueryDto) {
     await this.assertLocation(query);
-    await this.publishing.markExpiredOffers();
+    await this.publishing.markExpiredOffersForPublicRead();
     const searchTerms = this.searchTerms(query.q);
     const categoryIds = searchTerms.length
       ? await this.matchingCategoryIds(searchTerms)
@@ -985,7 +985,7 @@ export class PublicApiService {
   }
 
   async storeDetail(id: string) {
-    await this.publishing.markExpiredOffers();
+    await this.publishing.markExpiredOffersForPublicRead();
     const store = await this.prisma.store.findFirst({
       where: { id, status: "active" },
     });
@@ -1033,7 +1033,7 @@ export class PublicApiService {
   }
 
   async favoriteStore(id: string) {
-    await this.publishing.markExpiredOffers();
+    await this.publishing.markExpiredOffersForPublicRead();
     const store = await this.prisma.store.findUnique({ where: { id } });
     if (!store) return null;
     if (store.status === "active") {

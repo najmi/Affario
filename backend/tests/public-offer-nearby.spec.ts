@@ -48,7 +48,7 @@ function createService() {
       $queryRaw: queryRaw,
     } as never,
     {
-      markExpiredOffers: jest.fn().mockResolvedValue(undefined),
+      markExpiredOffers: jest.fn().mockResolvedValue(undefined), markExpiredOffersForPublicRead: jest.fn().mockResolvedValue(undefined),
       publishableWhere: jest.fn().mockResolvedValue({}),
     } as never,
     {} as never,
