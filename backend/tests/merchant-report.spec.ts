@@ -207,7 +207,7 @@ describe("EngagementService contact taps", () => {
 
     await service.recordOfferContactClick("offer-a", "WHATSAPP", "10.0.0.1");
 
-    expect(abuse.assertEngagementEventAllowed).toHaveBeenCalledWith("contact-click", "10.0.0.1", "offer-a");
+    expect(abuse.assertEngagementEventAllowed).toHaveBeenCalledWith("contact-click", "10.0.0.1", "offer-a", undefined);
     expect(analyticsEvent.create).toHaveBeenCalledWith({
       data: { eventType: "WHATSAPP_CLICK", dealId: "offer-a", storeId: "store-a" },
     });

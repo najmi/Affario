@@ -42,6 +42,7 @@ describe("EngagementService", () => {
       "offer-details-open",
       "127.0.0.1",
       "offer-a",
+      undefined,
     );
   });
 
@@ -57,6 +58,7 @@ describe("EngagementService", () => {
       "store-details-open",
       undefined,
       "store-a",
+      undefined,
     );
   });
 
@@ -97,6 +99,8 @@ describe("EngagementService", () => {
     });
     expect(abuse.assertEngagementEventAllowed).toHaveBeenCalledWith(
       "search-zero-result",
+      undefined,
+      undefined,
       undefined,
     );
     analyticsEvent.create.mockClear();

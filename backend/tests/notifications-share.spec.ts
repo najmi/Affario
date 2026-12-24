@@ -272,7 +272,6 @@ describe("share links and pages", () => {
       imageUrl: null,
       canonicalUrl: null,
       appUrl: null,
-      deepLink: null,
     });
 
     expect(html).not.toContain("<script>");
@@ -289,11 +288,10 @@ describe("share links and pages", () => {
       imageUrl: "https://api.affario.ly/uploads/a.jpg",
       canonicalUrl: "https://api.affario.ly/share/offers/o1",
       appUrl: "https://affario.ly",
-      deepLink: "affario://offers/o1",
     });
 
     expect(html).toContain('<meta property="og:image" content="https://api.affario.ly/uploads/a.jpg">');
-    expect(html).toContain('href="affario://offers/o1"');
+    expect(html).not.toContain("affario://");
     expect(html).toContain('href="https://affario.ly"');
   });
 

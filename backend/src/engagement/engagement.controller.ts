@@ -5,6 +5,11 @@ import { Public } from "../common/decorators/public.decorator";
 import { RequestWithContext } from "../common/types/request-with-context";
 import { ContactChannel, EngagementService } from "./engagement.service";
 
+/** The app's random per-launch id, used only for rate limits. */
+function sessionOf(request: RequestWithContext): string | undefined {
+  return request.header("x-affario-session") ?? undefined;
+}
+
 class ContactClickDto {
   @IsIn(["WHATSAPP", "CALL", "SHARE"])
   channel!: ContactChannel;
@@ -32,7 +37,7 @@ export class EngagementController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() request: RequestWithContext,
   ) {
-    await this.engagement.recordOfferImpression(id, request.ip);
+    await this.engagement.recordOfferImpression(id, request.ip, sessionOf(request));
     return this.envelope(request);
   }
 
@@ -42,7 +47,7 @@ export class EngagementController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() request: RequestWithContext,
   ) {
-    await this.engagement.recordOfferDetailsOpen(id, request.ip);
+    await this.engagement.recordOfferDetailsOpen(id, request.ip, sessionOf(request));
     return this.envelope(request);
   }
 
@@ -52,7 +57,7 @@ export class EngagementController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() request: RequestWithContext,
   ) {
-    await this.engagement.recordStoreDetailsOpen(id, request.ip);
+    await this.engagement.recordStoreDetailsOpen(id, request.ip, sessionOf(request));
     return this.envelope(request);
   }
 
@@ -61,7 +66,7 @@ export class EngagementController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() request: RequestWithContext,
   ) {
-    await this.engagement.recordOfferDirectionsClick(id, request.ip);
+    await this.engagement.recordOfferDirectionsClick(id, request.ip, sessionOf(request));
     return this.envelope(request);
   }
 
@@ -70,7 +75,7 @@ export class EngagementController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Req() request: RequestWithContext,
   ) {
-    await this.engagement.recordStoreDirectionsClick(id, request.ip);
+    await this.engagement.recordStoreDirectionsClick(id, request.ip, sessionOf(request));
     return this.envelope(request);
   }
 
@@ -81,7 +86,7 @@ export class EngagementController {
     @Body() body: ContactClickDto,
     @Req() request: RequestWithContext,
   ) {
-    await this.engagement.recordOfferContactClick(id, body.channel, request.ip);
+    await this.engagement.recordOfferContactClick(id, body.channel, request.ip, sessionOf(request));
     return this.envelope(request);
   }
 
@@ -92,7 +97,7 @@ export class EngagementController {
     @Body() body: ContactClickDto,
     @Req() request: RequestWithContext,
   ) {
-    await this.engagement.recordStoreContactClick(id, body.channel, request.ip);
+    await this.engagement.recordStoreContactClick(id, body.channel, request.ip, sessionOf(request));
     return this.envelope(request);
   }
 
@@ -104,8 +109,7 @@ export class EngagementController {
     await this.engagement.recordSearchZeroResult(
       body.query,
       body.scope,
-      request.ip,
-    );
+      request.ip, sessionOf(request));
     return this.envelope(request);
   }
 

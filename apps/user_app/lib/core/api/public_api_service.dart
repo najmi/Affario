@@ -191,6 +191,22 @@ class PublicApiService {
     );
   }
 
+  /// Sends a customer's report about an offer to the Affario team.
+  Future<void> reportOffer(
+    String offerId, {
+    required String reason,
+    String? notes,
+  }) async {
+    await _client.post(
+      '/public/offers/${Uri.encodeComponent(offerId)}/reports',
+      body: {
+        'reason': reason,
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      },
+      parser: (_) => null,
+    );
+  }
+
   /// [channel] is `WHATSAPP`, `CALL` or `SHARE`.
   Future<void> recordOfferContactClick(String id, String channel) async {
     await _client.post(
