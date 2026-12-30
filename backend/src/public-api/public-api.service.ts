@@ -25,6 +25,7 @@ import {
   PublicOffersQueryDto,
   PublicStoresQueryDto,
 } from "./dto/public-query.dto";
+import { tripoliToday } from "../common/time/tripoli-date";
 
 export interface NearestActiveBranchesInput extends GeographicCoordinates {
   storeIds: readonly string[];
@@ -73,10 +74,7 @@ export class PublicApiService {
   // this lists categories that have geo-located active branches anywhere.
   async nearbyCategoryFacets(_query: PublicNearbyCategoryFacetsQueryDto) {
     await this.publishing.markExpiredOffersForPublicRead();
-    const today = new Date();
-    const date = new Date(
-      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
-    );
+    const date = tripoliToday();
     const rows = await this.prisma.$queryRaw<
       Array<{ id: string; name: string }>
     >(Prisma.sql`
@@ -1234,10 +1232,7 @@ export class PublicApiService {
   private async nearbyOfferConditions(
     query: PublicOffersQueryDto,
   ): Promise<Prisma.Sql[]> {
-    const now = new Date();
-    const today = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-    );
+    const today = tripoliToday();
     const conditions: Prisma.Sql[] = [
       Prisma.sql`deal.status = 'active'`,
       Prisma.sql`store.status = 'active'`,
@@ -1445,10 +1440,7 @@ export class PublicApiService {
             this.matchingLocationIds(searchTerms),
           ])
         : [[], [], [], [], { cityIds: [], areaIds: [] }];
-    const now = new Date();
-    const today = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-    );
+    const today = tripoliToday();
     const where: Prisma.Sql[] = [
       Prisma.sql`deal.status = 'active'`,
       Prisma.sql`store.status = 'active'`,

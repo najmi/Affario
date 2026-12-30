@@ -151,6 +151,22 @@ describe("MerchantReportService", () => {
     expect(categoryQueries).toHaveLength(1);
   });
 
+  it("runs the category query once when several reports open at the same time", async () => {
+    const prisma = buildPrisma(defaultRows);
+    const service = new MerchantReportService(prisma as never);
+
+    await Promise.all([
+      service.report("store-a", 30),
+      service.report("store-a", 30),
+      service.report("store-a", 30),
+    ]);
+
+    const categoryQueries = prisma.$queryRaw.mock.calls.filter(([strings]) =>
+      sqlText(strings as TemplateStringsArray).includes("FROM stores s"),
+    );
+    expect(categoryQueries).toHaveLength(1);
+  });
+
   it("accepts only 7, 30 or 90 day periods", () => {
     expect(parseReportPeriod(undefined)).toBe(30);
     expect(parseReportPeriod("7")).toBe(7);

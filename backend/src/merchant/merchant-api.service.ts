@@ -26,6 +26,7 @@ import {
   PartialOfferMutationDto,
   StoreProfileMutationDto,
 } from "./dto/merchant-api.dto";
+import { tripoliToday } from "../common/time/tripoli-date";
 
 interface RequestContext {
   requestId?: string;
@@ -1155,7 +1156,7 @@ export class MerchantApiService {
   }
 
   private today(): Date {
-    return this.dateOnly(new Date());
+    return tripoliToday();
   }
 
   private dateOnly(value: Date): Date {

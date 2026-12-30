@@ -49,32 +49,47 @@ export class UserAuthService {
     preferredChannel?: OtpChannel,
   ) {
     const phone = this.normalizePhone(phoneInput);
-    const channel = preferredChannel ?? this.defaultOtpChannel();
+    const primaryChannel = preferredChannel ?? this.defaultOtpChannel();
     await this.assertOtpDatabaseGuardrails(phone);
     await this.abuse.assertOtpRequestAllowed(phone, context.ipAddress, this.otpIpHourlyLimit());
     await this.abuse.assertGlobalOtpDailyLimit(this.otpGlobalDailyLimit());
 
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+    // If WhatsApp delivery fails (number not on WhatsApp, provider outage),
+    // the same code is tried once by the fallback channel before giving up.
+    // Old codes are cancelled only after a send succeeds, so a failed request
+    // never voids a code the user already received.
+    const channels = [primaryChannel];
+    const fallback = this.fallbackOtpChannel();
+    if (fallback && fallback !== primaryChannel) channels.push(fallback);
+    let channel = primaryChannel;
+    let providerResult: Awaited<ReturnType<OtpProviderService['sendOtp']>> | undefined;
+    for (const candidate of channels) {
+      try {
+        const result = await this.otpProvider.sendOtp({
+          phone,
+          code,
+          channel: candidate,
+          reason,
+          requestId: context.requestId,
+        });
+        if (result.status === 'sent' || (this.isDevelopment() && result.status === 'mocked')) {
+          channel = candidate;
+          providerResult = result;
+          break;
+        }
+      } catch {
+        // try the next channel
+      }
+      await this.auditOtpRequested(phone, candidate, reason, 'failed', context);
+    }
+    if (!providerResult) {
+      throw new ServiceUnavailableException('OTP delivery is currently unavailable.');
+    }
     await this.prisma.userOtpChallenge.updateMany({
       where: { phone, consumedAt: null },
       data: { consumedAt: new Date() },
     });
-    let providerResult;
-    try {
-      providerResult = await this.otpProvider.sendOtp({
-        phone,
-        code,
-        channel,
-        reason,
-        requestId: context.requestId,
-      });
-      if (providerResult.status !== 'sent' && !(this.isDevelopment() && providerResult.status === 'mocked')) {
-        throw new ServiceUnavailableException('OTP delivery is currently unavailable.');
-      }
-    } catch {
-      await this.auditOtpRequested(phone, channel, reason, 'failed', context);
-      throw new ServiceUnavailableException('OTP delivery is currently unavailable.');
-    }
     const challenge = await this.prisma.userOtpChallenge.create({
       data: {
         phone,
@@ -348,6 +363,11 @@ export class UserAuthService {
     return otpChannels.includes(configured as OtpChannel)
       ? (configured as OtpChannel)
       : DEFAULT_OTP_CHANNEL;
+  }
+
+  private fallbackOtpChannel(): OtpChannel | null {
+    const configured = this.config.get<string>('security.otpFallbackChannel');
+    return otpChannels.includes(configured as OtpChannel) ? (configured as OtpChannel) : null;
   }
 
   private isDevelopment(): boolean {

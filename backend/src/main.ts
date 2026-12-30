@@ -5,6 +5,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule } from '@nestjs/swagger';
 import { mkdirSync } from 'fs';
 import { static as serveStatic } from 'express';
+import * as compression from 'compression';
 import { AppModule } from './app.module';
 import { configureCors } from './common/http/configure-cors';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -23,6 +24,9 @@ async function bootstrap(): Promise<void> {
   app.useBodyParser('urlencoded', { limit: '64kb', extended: true });
   const config = app.get(ConfigService);
   configureRuntimeSecurity(app, config);
+  // JSON lists shrink to about a fifth when compressed, which matters on
+  // Libyan mobile networks. Small replies (under 1 KB) are sent as they are.
+  app.use(compression({ threshold: 1024 }));
   app.enableShutdownHooks();
   configureCors(app, config);
 

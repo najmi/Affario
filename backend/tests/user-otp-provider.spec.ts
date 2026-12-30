@@ -15,7 +15,11 @@ function config(values: Record<string, unknown>) {
   };
 }
 
-function createUserAuthService(providerResult: 'sent' | 'failed' | 'mocked' = 'sent', environment: string | undefined = 'development') {
+function createUserAuthService(
+  providerResult: 'sent' | 'failed' | 'mocked' = 'sent',
+  environment: string | undefined = 'development',
+  extraConfig: Record<string, unknown> = {},
+) {
   let challenge: Record<string, unknown> | null = null;
   const prisma = {
     userOtpChallenge: {
@@ -75,6 +79,7 @@ function createUserAuthService(providerResult: 'sent' | 'failed' | 'mocked' = 's
     config({
       'app.env': environment,
       'security.otpHashSecret': 'test-otp-secret',
+      ...extraConfig,
     }) as never,
     auth as never,
     {
@@ -200,5 +205,51 @@ describe('OTP provider production safety', () => {
     const [{ update, create }] = prisma.user.upsert.mock.calls[0];
     expect(update).not.toHaveProperty('status');
     expect(create).toMatchObject({ status: 'active' });
+  });
+});
+
+describe('OTP fallback channel', () => {
+  const context = { requestId: 'req-1', ipAddress: '127.0.0.1' };
+
+  it('sends the code by SMS when WhatsApp delivery fails', async () => {
+    const { service, otpProvider } = createUserAuthService('sent', 'production', {
+      'security.otpDefaultChannel': 'whatsapp',
+      'security.otpFallbackChannel': 'sms',
+    });
+    otpProvider.sendOtp.mockImplementation(async ({ channel }: { channel: string }) => {
+      if (channel === 'whatsapp') throw new Error('not on WhatsApp');
+      return { status: 'sent' };
+    });
+
+    const result = await service.requestOtp(providerInput.phone, context as never);
+
+    expect(result.channel).toBe('sms');
+    const channels = otpProvider.sendOtp.mock.calls.map(([input]: [{ channel: string; code: string }]) => input.channel);
+    expect(channels).toEqual(['whatsapp', 'sms']);
+    const codes = otpProvider.sendOtp.mock.calls.map(([input]: [{ code: string }]) => input.code);
+    expect(codes[0]).toBe(codes[1]);
+  });
+
+  it('keeps the earlier code valid when every channel fails', async () => {
+    const { service, otpProvider, prisma } = createUserAuthService('failed', 'production', {
+      'security.otpDefaultChannel': 'whatsapp',
+      'security.otpFallbackChannel': 'sms',
+    });
+
+    await expect(service.requestOtp(providerInput.phone, context as never)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(otpProvider.sendOtp).toHaveBeenCalledTimes(2);
+    expect(prisma.userOtpChallenge.updateMany).not.toHaveBeenCalled();
+    expect(prisma.userOtpChallenge.create).not.toHaveBeenCalled();
+  });
+
+  it('tries only once when no fallback channel is set', async () => {
+    const { service, otpProvider } = createUserAuthService('failed', 'production');
+
+    await expect(service.requestOtp(providerInput.phone, context as never)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(otpProvider.sendOtp).toHaveBeenCalledTimes(1);
   });
 });

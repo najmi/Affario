@@ -7,6 +7,14 @@ import '../../core/storage/auth_token_store.dart';
 
 enum AuthStatus { unauthenticated, loading, authenticated, error }
 
+enum _RefreshOutcome { refreshed, rejected, unavailable }
+
+/// Only these answers mean the server no longer accepts the session.
+/// Anything else (no network, timeout, 5xx, 429) is temporary.
+bool _isSessionRejected(Object error) =>
+    error is ApiException &&
+    (error.statusCode == 401 || error.statusCode == 403);
+
 class AuthSession extends ChangeNotifier {
   AuthSession._({
     UserAuthApiService? api,
@@ -30,7 +38,8 @@ class AuthSession extends ChangeNotifier {
   UserProfile? _user;
   String? _accessToken;
   String? _refreshToken;
-  Future<bool>? _refreshInFlight;
+  Future<_RefreshOutcome>? _refreshInFlight;
+  DateTime? _lastProfileRetry;
   String? _knownPhone;
   String? _errorMessage;
   bool _restoreAttempted = false;
@@ -44,7 +53,21 @@ class AuthSession extends ChangeNotifier {
 
   Future<String?> accessTokenForRequest() async {
     await restore();
+    _retryProfileIfMissing();
     return _accessToken;
+  }
+
+  /// After starting offline the session is kept without a profile; load it
+  /// again once requests are being made, at most every 30 seconds.
+  void _retryProfileIfMissing() {
+    if (_status != AuthStatus.authenticated || _user != null) return;
+    final now = DateTime.now();
+    final last = _lastProfileRetry;
+    if (last != null && now.difference(last) < const Duration(seconds: 30)) {
+      return;
+    }
+    _lastProfileRetry = now;
+    _loadMeWithRefreshFallback(silent: true);
   }
 
   Future<bool> refreshForRequest() async {
@@ -156,51 +179,81 @@ class AuthSession extends ChangeNotifier {
       notifyListeners();
     } on ApiException catch (error) {
       if (error.statusCode == 401) {
-        final refreshed = await _refreshTokens();
-        if (refreshed) {
+        final outcome = await _refreshOutcome();
+        if (outcome == _RefreshOutcome.refreshed) {
           await _loadMeWithRefreshFallback(silent: true);
           return;
         }
+        if (outcome == _RefreshOutcome.unavailable) {
+          _keepSessionOffline(silent);
+          return;
+        }
+        await _endRejectedSession(silent, error);
+        return;
       }
-      if (silent) {
-        await clear();
-      } else {
-        _status = AuthStatus.error;
-        _errorMessage = authErrorMessage(error);
-        notifyListeners();
+      if (_isSessionRejected(error)) {
+        await _endRejectedSession(silent, error);
+        return;
       }
+      _keepSessionOffline(silent, error);
     } catch (_) {
-      if (silent) {
-        await clear();
-      } else {
-        _status = AuthStatus.error;
-        _errorMessage = authErrorMessage();
-        notifyListeners();
-      }
+      // No network or a timeout: the saved session is still valid.
+      _keepSessionOffline(silent);
+    }
+  }
+
+  /// Keeps the saved tokens when the server could not be reached. Signing the
+  /// user out here logged people out every time they opened the app on a weak
+  /// connection (the same bug was found and fixed in another app).
+  void _keepSessionOffline(bool silent, [ApiException? error]) {
+    if (silent) {
+      _status = AuthStatus.authenticated;
+      _errorMessage = null;
+    } else {
+      _status = AuthStatus.error;
+      _errorMessage = authErrorMessage(error);
+    }
+    notifyListeners();
+  }
+
+  Future<void> _endRejectedSession(bool silent, ApiException error) async {
+    if (silent) {
+      await clear();
+    } else {
+      _status = AuthStatus.error;
+      _errorMessage = authErrorMessage(error);
+      notifyListeners();
     }
   }
 
   /// The backend accepts each refresh token once, so screens that hit an
   /// expired token at the same time share a single refresh.
-  Future<bool> _refreshTokens() {
+  Future<bool> _refreshTokens() async =>
+      await _refreshOutcome() == _RefreshOutcome.refreshed;
+
+  Future<_RefreshOutcome> _refreshOutcome() {
     return _refreshInFlight ??= _requestRefresh().whenComplete(() {
       _refreshInFlight = null;
     });
   }
 
-  Future<bool> _requestRefresh() async {
+  Future<_RefreshOutcome> _requestRefresh() async {
     final refreshToken = _refreshToken;
     if (refreshToken == null || refreshToken.isEmpty) {
-      return false;
+      return _RefreshOutcome.rejected;
     }
     try {
       final response = await _api.refresh(refreshToken);
       _accessToken = response.data.accessToken;
       _refreshToken = response.data.refreshToken;
       await _persist();
-      return true;
-    } catch (_) {
-      return false;
+      return _RefreshOutcome.refreshed;
+    } catch (error) {
+      if (_isSessionRejected(error) ||
+          (error is ApiException && error.statusCode == 400)) {
+        return _RefreshOutcome.rejected;
+      }
+      return _RefreshOutcome.unavailable;
     }
   }
 
