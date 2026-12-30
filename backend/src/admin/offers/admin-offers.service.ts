@@ -5,6 +5,7 @@ import { AuthPrincipal } from '../../common/types/auth-principal';
 import { PrismaService } from '../../database/prisma.service';
 import { OfferPublishingService } from '../../offers/offer-publishing.service';
 import { AdminOfferQueueQueryDto } from './dto/admin-offer.dto';
+import { tripoliToday } from '../../common/time/tripoli-date';
 
 interface RequestContext {
   requestId?: string;
@@ -332,8 +333,7 @@ export class AdminOffersService {
   }
 
   private today(): Date {
-    const now = new Date();
-    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    return tripoliToday();
   }
 
   private number(value: Prisma.Decimal | null): number | null {

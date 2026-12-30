@@ -485,6 +485,7 @@ model FavoriteDeal {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   @@unique([userId, dealId])
+  @@index([dealId, createdAt])
   @@map("favorite_deals")
 }
 
@@ -495,6 +496,7 @@ model FollowedStore {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   @@unique([userId, storeId])
+  @@index([storeId, createdAt])
   @@map("followed_stores")
 }
 

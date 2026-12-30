@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { tripoliDateString, tripoliToday } from '../common/time/tripoli-date';
 
 const PUBLIC_SWEEP_INTERVAL_MS = 60_000;
 
@@ -75,7 +76,7 @@ export class OfferPublishingService {
   }
 
   publishingDate(now = new Date()): string {
-    return this.dateOnly(now).toISOString().slice(0, 10);
+    return tripoliDateString(now);
   }
 
   private publishingDateValue(now: Date): Date {
@@ -83,6 +84,6 @@ export class OfferPublishingService {
   }
 
   private dateOnly(value: Date): Date {
-    return new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+    return tripoliToday(value);
   }
 }
