@@ -1,6 +1,16 @@
 import { AbuseProtectionService } from "../src/abuse-protection/abuse-protection.service";
 
 describe("engagement rate limits", () => {
+  // Limits use 15-minute windows. Filling a ceiling takes many calls; on a
+  // slow CI runner a test crossed a window boundary and the estimated count
+  // fell just under the limit. A frozen clock keeps every call in one window.
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date("2026-06-01T10:01:00Z"), doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it("keeps bounded event types in independent per-IP buckets", async () => {
     const service = new AbuseProtectionService();
 
