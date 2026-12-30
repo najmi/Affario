@@ -133,6 +133,10 @@ export class MerchantReportService {
   // Every store in a category reads the same totals; computing them per
   // request scanned the whole category's events each time.
   private readonly categoryCache = new Map<string, { expiresAt: number; rows: CategoryTotals }>();
+  // Merchants of one category opening their reports together shared nothing
+  // until the first query finished: under load the same 0.8 s query ran 15
+  // times. Requests now wait for the query already running.
+  private readonly categoryInFlight = new Map<string, Promise<CategoryTotals>>();
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -355,9 +359,18 @@ export class MerchantReportService {
     if (cached && cached.expiresAt > Date.now()) {
       rows = cached.rows;
     } else {
-      rows = await this.categoryTotals(categoryId, from, to);
-      if (this.categoryCache.size >= CATEGORY_CACHE_MAX) this.categoryCache.clear();
-      this.categoryCache.set(key, { expiresAt: Date.now() + CATEGORY_CACHE_TTL_MS, rows });
+      let pending = this.categoryInFlight.get(key);
+      if (!pending) {
+        pending = this.categoryTotals(categoryId, from, to)
+          .then((result) => {
+            if (this.categoryCache.size >= CATEGORY_CACHE_MAX) this.categoryCache.clear();
+            this.categoryCache.set(key, { expiresAt: Date.now() + CATEGORY_CACHE_TTL_MS, rows: result });
+            return result;
+          })
+          .finally(() => this.categoryInFlight.delete(key));
+        this.categoryInFlight.set(key, pending);
+      }
+      rows = await pending;
     }
     const others = rows.filter((row) => row.store_id !== storeId);
     if (others.length < MIN_STORES_FOR_COMPARISON) return null;

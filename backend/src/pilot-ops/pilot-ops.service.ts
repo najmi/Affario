@@ -96,19 +96,30 @@ export class PilotOpsService {
     });
   }
 
+  /**
+   * The admin list shows a handful of fields per store. Sending every column
+   * plus full category, city and area records made this 2.7 MB for 2,000
+   * stores; only the fields the panel reads are returned.
+   */
   async listStores() {
     const stores = await this.prisma.store.findMany({
       orderBy: [{ updatedAt: 'desc' }],
+      select: {
+        id: true, nameAr: true, categoryId: true, cityId: true, areaId: true, address: true,
+        description: true, phone: true, whatsapp: true, status: true, updatedAt: true,
+      },
     });
     // Look up categories, cities and areas once for the whole list: one
     // lookup per store meant 6,000 queries for 2,000 stores.
+    const nameOnly = { id: true, nameAr: true } as const;
     const [categories, cities, areas] = await Promise.all([
-      this.prisma.category.findMany({ where: { id: { in: this.unique(stores.map((s) => s.categoryId)) } } }),
-      this.prisma.city.findMany({ where: { id: { in: this.unique(stores.map((s) => s.cityId)) } } }),
-      this.prisma.area.findMany({ where: { id: { in: this.unique(stores.map((s) => s.areaId)) } } }),
+      this.prisma.category.findMany({ where: { id: { in: this.unique(stores.map((s) => s.categoryId)) } }, select: nameOnly }),
+      this.prisma.city.findMany({ where: { id: { in: this.unique(stores.map((s) => s.cityId)) } }, select: nameOnly }),
+      this.prisma.area.findMany({ where: { id: { in: this.unique(stores.map((s) => s.areaId)) } }, select: nameOnly }),
     ]);
-    const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((row) => [row.id, row]));
-    const [categoryById, cityById, areaById] = [byId(categories), byId(cities), byId(areas)];
+    const nameById = (rows: Array<{ id: string; nameAr: string }>) =>
+      new Map(rows.map((row) => [row.id, { nameAr: row.nameAr }]));
+    const [categoryById, cityById, areaById] = [nameById(categories), nameById(cities), nameById(areas)];
     return stores.map((store) => ({
       ...store,
       category: categoryById.get(store.categoryId) ?? null,
@@ -162,14 +173,26 @@ export class PilotOpsService {
     return this.storeResponse(store);
   }
 
+  /**
+   * Every offer repeated its whole store record: 24.6 MB for 12,000 offers,
+   * which a phone on a Libyan mobile network could not load. Only the fields
+   * the admin panel shows are returned, with the store and category names.
+   */
   async listOffers() {
-    const deals = await this.prisma.deal.findMany({ orderBy: [{ updatedAt: 'desc' }] });
+    const deals = await this.prisma.deal.findMany({
+      orderBy: [{ updatedAt: 'desc' }],
+      select: {
+        id: true, storeId: true, categoryId: true, title: true, description: true, discountValue: true,
+        displayDiscountLabel: true, startDate: true, endDate: true, terms: true, status: true, updatedAt: true,
+      },
+    });
+    const nameOnly = { id: true, nameAr: true } as const;
     const [stores, categories] = await Promise.all([
-      this.prisma.store.findMany({ where: { id: { in: this.unique(deals.map((d) => d.storeId)) } } }),
-      this.prisma.category.findMany({ where: { id: { in: this.unique(deals.map((d) => d.categoryId)) } } }),
+      this.prisma.store.findMany({ where: { id: { in: this.unique(deals.map((d) => d.storeId)) } }, select: nameOnly }),
+      this.prisma.category.findMany({ where: { id: { in: this.unique(deals.map((d) => d.categoryId)) } }, select: nameOnly }),
     ]);
-    const storeById = new Map(stores.map((store) => [store.id, store]));
-    const categoryById = new Map(categories.map((category) => [category.id, category]));
+    const storeById = new Map(stores.map((store) => [store.id, { nameAr: store.nameAr }]));
+    const categoryById = new Map(categories.map((category) => [category.id, { nameAr: category.nameAr }]));
     return deals.map((deal) => ({
       ...deal,
       store: storeById.get(deal.storeId) ?? null,
