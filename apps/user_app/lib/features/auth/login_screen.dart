@@ -5,6 +5,7 @@ import '../../app/theme/app_colors.dart';
 import '../../core/api/user_auth_api_service.dart';
 import '../../core/widgets/app_section_header.dart';
 import 'auth_session.dart';
+import 'consent_notice.dart';
 import 'otp_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -151,6 +152,8 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ],
           const SizedBox(height: 16),
+          const ConsentNotice(),
+          const SizedBox(height: 8),
           FilledButton(
             onPressed: _loading ? null : _requestOtp,
             child: _loading
